@@ -51,7 +51,7 @@
     "@fastify/helmet": "13.2.0",
     "@fastify/multipart": "10.1.9",
     "@fastify/sensible": "6.0.8",
-    "@fastify/static": "^10.1.12",
+    "@fastify/static": "^11.0.0",
     "@fastify/swagger": "9.9.5",
     "@fastify/websocket": "11.3.7",
     "@smithy/types": "4.20.0",
