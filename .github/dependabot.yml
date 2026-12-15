@@ -76,6 +76,12 @@ updates:
       # v3 peers require eslint ^9.39.5, which the eslint major hold blocks.
       - dependency-name: '@redhat-cloud-services/eslint-config-redhat-cloud-services'
         update-types: ['version-update:semver-major']
+      # v8 is ESM-only and drops react-router-dom. Jest can only require() it
+      # on Node >= 24.9 with --experimental-vm-modules, so the bump needs a
+      # test-toolchain migration first. 7.18.7 is the newest 7.x and carries
+      # every current advisory fix.
+      - dependency-name: react-router
+        update-types: ['version-update:semver-major']
 
   # Container base images (RGW base, UBI builder/tooling stages)
   - package-ecosystem: docker
