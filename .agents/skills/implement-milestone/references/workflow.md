@@ -65,6 +65,8 @@ Parse the arguments as a milestone (`1`, `#1`, `M1`, or a title fragment) and an
 1. `gh api repos/rh-aiservices-bu/s4/milestones --jq '.[]'` to resolve the milestone; `gh issue list --milestone <title> --state open`.
 2. No open issues in it: stop and say so. This skill executes issue specifications; it does not invent work from a milestone description.
 3. Fetch each selected issue with `gh issue view <N> --json title,body,comments,labels,state,createdAt,updatedAt`. Do not triage from list output.
+   The issue's specification is body + latest `**Spec (DATE)**` comment (from `/skill:plan-milestone`; it replaces older spec comments in full) + dated decision comments, which override both. If a `pipeline/*` label is present, the issue was already sized — do not re-litigate it.
+   The milestone plan lives at `logs/milestone-<N>-plan.md`; read it for order, waves and shared groundwork before planning anything yourself.
 4. Extract dependencies, cross-milestone prerequisites, affected components and files, and any referenced version or environment.
 5. `git status`, current branch, `git log --oneline -5`, and whether an earlier milestone branch exists. Do not disturb unrelated changes; if overlapping paths are dirty, ask.
 6. Update `dev` from origin over HTTPS (`git fetch origin dev`, fast-forward the local branch). Create `milestone-<N>-<kebab-title>` from it, or resume its committed state. Never reset or force an existing branch.
