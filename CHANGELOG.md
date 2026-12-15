@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **arm64 image build**: `docker/Dockerfile` can now build for `linux/arm64`
+  (e.g. `podman build --platform linux/arm64 -f docker/Dockerfile .`). The
+  Node.js runtime is selected from `TARGETARCH`; the RGW base image already
+  ships both architectures. Builds without `TARGETARCH` still default to amd64.
+
 ## [0.4.1] - 2026-11-10
 
 ### Fixed
