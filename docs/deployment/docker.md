@@ -12,6 +12,17 @@ S4 is distributed as a single container image that includes:
 
 **Image**: `quay.io/rh-aiservices-bu/s4:latest`
 
+The image is published as a multi-architecture manifest list for
+`linux/amd64` and `linux/arm64`, so `podman run` / `docker run` pull the image
+matching the host automatically — including Apple Silicon (Podman Desktop,
+Docker Desktop) and arm64 clusters such as OpenShift Local (CRC).
+
+To build the image yourself for another architecture:
+
+```bash
+podman build --platform linux/arm64 -f docker/Dockerfile -t s4:arm64 .
+```
+
 ## Prerequisites
 
 - Docker 20.10+ or Podman 3.0+

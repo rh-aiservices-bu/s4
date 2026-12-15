@@ -13,6 +13,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (e.g. `podman build --platform linux/arm64 -f docker/Dockerfile .`). The
   Node.js runtime is selected from `TARGETARCH`; the RGW base image already
   ships both architectures. Builds without `TARGETARCH` still default to amd64.
+- **Multi-arch publishing**: the `build-push` workflow now builds and pushes
+  `linux/amd64` and `linux/arm64` as a single manifest list (arm64 under QEMU),
+  so Apple Silicon and arm64 clusters no longer hit `ImagePullBackOff`. Each
+  build is tagged with the short commit SHA, the `package.json` version and
+  `latest`.
+- **PR container build**: pull requests that change `docker/` build both target
+  platforms without pushing, so a broken image build fails the PR instead of
+  the next release.
 
 ## [0.4.1] - 2026-11-10
 
