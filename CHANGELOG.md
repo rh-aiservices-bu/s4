@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   secret field no longer replaces the configured S3 secret with the `***REDACTED***`
   placeholder — the backend resolves the placeholder to the configured secret, and answers
   `400 InvalidSecretAccessKey` when no secret is configured (#20).
+- **Copy Path**: works outside secure contexts (plain HTTP) and reports
+  failure instead of failing silently (#19).
 
 ## [0.4.2] - 2026-12-15
 
