@@ -60,3 +60,51 @@ jobs:
 
       - name: Lint chart
         run: make helm-lint
+
+  # Dockerfile changes are otherwise only exercised by the publish workflow on
+  # main, i.e. after the merge. Build both target platforms here (no push) when
+  # docker/ changes, so a broken multi-arch build fails the PR instead of the
+  # release. arm64 runs under QEMU; the Dockerfile pins builder stages to
+  # $BUILDPLATFORM.
+  container-build:
+    name: Container build (amd64 + arm64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Detect docker/ changes
+        id: filter
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if git diff --name-only "$BASE" HEAD | grep -Eq '^(docker/|\.dockerignore$)'; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            echo "No docker/ changes; skipping the multi-arch build."
+          fi
+
+      - name: Set up QEMU
+        if: steps.filter.outputs.build == 'true'
+        uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm64
+
+      - name: Set up Docker Buildx
+        if: steps.filter.outputs.build == 'true'
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build both platforms (no push)
+        if: steps.filter.outputs.build == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: docker/Dockerfile
+          push: false
+          platforms: linux/amd64,linux/arm64
+          # Fork PRs cannot write the cache; restore only.
+          cache-from: type=gha
