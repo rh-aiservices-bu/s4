@@ -47,6 +47,26 @@ S4 packages both the Ceph RGW S3 engine and Node.js web application into a singl
 - Faster rebuilds (cached layers)
 - Separation of build-time and runtime dependencies
 
+### Multi-Architecture Builds
+
+The published image is a manifest list for `linux/amd64` and `linux/arm64`
+(`build-push.yml` builds both, arm64 under QEMU). The RGW base image also ships
+ppc64le and s390x, but S4's Dockerfile only declares amd64 and arm64 and fails
+explicitly on anything else.
+
+- Builder stages are pinned to `$BUILDPLATFORM`: the frontend and backend
+  output is architecture-independent JavaScript, so it is compiled once,
+  natively, instead of once per target under emulation.
+- The tooling stage downloads the Node.js build for `$TARGETARCH` (`x64` or
+  `arm64`). Official Node.js tarballs are self-contained, so no extra runtime
+  libraries are needed.
+- Only the final stage (`useradd`, `npm install --omit=dev`) runs once per
+  target architecture.
+
+`TARGETARCH` defaults to `amd64` when the builder does not set it.
+`make build` produces a single-architecture image for the host; pass
+`--platform` to `podman build`/`docker buildx build` for a specific target.
+
 ## Base Image
 
 **Image**: `icr.io/cpopen/ibm-ceph/rgw-standalone-rhel10:v9.9.2-27322`

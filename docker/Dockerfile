@@ -5,9 +5,12 @@
 
 # -----------------------------------------------------------------------------
 # Stage 1: Node.js Builder
-# Build the frontend and backend TypeScript applications
+# Build the frontend and backend TypeScript applications.
+# Pinned to the build host platform: the output is architecture-independent
+# JavaScript, so multi-platform builds compile it once, natively, instead of
+# once per target under emulation.
 # -----------------------------------------------------------------------------
-FROM registry.access.redhat.com/ubi9/nodejs-22 AS node-builder
+FROM --platform=$BUILDPLATFORM registry.access.redhat.com/ubi9/nodejs-22 AS node-builder
 
 USER 0
 WORKDIR /tmp/src
@@ -32,18 +35,27 @@ RUN npm run build
 # The RGW base image is UBI 10 minimal: it ships neither Node.js nor supervisor
 # (EPEL is unavailable) and has no `tar`. Fetch Node.js here, in a stage that
 # has curl + tar, and copy only the resulting binary.
+# Runs on the build host platform and downloads the Node.js build for the
+# *target* platform (TARGETARCH), so no emulation is needed for this stage.
 # -----------------------------------------------------------------------------
-FROM registry.access.redhat.com/ubi9/ubi:9.8 AS runtime-tools
+FROM --platform=$BUILDPLATFORM registry.access.redhat.com/ubi9/ubi:9.9 AS runtime-tools
 
 ARG NODE_VERSION=22.23.4
+# Set automatically by BuildKit/Buildah; empty with the legacy Docker builder,
+# in which case the image is built for amd64 as before.
+ARG TARGETARCH
 
-# amd64 only. Extend the URL if other architectures ever need to be built.
 # Official Node.js builds are self-contained (bundled OpenSSL/ICU/libuv), so
 # they run on the minimal UBI 10 runtime without extra shared libraries.
-RUN curl -fsSL -o /tmp/node.tar.gz \
-        "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.gz" && \
+RUN case "${TARGETARCH:-amd64}" in \
+        amd64) NODE_ARCH=x64 ;; \
+        arm64) NODE_ARCH=arm64 ;; \
+        *) echo "Unsupported TARGETARCH: ${TARGETARCH} (supported: amd64, arm64)" >&2; exit 1 ;; \
+    esac && \
+    curl -fsSL -o /tmp/node.tar.gz \
+        "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${NODE_ARCH}.tar.gz" && \
     tar -xzf /tmp/node.tar.gz -C /opt && \
-    mv "/opt/node-v${NODE_VERSION}-linux-x64" /opt/node && \
+    mv "/opt/node-v${NODE_VERSION}-linux-${NODE_ARCH}" /opt/node && \
     rm -rf /opt/node/include /opt/node/share /opt/node/CHANGELOG.md /opt/node/LICENSE /opt/node/README.md
 
 # -----------------------------------------------------------------------------
