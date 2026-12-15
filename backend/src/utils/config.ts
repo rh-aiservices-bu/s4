@@ -51,6 +51,35 @@ if (isNaN(maxFileSizeGB) || maxFileSizeGB <= 0) {
 }
 
 /**
+ * The hasher shape the AWS SDK may hand to the Content-MD5 middleware
+ * (`client.config.md5`). Structurally compatible with both the Checksum and
+ * Hash constructor types the SDK accepts; the SDK must not be imported here.
+ */
+type Md5HasherConstructor = new () => { update(data: string | Uint8Array): void };
+
+/**
+ * Probe whether the MD5 hasher the Content-MD5 middleware will actually use
+ * can be constructed in this runtime. The SDK ships both a native (OpenSSL)
+ * hasher and a pure-JavaScript fallback, and selects one at load time, so
+ * probing native crypto alone answers the wrong question. Construction and
+ * the first update both happen inside the probe: the native-backed hasher
+ * fails there when OpenSSL 3 disables MD5, the software fallback never does.
+ * Total by construction: returns false instead of throwing.
+ */
+export const isMd5Available = (hasher: Md5HasherConstructor): boolean => {
+  try {
+    const md5 = new hasher();
+    md5.update('');
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+// One warn per process: initializeS3Client() runs again on every settings save.
+let md5WarningLogged = false;
+
+/**
  * Initialize and configure AWS S3 client
  *
  * Creates a new S3Client instance with:
@@ -143,7 +172,12 @@ export const initializeS3Client = (): S3Client => {
   // Apply MD5 checksum middleware for Minio compatibility
   // Minio requires Content-MD5 header for DELETE operations (both single and bulk)
   // This middleware automatically adds Content-MD5 to operations that support it
-  client.middlewareStack.use(getApplyMd5BodyChecksumPlugin(client.config));
+  if (isMd5Available(client.config.md5)) {
+    client.middlewareStack.use(getApplyMd5BodyChecksumPlugin(client.config));
+  } else if (!md5WarningLogged) {
+    md5WarningLogged = true;
+    logger.warn('Content-MD5 checksum disabled: the configured MD5 hasher is unavailable in this runtime');
+  }
 
   return client;
 };

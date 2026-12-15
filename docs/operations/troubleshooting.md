@@ -354,6 +354,57 @@ kubectl get configmap s4-config -o yaml | grep AWS_S3_ENDPOINT
 curl -v https://s3.amazonaws.com/
 ```
 
+### Web UI Shows "No Buckets Found" on an OpenSSL 3 / FIPS Host
+
+**Symptoms**:
+
+- The Web UI loads but lists no buckets
+- `GET /api/buckets` returns 500
+- The pod log shows an `S3 operation error` whose cause is
+  `ERR_OSSL_EVP_UNSUPPORTED` / `error:0308010C:digital envelope routines::unsupported`
+- The same RGW endpoint answers `aws s3 ls` and `curl` normally, so RGW itself is healthy
+
+**Cause**: the backend adds a `Content-MD5` header to S3 requests for MinIO
+compatibility. Computing that header needs MD5, and OpenSSL 3 in FIPS mode
+disables OpenSSL's MD5, so releases that hashed with native crypto on every
+request failed every backend S3 call while CLI access to port 7480 kept working.
+
+Current AWS SDK releases do not fail there: when OpenSSL's MD5 is unavailable
+they fall back to a pure-JavaScript MD5 implementation, and the header is still
+sent. A host can only lose `Content-MD5` when no MD5 hasher can be constructed
+at all. S4 now probes the hasher it will actually use at client construction
+and installs the middleware when that probe succeeds; only when it fails is the
+header skipped, with one warning.
+
+This is **not** an `MD4` dependency, nor a deprecated AWS SDK crypto path.
+`NODE_OPTIONS=--openssl-legacy-provider` is still accepted on Node.js 20 and 22,
+but it only loads the legacy provider and does not restore MD5 where a FIPS
+provider is enforced, so it is not a fix; pinning Node.js 18 is not one either
+(it also ships OpenSSL 3).
+
+**Diagnosis**:
+
+```bash
+# The backend logs a warning once when it skips the Content-MD5 header
+kubectl logs <s4-pod> | grep 'Content-MD5'
+
+# Prove native MD5 support directly: fails with 0308010C on a FIPS host.
+# This diagnoses OpenSSL only, not the S4 outcome: the SDK's software
+# fallback still produces Content-MD5 when this probe fails.
+kubectl exec <s4-pod> -- node -e "require('crypto').createHash('md5').update('').digest()"
+```
+
+**Solutions**:
+
+1. **Upgrade to a release containing the MD5 capability guard** (the first
+   release after this fix). S4 then sends `Content-MD5` whenever the runtime's
+   hasher can be constructed - including through the SDK's software MD5
+   fallback - and only omits it, with one warning, when no hasher works.
+2. **If an external S3 backend requires `Content-MD5` on `DELETE`** (the MinIO
+   case the header exists for), run S4 on a runtime where the MD5 hasher can be
+   constructed: a deployment whose backend rejects requests without that header
+   needs the header, so check the warning above after upgrading.
+
 ### S3 Credentials Rejected After Restart (InvalidAccessKeyId)
 
 **Symptoms**:
