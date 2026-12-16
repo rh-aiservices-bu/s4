@@ -177,7 +177,11 @@
       "started": "모델 가져오기 시작됨",
       "helperText": "HuggingFace 모델 리포지토리 ID를 입력하세요. 모델은 현재 위치로 가져옵니다.",
       "importButton": "가져오기",
-      "cancelImport": "가져오기 취소"
+      "cancelImport": "가져오기 취소",
+      "includePatterns": "Include patterns (optional)",
+      "excludePatterns": "Exclude patterns (optional)",
+      "patternsPlaceholder": "e.g., *.safetensors, *.json",
+      "patternsHelper": "Comma-separated glob patterns matched against each file's repository path. '*.safetensors' matches root files only; '**/*.safetensors' matches files at any depth. Exclude patterns win over include patterns."
     },
     "cleanup": {
       "title": "가져오기 취소됨 – 파일을 정리하시겠습니까?",
@@ -311,6 +315,7 @@
       "cancelledMessage": "모델 \"{{modelName}}\" 가져오기가 취소되었습니다.",
       "started": "모델 가져오기 시작됨",
       "startedMessage": "모델 \"{{modelName}}\" 가져오기가 성공적으로 시작되었습니다.",
+      "startedMessageFiltered": "Model \"{{modelName}}\" import started: {{selectedFiles}} of {{totalFiles}} files selected.",
       "startFailed": "모델 가져오기를 시작하지 못했습니다.",
       "cancelFailed": "취소 실패",
       "cancelFailedMessage": "가져오기를 취소하지 못했습니다.",

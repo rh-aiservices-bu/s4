@@ -27,6 +27,7 @@ import { logAccess } from '../../../utils/logAccess';
 import { validatePath, SecurityError } from '../../../utils/localStorage';
 import { logMemory } from '../../../utils/memoryProfiler';
 import { transferQueue, TransferFileJob } from '../../../utils/transferQueue';
+import { selectHfFiles } from '../../../utils/hfFileFilter';
 import { uploadWithCleanup, createProgressTransform } from '../../../utils/streamHelpers';
 import { sanitizeErrorForLogging } from '../../../utils/errorLogging';
 import {
@@ -102,6 +103,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
 
   // 🔐 SECURITY: Rate limiting for expensive operations
   const RATE_LIMIT_CONTAINS_SEARCH = 5; // requests per minute
+  const RATE_LIMIT_HF_IMPORT = 5; // requests per minute
   const RATE_LIMIT_WINDOW_MS = 60000; // 1 minute
 
   interface FilterMeta {
@@ -750,6 +752,8 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     modelId: string;
     hfToken?: string;
     prefix?: string;
+    include?: string[]; // optional glob patterns on rfilename; any-match; empty/absent = all
+    exclude?: string[]; // optional glob patterns; a match drops the file (wins over include)
   }
 
   // Helper function to download a HuggingFace file to S3 or local storage
@@ -956,6 +960,20 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     '/huggingface-import',
     async (req: FastifyRequest, reply: FastifyReply) => {
       logAccess(req);
+
+      // 🔐 SECURITY: Rate limiting for HuggingFace imports (each import pays an outbound fetch plus the O(files × patterns) match)
+      const clientIp = req.ip || 'unknown';
+      const rateLimitKey = `hf-import:${clientIp}`;
+
+      if (checkRateLimit(rateLimitKey, RATE_LIMIT_HF_IMPORT, RATE_LIMIT_WINDOW_MS)) {
+        const retryAfter = getRateLimitResetTime(rateLimitKey);
+        return reply.code(HttpStatus.TOO_MANY_REQUESTS).send({
+          error: 'RateLimitExceeded',
+          message: `Too many HuggingFace import requests. Maximum ${RATE_LIMIT_HF_IMPORT} per minute.`,
+          retryAfter,
+        });
+      }
+
       const body = req.body as HuggingFaceImportRequest;
       const {
         destinationType = 's3', // Default to 's3' for backward compatibility
@@ -965,10 +983,39 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         modelId,
         hfToken: requestHfToken,
         prefix,
+        include,
+        exclude,
       } = body;
 
       // Use HF token from request or fall back to configured token
       const hfToken = requestHfToken || getHFConfig();
+
+      // Validate include/exclude glob pattern lists
+      for (const [field, patterns] of [
+        ['include', include],
+        ['exclude', exclude],
+      ] as const) {
+        if (patterns !== undefined) {
+          const valid =
+            Array.isArray(patterns) &&
+            patterns.length <= 100 &&
+            patterns.every(
+              (p) =>
+                typeof p === 'string' &&
+                p.trim().length >= 1 &&
+                p.trim().length <= 512 &&
+                !p.trim().startsWith('!') &&
+                !p.includes('{') &&
+                !p.includes('}'),
+            );
+          if (!valid) {
+            return reply.code(HttpStatus.BAD_REQUEST).send({
+              error: 'ValidationError',
+              message: `${field} must be an array of at most 100 non-empty glob patterns of at most 512 characters, without negation and without brace expansion`,
+            });
+          }
+        }
+      }
 
       // Validate destination parameters
       if (destinationType === 's3' && !bucketName) {
@@ -1057,8 +1104,16 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       // Get model files
       const modelFiles: Siblings = modelInfo.data.siblings;
 
+      const { selected, excludedCount } = selectHfFiles(modelFiles, include, exclude);
+      if (selected.length === 0) {
+        return reply.code(HttpStatus.BAD_REQUEST).send({
+          error: 'ValidationError',
+          message: `No files in ${modelId} match the include/exclude filters`,
+        });
+      }
+
       // Create transfer jobs
-      const files = modelFiles.map((file) => {
+      const files = selected.map((file) => {
         const fileUrl = `https://huggingface.co/${modelId}/resolve/main/${file.rfilename}`;
 
         // Normalize paths to remove trailing slashes to avoid double-slash issues
@@ -1080,9 +1135,24 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       });
 
       // Queue transfer job
-      const jobId = transferQueue.queueJob('huggingface', files, async (fileJob, onProgress, abortSignal) => {
-        await downloadHuggingFaceFile(fileJob, destinationType, hfToken, onProgress, abortSignal);
-      });
+      const jobId = transferQueue.queueJob(
+        'huggingface',
+        files,
+        async (fileJob, onProgress, abortSignal) => {
+          await downloadHuggingFaceFile(fileJob, destinationType, hfToken, onProgress, abortSignal);
+        },
+        {
+          modelId,
+          destinationType,
+          destination: destinationType === 's3' ? bucketName : localLocationId,
+          path: destinationType === 's3' ? prefix : localPath,
+          include,
+          exclude,
+          totalFiles: modelFiles.length,
+          selectedFiles: files.length,
+          userId: req.user?.id, // mock admin id when authentication is disabled
+        },
+      );
 
       // Return job ID and SSE URL
       // SSE endpoint is at /api/transfer/progress/:jobId
@@ -1091,6 +1161,8 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         message: 'Model import started',
         jobId,
         sseUrl: `/transfer/progress/${jobId}`,
+        fileCount: files.length,
+        excludedCount,
       });
     },
   );

@@ -24,7 +24,8 @@
     "settings": "设置",
     "storageBrowser": "存储浏览器",
     "storageManagement": "存储管理",
-    "storageTools": "存储工具"
+    "storageTools": "存储工具",
+    "transfers": "Transfers"
   },
   "common": {
     "actions": {

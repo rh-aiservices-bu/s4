@@ -177,7 +177,11 @@
       "started": "模型导入已开始",
       "helperText": "输入 HuggingFace 模型仓库 ID。模型将导入到当前位置。",
       "importButton": "导入",
-      "cancelImport": "取消导入"
+      "cancelImport": "取消导入",
+      "includePatterns": "Include patterns (optional)",
+      "excludePatterns": "Exclude patterns (optional)",
+      "patternsPlaceholder": "e.g., *.safetensors, *.json",
+      "patternsHelper": "Comma-separated glob patterns matched against each file's repository path. '*.safetensors' matches root files only; '**/*.safetensors' matches files at any depth. Exclude patterns win over include patterns."
     },
     "cleanup": {
       "title": "导入已取消 – 是否清理文件？",
@@ -311,6 +315,7 @@
       "cancelledMessage": "模型 \"{{modelName}}\" 的导入已被取消。",
       "started": "模型导入已开始",
       "startedMessage": "模型 \"{{modelName}}\" 的导入已成功开始。",
+      "startedMessageFiltered": "Model \"{{modelName}}\" import started: {{selectedFiles}} of {{totalFiles}} files selected.",
       "startFailed": "无法启动模型导入。",
       "cancelFailed": "取消失败",
       "cancelFailedMessage": "无法取消导入。",

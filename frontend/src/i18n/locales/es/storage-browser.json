@@ -177,7 +177,11 @@
       "started": "Importación del modelo iniciada",
       "helperText": "Ingrese el ID del repositorio del modelo de HuggingFace. El modelo se importará a la ubicación actual.",
       "importButton": "Importar",
-      "cancelImport": "Cancelar importación"
+      "cancelImport": "Cancelar importación",
+      "includePatterns": "Include patterns (optional)",
+      "excludePatterns": "Exclude patterns (optional)",
+      "patternsPlaceholder": "e.g., *.safetensors, *.json",
+      "patternsHelper": "Comma-separated glob patterns matched against each file's repository path. '*.safetensors' matches root files only; '**/*.safetensors' matches files at any depth. Exclude patterns win over include patterns."
     },
     "cleanup": {
       "title": "Importación cancelada – ¿Limpiar archivos?",
@@ -311,6 +315,7 @@
       "cancelledMessage": "La importación del modelo \"{{modelName}}\" fue cancelada.",
       "started": "Importación del modelo iniciada",
       "startedMessage": "La importación del modelo \"{{modelName}}\" se ha iniciado correctamente.",
+      "startedMessageFiltered": "Model \"{{modelName}}\" import started: {{selectedFiles}} of {{totalFiles}} files selected.",
       "startFailed": "No se pudo iniciar la importación del modelo.",
       "cancelFailed": "Error al cancelar",
       "cancelFailedMessage": "No se pudo cancelar la importación.",

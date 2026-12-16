@@ -138,5 +138,48 @@
     "importing": "正在从 HuggingFace 导入",
     "modelFiles": "模型文件",
     "downloadProgress": "下载进度"
+  },
+  "history": {
+    "title": "Transfer History",
+    "description": "Past and running transfers. Queue-backed imports and copies only.",
+    "refresh": "Refresh",
+    "loadError": "Failed to load transfer history",
+    "emptyState": {
+      "title": "No transfers yet",
+      "description": "Transfers you start from the Storage Browser will appear here."
+    },
+    "columns": {
+      "type": "Type",
+      "source": "Source",
+      "destination": "Destination",
+      "status": "Status",
+      "files": "Files",
+      "started": "Started",
+      "duration": "Duration",
+      "actions": "Actions"
+    },
+    "status": {
+      "queued": "Queued",
+      "active": "Running",
+      "completed": "Completed",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
+    },
+    "actions": {
+      "watch": "Watch",
+      "details": "Details"
+    },
+    "detail": {
+      "title": "Transfer {{jobId}}",
+      "metadata": "Request",
+      "error": "Transfer error",
+      "errorsTitle": "File errors",
+      "noErrors": "No file errors were recorded.",
+      "loading": "Loading transfer details…"
+    },
+    "files": {
+      "progress": "{{completed}}/{{total}}",
+      "failed": "{{count}} failed"
+    }
   }
 }
