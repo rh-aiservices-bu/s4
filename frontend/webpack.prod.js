@@ -60,7 +60,6 @@ module.exports = mergeWithCustomize({
     new CopyPlugin({
       patterns: [
         { from: './src/favicon.svg', to: 'images' },
-        { from: './public/locales', to: 'locales' },
       ],
     }),
     new MonacoWebpackPlugin({
