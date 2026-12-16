@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Copy Path**: works outside secure contexts (plain HTTP) and reports
   failure instead of failing silently (#19).
 
+### Changed
+
+- **Theme control**: the header now has a single button that switches between light
+  and dark theme instead of a sun/moon pair (#26).
+
 ## [0.4.2] - 2026-12-15
 
 ### Added
