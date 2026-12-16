@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `400 InvalidSecretAccessKey` when no secret is configured (#20).
 - **Copy Path**: works outside secure contexts (plain HTTP) and reports
   failure instead of failing silently (#19).
+- **Bucket not empty**: deleting a bucket that still contains objects now shows a
+  translated "Bucket not empty" message that says to empty the bucket first, instead
+  of the raw `BucketNotEmpty` / `UnknownError` pair. The 409 itself is unchanged (#17).
 
 ### Changed
 

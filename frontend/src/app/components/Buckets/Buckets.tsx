@@ -47,7 +47,7 @@ import {
   TrashIcon,
 } from '@patternfly/react-icons';
 import { useNavigate } from 'react-router-dom';
-import { notifyApiError, notifySuccess, notifyWarning } from '@app/utils/notifications';
+import { notifyApiError, notifyError, notifySuccess, notifyWarning } from '@app/utils/notifications';
 import { getBucketNameRules, validateS3BucketName } from '@app/utils/validation';
 import { useModal, useStorageLocations } from '@app/hooks';
 import { MobileCardItem, MobileCardView, ResponsiveTableWrapper } from '@app/components/ResponsiveTable';
@@ -173,7 +173,13 @@ const Buckets: React.FunctionComponent = () => {
             });
         })
         .catch((error) => {
-          notifyApiError(t('actions.deleteBucket'), error);
+          // S3 answers a refused delete with 409 BucketNotEmpty; the SDK's message is "UnknownError".
+          const apiError = error as { response?: { data?: { error?: string } } };
+          if (apiError?.response?.data?.error === 'BucketNotEmpty') {
+            notifyError(t('deleteModal.notEmptyTitle'), t('deleteModal.notEmptyMessage'));
+          } else {
+            notifyApiError(t('actions.deleteBucket'), error);
+          }
         });
     }
   };
