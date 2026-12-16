@@ -24,6 +24,11 @@ MAX_RESTARTS=${S4_MAX_RESTARTS:-3}
 # Ensure data directories exist (PVC mount may override Dockerfile-created dirs)
 mkdir -p "$DATA_DIR/buckets" "$DATA_DIR/db/rgw_posix_lmdbs" /var/run/ceph
 
+# Fail fast when the data volume cannot store RGW's extended attributes
+# (bucket metadata lives in user.X-RGW-POSIX-* attributes; NFS/SMB-backed
+# storage classes refuse them). See docs/operations/troubleshooting.md.
+DATA_DIR="$DATA_DIR" bash /usr/local/bin/s4-xattr-preflight.sh
+
 # Repair the RGW user DB if the access-key join table exists with a stale
 # schema. Older rgw builds created that table with different columns; rgw only
 # CREATEs missing tables at startup and never alters existing ones, so a stale

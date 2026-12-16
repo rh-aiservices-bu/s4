@@ -473,6 +473,80 @@ oc exec <s4-pod> -- curl -s http://localhost:7480/ -o /dev/null -w '%{http_code}
 # 200; then log into the UI and confirm buckets are listed again.
 ```
 
+### Buckets Cannot Be Created on Storage Without Extended Attributes
+
+**Symptoms**:
+
+- Creating a bucket from the Web UI or with `aws s3 mb` fails with
+  `409 BucketAlreadyExists: Cannot modify existing bucket's zonegroup`
+- The RGW pod log shows, for the first `PUT`,
+  `could not write attribute user.X-RGW-POSIX-Bucket-Info for <bucket>: (95) Operation not supported`
+  and `set_req_state_err err_no=95 resorting to 500`, and the request returns
+  `500`; the client's retry then gets `409`
+- `aws s3 ls` may even list the bucket name left behind by the rolled-back
+  attempt
+- On a release with the startup preflight, the pod instead logs
+  `[xattr-preflight] ERROR: the S4 data volume at /var/lib/ceph/radosgw does not support user.* extended attributes.`
+  and the container exits (`CrashLoopBackOff`)
+
+**Cause**: the RGW posix backend keeps bucket metadata in `user.X-RGW-POSIX-*`
+extended attributes. errno 95 (`EOPNOTSUPP`) means the filesystem refuses the
+`user.*` namespace, so RGW cannot commit the bucket and rolls it back. NFS- and
+SMB/CIFS-backed storage classes are the usual case; block-backed ReadWriteOnce
+classes (for example `gp3-csi`, `thin-csi`, `ocs-storagecluster-ceph-rbd`)
+support `user.*` xattrs.
+
+`BucketAlreadyExists` here is a Ceph error-mapping quirk after the rollback. It
+is **not** a zonegroup problem, and it is not evidence that the bucket exists.
+
+**Diagnosis**:
+
+From inside the pod, check that the data volume accepts `user.*` attributes:
+
+```bash
+oc rsh <s4-pod>
+touch /var/lib/ceph/radosgw/probe && \
+  setfattr -n user.test -v 1 /var/lib/ceph/radosgw/probe && \
+  getfattr -d /var/lib/ceph/radosgw/probe; rm -f /var/lib/ceph/radosgw/probe
+```
+
+This prints `user.test="1"` when the volume is usable, and
+`Operation not supported` when it is not. Then check the storage class:
+
+```bash
+oc get pvc -n <namespace> s4-data \
+  -o custom-columns=NAME:.metadata.name,SC:.spec.storageClassName
+```
+
+The PVC is `<fullname>-data` for a Helm release named after the chart, or the
+claim named by `storage.data.existingClaim`.
+
+**Solutions**:
+
+1. **Provision the data volume from a storage class that supports `user.*`
+   extended attributes** — set `storage.data.storageClass` (see
+   `charts/s4/values.yaml`). On an existing install the PVC must be replaced:
+   its storage class cannot be changed in place, and the pod is
+   `ReadWriteOnce`, so this is a stop-copy-start operation, not a Helm value
+   flip.
+2. **Start anyway with `S4_SKIP_XATTR_CHECK=1`** — this escape hatch bypasses
+   the startup probe only; it does **not** make bucket creation work on a
+   volume without `user.*` xattrs. On a Helm install, set it with
+   `--set extraEnv[0].name=S4_SKIP_XATTR_CHECK --set-string extraEnv[0].value=1`
+   (or an equivalent `extraEnv` list entry in your values file, written as the
+   quoted string `value: "1"`).
+
+**Cleanup of a half-created bucket**: a failed create can leave a directory
+behind. List the buckets first with `ls /var/lib/ceph/radosgw/buckets/`; if the
+failed name left an empty directory, remove it with
+`rmdir /var/lib/ceph/radosgw/buckets/<name>` (`rmdir` refuses a non-empty
+directory). If anything is inside it, keep it and investigate instead of
+deleting it.
+
+**Verification**: after moving to a suitable storage class, the startup log has
+no `[xattr-preflight]` error, and `aws s3 mb s3://<name>` succeeds. A `409` for
+a bucket that `aws s3 ls` does not list means the volume is still wrong.
+
 ### Upload/Download Fails
 
 **Symptoms**:

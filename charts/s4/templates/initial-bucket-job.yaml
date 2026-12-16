@@ -1,0 +1,84 @@
+{{- if .Values.initialBucket }}
+{{- if ne .Values.s3.endpoint "http://localhost:7480" }}
+{{- fail (printf "initialBucket requires the built-in S3 engine: s3.endpoint must be http://localhost:7480, got %q. Create the bucket with your S3 provider instead, or leave initialBucket empty." .Values.s3.endpoint) }}
+{{- end }}
+{{- if not (regexMatch "^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$" .Values.initialBucket) }}
+{{- fail (printf "initialBucket %q is not a valid S3 bucket name: 3-63 characters, lowercase letters, digits, dots and hyphens only, starting and ending with a letter or digit." .Values.initialBucket) }}
+{{- end }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "s4.fullname" . }}-initial-bucket
+  labels:
+    {{- include "s4.labels" . | nindent 4 }}
+  annotations:
+    {{- with (include "s4.annotations" .) }}
+    {{- . | nindent 4 }}
+    {{- end }}
+    # Helm hook: runs once after the release is installed; deleted on success, kept on failure for `kubectl logs`.
+    helm.sh/hook: post-install
+    helm.sh/hook-weight: "10"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 360
+  template:
+    metadata:
+      # Deliberately NOT s4.selectorLabels: the chart Service selects on those, and a hook pod
+      # that joined the S3 Service would receive its own requests (service.yaml:28-29).
+      labels:
+        app.kubernetes.io/name: {{ include "s4.name" . }}-initial-bucket
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: initial-bucket
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "s4.serviceAccountName" . }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      restartPolicy: Never
+      containers:
+        - name: create-bucket
+          # The S4 image ships curl 8.12.1 with --aws-sigv4 (verified from the extracted layer);
+          # a base-image bump must re-run the curl check in this item's validation.
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          envFrom:
+            - secretRef:
+                name: {{ include "s4.secretName" . }}
+          env:
+            - name: S4_S3_ENDPOINT
+              value: "http://{{ include "s4.fullname" . }}:{{ .Values.service.s3Port }}"
+            - name: S4_INITIAL_BUCKET
+              value: {{ .Values.initialBucket | quote }}
+            - name: AWS_DEFAULT_REGION
+              value: {{ .Values.s3.region | quote }}
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -u
+              attempt=0
+              code=""
+              while [ "$attempt" -lt 50 ]; do
+                attempt=$((attempt + 1))
+                code=$(curl -sS -o /dev/null -w '%{http_code}' \
+                  --connect-timeout 3 \
+                  --aws-sigv4 "aws:amz:${AWS_DEFAULT_REGION}:s3" \
+                  --user "${AWS_ACCESS_KEY_ID}:${AWS_SECRET_ACCESS_KEY}" \
+                  -X PUT "${S4_S3_ENDPOINT}/${S4_INITIAL_BUCKET}")
+                case "$code" in
+                  200|409)
+                    echo "initial bucket ${S4_INITIAL_BUCKET}: HTTP ${code} (created or already present)"
+                    exit 0
+                    ;;
+                esac
+                echo "attempt ${attempt}/50: HTTP ${code}"
+                sleep 2
+              done
+              echo "initial bucket ${S4_INITIAL_BUCKET}: giving up, last HTTP ${code}" >&2
+              exit 1
+{{- end }}

@@ -61,6 +61,14 @@ jobs:
       - name: Lint chart
         run: make helm-lint
 
+      # `helm lint` only warns about the required auth values and exits 0, so render the
+      # chart as well. A default render fails in templates/secret.yaml:15-19
+      # (`auth.username is required when auth.enabled=true`); the flag keeps the gate real.
+      - name: Package and render chart
+        run: |
+          helm package charts/s4 --destination /tmp/chart-dist
+          helm template s4 charts/s4 --namespace s4 --set auth.enabled=false > /dev/null
+
   # Dockerfile changes are otherwise only exercised by the publish workflow on
   # main, i.e. after the merge. Build both target platforms here (no push) when
   # docker/ changes, so a broken multi-arch build fails the PR instead of the
