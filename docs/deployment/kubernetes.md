@@ -219,6 +219,26 @@ helm install s4 ./charts/s4 --namespace s4 \
   --set auth.password=your-secure-password
 ```
 
+#### With an Initial Bucket
+
+To have one bucket created automatically after the install:
+
+```bash
+helm install s4 ./charts/s4 --namespace s4 --create-namespace \
+  --set auth.username=admin \
+  --set auth.password=your-secure-password \
+  --set initialBucket=my-bucket
+```
+
+The bucket is created by a `post-install` Job that runs inside the cluster and calls
+the internal S3 API through the chart's `ClusterIP` Service, so port 7480 stays
+unexposed. The Job uses the chart's S3 credentials (`s3.accessKeyId`/`s3.secretAccessKey`
+or `s3.existingSecret`), retries until S3 answers, treats an existing bucket as success,
+and never runs on `helm upgrade`. It requires the built-in S3 engine: with a custom
+`s3.endpoint` the install fails at render time. A failed hook keeps its Job for
+inspection (`kubectl logs -n s4 job/s4-initial-bucket`). Raw-manifest deployments do
+not provide this feature.
+
 ### Helm Values Reference
 
 See the [Helm chart README](../../charts/s4/README.md) for complete values documentation.

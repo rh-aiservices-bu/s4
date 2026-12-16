@@ -63,6 +63,16 @@ The following table lists the configurable parameters and their default values.
 | `s3.accessKeyId`     | S3 access key ID                       | `s4admin`               |
 | `s3.secretAccessKey` | S3 secret access key                   | `s4secret`              |
 | `s3.existingSecret`  | Use existing secret for S3 credentials | `""`                    |
+| `initialBucket`      | Bucket to create after install         | `""`                    |
+
+Set `initialBucket` to create one bucket right after `helm install`. A `post-install`
+Job calls the internal S3 API through the chart's `ClusterIP` Service, so the S3 API
+does not have to be exposed outside the cluster. This works only with the built-in S3
+engine (`s3.endpoint` left at `http://localhost:7480`) and only on install, never on
+`helm upgrade`; an existing bucket of the same name is treated as success. If the hook
+fails, its log is kept: `kubectl logs -n <namespace> job/<fullname>-initial-bucket`
+(release `s4` gives `job/s4-initial-bucket`).
+The raw manifests in `kubernetes/` have no equivalent.
 
 ### Authentication Configuration
 
