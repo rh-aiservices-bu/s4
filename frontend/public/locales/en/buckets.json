@@ -44,6 +44,8 @@
     "title": "Delete bucket?",
     "message": "This action cannot be undone.",
     "confirmMessage": "Type {{bucketName}} to confirm deletion.",
+    "notEmptyTitle": "Bucket not empty",
+    "notEmptyMessage": "The bucket still contains objects. Empty it before deleting.",
     "confirm": "Delete bucket",
     "success": "Bucket deleted",
     "successMessage": "Bucket {{bucketName}} has been deleted successfully"

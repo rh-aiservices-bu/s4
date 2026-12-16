@@ -44,6 +44,8 @@
     "title": "¿Eliminar bucket?",
     "message": "Esta acción no se puede deshacer.",
     "confirmMessage": "Escriba {{bucketName}} para confirmar la eliminación.",
+    "notEmptyTitle": "El bucket no está vacío",
+    "notEmptyMessage": "El bucket todavía contiene objetos. Vacíelo antes de eliminarlo.",
     "confirm": "Eliminar bucket",
     "success": "Bucket eliminado",
     "successMessage": "El bucket {{bucketName}} se ha eliminado correctamente"
