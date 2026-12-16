@@ -71,6 +71,7 @@ import pLimit from 'p-limit';
 import { FileEntry, StorageLocation, storageService } from '@app/services/storageService';
 import { TransferAction } from '@app/components/Transfer';
 import { formatBytes } from '@app/utils/format';
+import { copyText } from '@app/utils/clipboard';
 import { MobileCardItem, MobileCardView, ResponsiveTableWrapper } from '@app/components/ResponsiveTable';
 import { DEFAULT_PAGE_SIZE, getAvailablePageSizes, snapToNearestPreset } from '@app/utils/paginationPresets';
 
@@ -341,15 +342,12 @@ const StorageBrowser: React.FC = () => {
       Utilities
     */
   // Copy the prefix (aka full "folder" path) to the clipboard
-  const copyPrefixToClipboard = () => {
-    navigator.clipboard.writeText('/' + currentPath).then(
-      () => {
-        notifySuccess(t('notifications.pathCopied.title'), t('notifications.pathCopied.message'));
-      },
-      (err) => {
-        console.error('Failed to copy prefix to clipboard: ', err);
-      },
-    );
+  const copyPrefixToClipboard = async () => {
+    if (await copyText('/' + currentPath)) {
+      notifySuccess(t('notifications.pathCopied.title'), t('notifications.pathCopied.message'));
+    } else {
+      notifyWarning(tCommon('notifications.copyFailed'), tCommon('notifications.copyFailed'));
+    }
   };
 
   /*

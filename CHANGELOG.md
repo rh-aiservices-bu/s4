@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **S3 client on OpenSSL 3 / FIPS hosts**: the `Content-MD5` middleware is now
+  installed only when the runtime's MD5 hasher can be constructed, so a runtime
+  without a usable MD5 implementation skips the header with one warning instead
+  of failing every S3 call. Current AWS SDK releases supply a software MD5
+  fallback, so FIPS-enabled hosts keep the header (#24).
+- **Settings round-trip**: saving Settings or clicking Test Connection with an untouched
+  secret field no longer replaces the configured S3 secret with the `***REDACTED***`
+  placeholder — the backend resolves the placeholder to the configured secret, and answers
+  `400 InvalidSecretAccessKey` when no secret is configured (#20).
+- **Copy Path**: works outside secure contexts (plain HTTP) and reports
+  failure instead of failing silently (#19).
+
 ## [0.4.2] - 2026-12-15
 
 ### Added

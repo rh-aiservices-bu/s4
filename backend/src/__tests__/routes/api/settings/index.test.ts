@@ -2,7 +2,7 @@ import { FastifyInstance } from 'fastify';
 import { S3Client, ListBucketsCommand, S3ServiceException } from '@aws-sdk/client-s3';
 import { mockClient } from 'aws-sdk-client-mock';
 import axios from 'axios';
-import settingsRoutes from '../../../../routes/api/settings';
+import settingsRoutes, { REDACTED_SECRET } from '../../../../routes/api/settings';
 import * as configUtils from '../../../../utils/config';
 
 // Mock config utilities
@@ -36,11 +36,13 @@ jest.mock('../../../../utils/transferQueue', () => ({
 
 describe('Settings Routes', () => {
   let fastify: FastifyInstance;
+  let logLines: string[] = [];
   const s3Mock = mockClient(S3Client);
 
   beforeEach(() => {
     s3Mock.reset();
     jest.clearAllMocks(); // Clear all mocks, including those from configUtils and axios
+    logLines = [];
 
     // Default mock implementations for config getters
     (configUtils.getS3Config as jest.Mock).mockReturnValue({
@@ -59,7 +61,9 @@ describe('Settings Routes', () => {
 
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const Fastify = require('fastify');
-    fastify = Fastify();
+    fastify = Fastify({
+      logger: { level: 'info', stream: { write: (line: string) => logLines.push(line) } },
+    });
     fastify.register(settingsRoutes);
   });
 
@@ -79,6 +83,38 @@ describe('Settings Routes', () => {
           endpoint: 'https://s3.us-east-1.amazonaws.com',
           defaultBucket: 'test-default-bucket',
         });
+      });
+
+      it('should not leak the configured secret in responses or logs during sentinel round-trips', async () => {
+        s3Mock.on(ListBucketsCommand).resolves({});
+        const putResponse = await fastify.inject({
+          method: 'PUT',
+          url: '/s3',
+          payload: {
+            accessKeyId: 'new-key',
+            secretAccessKey: REDACTED_SECRET,
+            region: 'us-west-2',
+            endpoint: 'https://s3.us-west-2.amazonaws.com',
+            defaultBucket: 'new-default-bucket',
+          },
+        });
+        const testResponse = await fastify.inject({
+          method: 'POST',
+          url: '/test-s3',
+          payload: {
+            accessKeyId: 'test-key',
+            secretAccessKey: REDACTED_SECRET,
+            region: 'us-east-1',
+            endpoint: 'https://s3.us-east-1.amazonaws.com',
+          },
+        });
+
+        expect(putResponse.statusCode).toBe(200);
+        expect(testResponse.statusCode).toBe(200);
+        expect(putResponse.payload).not.toContain('test-secret-key');
+        expect(testResponse.payload).not.toContain('test-secret-key');
+        expect(logLines.join('\n')).not.toContain('test-secret-key');
+        expect(logLines.join('\n')).not.toContain(REDACTED_SECRET);
       });
     });
 
@@ -108,6 +144,83 @@ describe('Settings Routes', () => {
           newSettings.endpoint,
           newSettings.defaultBucket,
         );
+      });
+
+      it('should resolve the redaction sentinel to the configured secret on update', async () => {
+        const response = await fastify.inject({
+          method: 'PUT',
+          url: '/s3',
+          payload: {
+            accessKeyId: 'new-key',
+            secretAccessKey: REDACTED_SECRET,
+            region: 'us-west-2',
+            endpoint: 'https://s3.us-west-2.amazonaws.com',
+            defaultBucket: 'new-default-bucket',
+          },
+        });
+        expect(response.statusCode).toBe(200);
+        expect(JSON.parse(response.payload)).toEqual({
+          message: 'Settings updated successfully',
+        });
+        expect(configUtils.updateS3Config).toHaveBeenCalledWith(
+          'new-key',
+          'test-secret-key', // configured secret from the mocked getS3Config, NOT the placeholder
+          'us-west-2',
+          'https://s3.us-west-2.amazonaws.com',
+          'new-default-bucket',
+        );
+      });
+
+      it('should reject the redaction sentinel when no secret is configured', async () => {
+        (configUtils.getS3Config as jest.Mock).mockReturnValue({
+          accessKeyId: 'test-access-key',
+          secretAccessKey: '',
+          region: 'us-east-1',
+          endpoint: 'https://s3.us-east-1.amazonaws.com',
+          defaultBucket: 'test-default-bucket',
+        });
+        const response = await fastify.inject({
+          method: 'PUT',
+          url: '/s3',
+          payload: {
+            accessKeyId: 'new-key',
+            secretAccessKey: REDACTED_SECRET,
+            region: 'us-west-2',
+            endpoint: 'https://s3.us-west-2.amazonaws.com',
+            defaultBucket: 'new-default-bucket',
+          },
+        });
+        expect(response.statusCode).toBe(400);
+        const payload = JSON.parse(response.payload);
+        expect(payload.error).toBe('InvalidSecretAccessKey');
+        expect(payload.message).not.toContain(REDACTED_SECRET);
+        expect(configUtils.updateS3Config).not.toHaveBeenCalled();
+      });
+
+      it('should reject the redaction sentinel when the configured secret is itself the sentinel', async () => {
+        (configUtils.getS3Config as jest.Mock).mockReturnValue({
+          accessKeyId: 'test-access-key',
+          secretAccessKey: REDACTED_SECRET,
+          region: 'us-east-1',
+          endpoint: 'https://s3.us-east-1.amazonaws.com',
+          defaultBucket: 'test-default-bucket',
+        });
+        const response = await fastify.inject({
+          method: 'PUT',
+          url: '/s3',
+          payload: {
+            accessKeyId: 'new-key',
+            secretAccessKey: REDACTED_SECRET,
+            region: 'us-west-2',
+            endpoint: 'https://s3.us-west-2.amazonaws.com',
+            defaultBucket: 'new-default-bucket',
+          },
+        });
+        expect(response.statusCode).toBe(400);
+        const payload = JSON.parse(response.payload);
+        expect(payload.error).toBe('InvalidSecretAccessKey');
+        expect(payload.message).not.toContain(REDACTED_SECRET);
+        expect(configUtils.updateS3Config).not.toHaveBeenCalled();
       });
 
       it('should handle errors when updating S3 settings', async () => {
@@ -151,6 +264,54 @@ describe('Settings Routes', () => {
         expect(JSON.parse(response.payload)).toEqual({
           message: 'Connection successful',
         });
+      });
+
+      it('should resolve the redaction sentinel to the configured secret when testing', async () => {
+        let seen: string | undefined;
+        s3Mock.on(ListBucketsCommand).callsFake(async (_input, getClient) => {
+          seen = (await (getClient() as S3Client).config.credentials()).secretAccessKey;
+          return {};
+        });
+        const response = await fastify.inject({
+          method: 'POST',
+          url: '/test-s3',
+          payload: {
+            accessKeyId: 'test-key',
+            secretAccessKey: REDACTED_SECRET,
+            region: 'us-east-1',
+            endpoint: 'https://s3.us-east-1.amazonaws.com',
+          },
+        });
+        expect(response.statusCode).toBe(200);
+        expect(JSON.parse(response.payload)).toEqual({
+          message: 'Connection successful',
+        });
+        expect(seen).toBe('test-secret-key');
+      });
+
+      it('should reject the redaction sentinel when no secret is configured', async () => {
+        (configUtils.getS3Config as jest.Mock).mockReturnValue({
+          accessKeyId: 'test-access-key',
+          secretAccessKey: '',
+          region: 'us-east-1',
+          endpoint: 'https://s3.us-east-1.amazonaws.com',
+          defaultBucket: 'test-default-bucket',
+        });
+        const response = await fastify.inject({
+          method: 'POST',
+          url: '/test-s3',
+          payload: {
+            accessKeyId: 'test-key',
+            secretAccessKey: REDACTED_SECRET,
+            region: 'us-east-1',
+            endpoint: 'https://s3.us-east-1.amazonaws.com',
+          },
+        });
+        expect(response.statusCode).toBe(400);
+        const payload = JSON.parse(response.payload);
+        expect(payload.error).toBe('InvalidSecretAccessKey');
+        expect(payload.message).not.toContain(REDACTED_SECRET);
+        expect(s3Mock.calls()).toHaveLength(0);
       });
 
       it('should handle S3ServiceException during connection test', async () => {
