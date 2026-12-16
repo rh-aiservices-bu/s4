@@ -60,6 +60,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Initial-bucket hook hardening**: the `initialBucket` Job no longer mounts a
+  service-account token, runs with the chart's resource requests and limits, reads its S3
+  credentials from a mode-600 `curl --config` file instead of the process arguments, and
+  fails immediately with an error naming the missing key when `s3.existingSecret` lacks
+  `AWS_ACCESS_KEY_ID` or `AWS_SECRET_ACCESS_KEY` (#154).
+- **Startup xattr preflight**: the probe file is now created with `mktemp` under
+  `buckets/` — the directory RGW stores bucket metadata in — instead of a fixed name at
+  the volume root, so a pre-planted symlink cannot redirect the probe's write and the
+  probe tests the path bucket creation actually uses. A volume whose `buckets/`
+  directory cannot hold `user.*` xattrs now fails the preflight even if the volume root
+  can (#154).
 - **Theme control**: the header now has a single button that switches between light
   and dark theme instead of a sun/moon pair (#26).
 

@@ -30,7 +30,11 @@ permissions:
 
 concurrency:
   group: publish-chart
+  # Queue every tag-triggered publish so a second tag (or dispatch) cannot
+  # replace a pending run; GitHub keeps one running + one pending by default.
+  # Never combine `queue` with `cancel-in-progress: true`.
   cancel-in-progress: false
+  queue: max
 
 jobs:
   publish:
