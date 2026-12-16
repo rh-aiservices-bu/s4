@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Transfer history**: queue-backed transfers and HuggingFace imports are recorded on the data
+  volume (`/var/lib/ceph/radosgw/db/transfers.json`, 100 newest records / 30 days) and served by
+  `GET /api/transfer/jobs` and `GET /api/transfer/jobs/:jobId`, so a finished or failed import can
+  be reviewed after the progress panel is closed or the backend restarts. A new
+  **Storage Tools → Transfers** page lists them, shows per-file errors and reopens the live
+  progress panel for running jobs; a job interrupted by a restart is recorded as failed
+  with an explicit error instead of staying "Queued" forever (#27).
 - **Initial bucket value**: `helm install --set initialBucket=<name>` now creates one
   bucket after install from a `post-install` Job that calls the in-cluster S3 API with
   the chart's own Service host and Secret. Empty by default, built-in S3 engine only,

@@ -11,6 +11,7 @@ The Transfer API enables efficient file transfers between S3 buckets and local s
 - Real-time progress via Server-Sent Events (SSE)
 - Conflict detection and resolution
 - Cancellation support
+- Persisted transfer history (`GET /api/transfer/jobs`, `GET /api/transfer/jobs/:jobId`)
 
 ---
 
@@ -170,6 +171,145 @@ eventSource.onmessage = (event) => {
 - `complete` - Transfer finished
 - `error` - Error occurred
 - `cancelled` - Transfer was cancelled
+
+---
+
+## List Transfer History
+
+List recorded transfer jobs, newest first.
+
+**Endpoint**: `GET /api/transfer/jobs`
+
+**Authentication**: Required (when enabled)
+
+History covers queue-backed jobs only (`huggingface` imports and `cross-storage` copies); browser uploads and downloads are not jobs and never appear here.
+
+**Query Parameters**:
+
+| Parameter | Type    | Default | Description                                                      |
+| --------- | ------- | ------- | ---------------------------------------------------------------- |
+| `limit`   | integer | `20`    | Page size, 1–100                                                 |
+| `offset`  | integer | `0`     | Records to skip, `0` or greater                                  |
+| `type`    | string  | -       | Filter by `huggingface` or `cross-storage` (any transfer type)   |
+| `status`  | string  | -       | Filter by `queued`, `active`, `completed`, `failed`, `cancelled` |
+
+Running jobs still in the queue are merged in with their current status; when a job exists both in the history file and in the queue, the live entry wins and the job is listed once.
+
+**Response** (200 OK):
+
+```json
+{
+  "jobs": [
+    {
+      "jobId": "transfer-1766000000000-3",
+      "type": "huggingface",
+      "status": "failed",
+      "metadata": {
+        "modelId": "meta-llama/Llama-2-7b-hf",
+        "destinationType": "s3",
+        "destination": "models",
+        "path": "llama-2",
+        "include": ["*.safetensors"],
+        "exclude": [],
+        "totalFiles": 40,
+        "selectedFiles": 12,
+        "userId": "admin"
+      },
+      "progress": {
+        "totalFiles": 12,
+        "completedFiles": 10,
+        "failedFiles": 2,
+        "totalBytes": 0,
+        "loadedBytes": 0,
+        "percentage": 0
+      },
+      "createdAt": "2026-12-16T10:00:00.000Z",
+      "startedAt": "2026-12-16T10:00:01.000Z",
+      "completedAt": "2026-12-16T10:04:12.000Z",
+      "error": "2 of 12 files failed"
+    }
+  ],
+  "total": 1
+}
+```
+
+`total` is the number of matching records before pagination. `metadata`, `startedAt`, `completedAt` and `error` are omitted when absent. All timestamps are ISO 8601 strings.
+
+**Response** (400 Bad Request):
+
+```json
+{
+  "error": "Bad Request",
+  "message": "limit must be an integer between 1 and 100"
+}
+```
+
+## Get Transfer History Entry
+
+Get one transfer history entry, including the files that failed.
+
+**Endpoint**: `GET /api/transfer/jobs/:jobId`
+
+**Authentication**: Required (when enabled)
+
+**URL Parameters**:
+
+- `jobId` - Transfer job ID
+
+The response carries the same fields as the list entry plus `files`, which is always present (`[]` when the record has no file errors):
+
+```json
+{
+  "jobId": "transfer-1766000000000-3",
+  "type": "huggingface",
+  "status": "failed",
+  "metadata": { "modelId": "meta-llama/Llama-2-7b-hf", "userId": "admin" },
+  "progress": {
+    "totalFiles": 12,
+    "completedFiles": 10,
+    "failedFiles": 2,
+    "totalBytes": 0,
+    "loadedBytes": 0,
+    "percentage": 0
+  },
+  "createdAt": "2026-12-16T10:00:00.000Z",
+  "startedAt": "2026-12-16T10:00:01.000Z",
+  "completedAt": "2026-12-16T10:04:12.000Z",
+  "error": "2 of 12 files failed",
+  "files": [
+    {
+      "sourcePath": "hf:meta-llama/Llama-2-7b-hf/model-00001-of-00002.safetensors",
+      "destinationPath": "s3:models/llama-2/model-00001-of-00002.safetensors",
+      "size": 4997254656,
+      "error": "Permission denied"
+    }
+  ]
+}
+```
+
+A job still in the queue is answered from the queue with its live status.
+
+**Response** (404 Not Found):
+
+```json
+{
+  "error": "Job not found"
+}
+```
+
+### History Storage and Retention
+
+Records are written to `/var/lib/ceph/radosgw/db/transfers.json` on the data volume, beside `notifications.json`. A job is written once when it is queued and once when it reaches a terminal status (`completed`, `failed`, `cancelled`); intermediate progress is not persisted. A job interrupted by a restart (still `queued` or `active` when the backend stopped) is recorded as `failed` with the error `Interrupted by a restart before completion`.
+
+| Variable                         | Default | Description                                    |
+| -------------------------------- | ------- | ---------------------------------------------- |
+| `TRANSFER_HISTORY_PATH`          | `/var/lib/ceph/radosgw/db/transfers.json` | Full path of the history file |
+| `TRANSFER_HISTORY_MAX_RECORDS`   | `100`   | Newest records kept; pruning runs on every write |
+| `TRANSFER_HISTORY_MAX_AGE_DAYS`  | `30`    | Records older than this are pruned on every write |
+
+Only failed files are stored per record (at most 200), so one large failed import cannot bloat the file.
+
+Degradations are deliberate: a missing, unreadable or corrupt history file yields an empty history; an unwritable file logs one warning per process and leaves history silently unavailable. History is per-process state on a shared volume, not a replicated database — with several backend replicas the file is last-writer-wins.
 
 ---
 

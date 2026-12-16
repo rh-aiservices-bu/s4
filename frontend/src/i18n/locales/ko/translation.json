@@ -24,7 +24,8 @@
     "settings": "설정",
     "storageBrowser": "스토리지 브라우저",
     "storageManagement": "스토리지 관리",
-    "storageTools": "스토리지 도구"
+    "storageTools": "스토리지 도구",
+    "transfers": "Transfers"
   },
   "common": {
     "actions": {

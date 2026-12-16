@@ -391,12 +391,26 @@ exports[`App tests should render default App component 1`] = `
                         Storage Management
                       </a>
                     </li>
+                    <li
+                      class="pf-v6-c-nav__item navitem-flex"
+                      data-ouia-component-id="OUIA-Generated-NavItem-_r_k_"
+                      data-ouia-component-type="PF6/NavItem"
+                      data-ouia-safe="true"
+                    >
+                      <a
+                        class="pf-v6-c-nav__link"
+                        data-discover="true"
+                        href="/transfers"
+                      >
+                        Transfers
+                      </a>
+                    </li>
                   </ul>
                 </section>
               </li>
               <li
                 class="pf-v6-c-nav__item navitem-flex"
-                data-ouia-component-id="OUIA-Generated-NavItem-_r_k_"
+                data-ouia-component-id="OUIA-Generated-NavItem-_r_l_"
                 data-ouia-component-type="PF6/NavItem"
                 data-ouia-safe="true"
               >
@@ -416,7 +430,7 @@ exports[`App tests should render default App component 1`] = `
           >
             <small
               class="pf-v6-c-content--small"
-              data-ouia-component-id="OUIA-Generated-Content-_r_l_"
+              data-ouia-component-id="OUIA-Generated-Content-_r_m_"
               data-ouia-component-type="PF6/Content"
               data-ouia-safe="true"
               data-pf-content="true"
@@ -444,7 +458,7 @@ exports[`App tests should render default App component 1`] = `
                     <div>
                       <a
                         class="pf-v6-c-content--a footer-github-link"
-                        data-ouia-component-id="OUIA-Generated-Content-_r_m_"
+                        data-ouia-component-id="OUIA-Generated-Content-_r_n_"
                         data-ouia-component-type="PF6/Content"
                         data-ouia-safe="true"
                         data-pf-content="true"
@@ -508,7 +522,7 @@ exports[`App tests should render default App component 1`] = `
     >
       <div
         class="pf-v6-c-drawer"
-        data-ouia-component-id="OUIA-Generated-Drawer-_r_n_"
+        data-ouia-component-id="OUIA-Generated-Drawer-_r_o_"
         data-ouia-component-type="PF6/Drawer"
         data-ouia-safe="true"
       >
@@ -531,7 +545,7 @@ exports[`App tests should render default App component 1`] = `
           <div
             class="pf-v6-c-drawer__panel"
             hidden=""
-            id="pf-drawer-panel-_r_o_"
+            id="pf-drawer-panel-_r_p_"
             inert=""
           />
         </div>

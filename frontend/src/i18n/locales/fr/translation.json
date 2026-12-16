@@ -24,7 +24,8 @@
     "settings": "Paramètres",
     "storageBrowser": "Explorateur de stockage",
     "storageManagement": "Gestion du stockage",
-    "storageTools": "Outils de stockage"
+    "storageTools": "Outils de stockage",
+    "transfers": "Transfers"
   },
   "common": {
     "actions": {

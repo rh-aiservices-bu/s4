@@ -9,7 +9,7 @@ S4 is a lightweight, self-contained S3-compatible storage solution providing:
 - **Storage Browser** - Navigate, upload, download, and manage files
 - **Storage Management** - Create and manage S3 buckets
 - **Settings** - Configure S3 connections, HuggingFace integration, and more
-- **Transfers** - Copy files between storage locations
+- **Transfers** - Copy files between storage locations, and review past transfer history
 
 ---
 
@@ -451,6 +451,19 @@ When transferring folders with many files:
 - S4 will display a warning for folders containing 1,000+ items
 - Consider transferring in smaller batches for very large transfers
 - Monitor system resources during large transfers
+
+### Transfer History
+
+Open **Storage Tools → Transfers** (`/transfers`) to see transfers and HuggingFace imports that have already run:
+
+- one row per queue-backed job: type, source, destination, status, file counters, start time and duration
+- a failed job lists the files that failed and the error each one returned
+- **Watch** on a queued or running job reopens the live progress panel
+- a job that was still queued or running when the backend restarted is shown as failed with the message `Interrupted by a restart before completion`
+- history survives a backend restart; S4 keeps the 100 most recent jobs for 30 days
+  (`TRANSFER_HISTORY_MAX_RECORDS`, `TRANSFER_HISTORY_MAX_AGE_DAYS`)
+
+Finished jobs in this view are read-only: they cannot be cancelled or cleaned up here.
 
 ---
 

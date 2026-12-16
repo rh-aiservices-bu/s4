@@ -16,7 +16,8 @@
   "nav": {
     "browse": "Browse",
     "buckets": "Storage",
-    "settings": "Settings"
+    "settings": "Settings",
+    "transfers": "Transfers"
   },
   "common": {
     "actions": {
