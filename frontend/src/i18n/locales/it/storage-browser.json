@@ -177,7 +177,11 @@
       "started": "Importazione del modello avviata",
       "helperText": "Inserisci l'ID del repository del modello HuggingFace. Il modello verrà importato nella posizione corrente.",
       "importButton": "Importa",
-      "cancelImport": "Annulla importazione"
+      "cancelImport": "Annulla importazione",
+      "includePatterns": "Include patterns (optional)",
+      "excludePatterns": "Exclude patterns (optional)",
+      "patternsPlaceholder": "e.g., *.safetensors, *.json",
+      "patternsHelper": "Comma-separated glob patterns matched against each file's repository path. '*.safetensors' matches root files only; '**/*.safetensors' matches files at any depth. Exclude patterns win over include patterns."
     },
     "cleanup": {
       "title": "Importazione annullata – Pulire i file?",
@@ -311,6 +315,7 @@
       "cancelledMessage": "L'importazione del modello \"{{modelName}}\" è stata annullata.",
       "started": "Importazione del modello avviata",
       "startedMessage": "L'importazione del modello \"{{modelName}}\" è stata avviata con successo.",
+      "startedMessageFiltered": "Model \"{{modelName}}\" import started: {{selectedFiles}} of {{totalFiles}} files selected.",
       "startFailed": "Impossibile avviare l'importazione del modello.",
       "cancelFailed": "Annullamento non riuscito",
       "cancelFailedMessage": "Impossibile annullare l'importazione.",

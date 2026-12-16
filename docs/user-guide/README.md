@@ -466,6 +466,12 @@ S4 can import models directly from HuggingFace Hub.
 2. Enter the model ID (e.g., `HuggingFaceTB/SmolLM2-135M-Instruct`)
 3. Select the destination location and folder
 4. Click **Import** to start the download
+5. **Include patterns (optional)**: comma-separated globs limiting the download, e.g.
+   `*.safetensors, *.json` (root files only) or `**/*.safetensors` (any depth)
+6. **Exclude patterns (optional)**: comma-separated globs dropped from the download,
+   e.g. `*.bin, *.pth`; exclude patterns win over include patterns
+
+> **Note**: When patterns are used, the import notification reports how many of the model's files were selected; the Transfers view shows the same counts per job.
 
 ### Using Tokens for Private/Gated Models
 

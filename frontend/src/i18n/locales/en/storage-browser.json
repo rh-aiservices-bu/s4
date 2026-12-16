@@ -177,7 +177,11 @@
       "started": "Model import started",
       "helperText": "Enter the HuggingFace model repository ID. Model will be imported to the current location.",
       "importButton": "Import",
-      "cancelImport": "Cancel Import"
+      "cancelImport": "Cancel Import",
+      "includePatterns": "Include patterns (optional)",
+      "excludePatterns": "Exclude patterns (optional)",
+      "patternsPlaceholder": "e.g., *.safetensors, *.json",
+      "patternsHelper": "Comma-separated glob patterns matched against each file's repository path. '*.safetensors' matches root files only; '**/*.safetensors' matches files at any depth. Exclude patterns win over include patterns."
     },
     "cleanup": {
       "title": "Import Cancelled - Cleanup Files?",
@@ -311,6 +315,7 @@
       "cancelledMessage": "Import of model \"{{modelName}}\" was cancelled.",
       "started": "Model import started",
       "startedMessage": "Model \"{{modelName}}\" import has successfully started.",
+      "startedMessageFiltered": "Model \"{{modelName}}\" import started: {{selectedFiles}} of {{totalFiles}} files selected.",
       "startFailed": "Failed to start model import.",
       "cancelFailed": "Cancel failed",
       "cancelFailedMessage": "Failed to cancel import.",

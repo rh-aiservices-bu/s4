@@ -18,6 +18,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `main`), gated on the chart version, `package.json` version and tag agreeing, so
   `helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version <ver>` works
   without cloning the repository (#28).
+- **HuggingFace import file filter**: `POST /api/objects/huggingface-import` accepts
+  optional `include`/`exclude` glob patterns matched against each file's repository
+  path (`*.safetensors` root-only, `**/*.safetensors` any depth; exclude wins), the
+  import modal gains two pattern inputs, and the import response reports
+  `fileCount`/`excludedCount` (#10). The import endpoint is rate-limited to 5 requests
+  per minute per client IP (`429` with `retryAfter`) and rejects `!`-prefixed and
+  brace-containing patterns (`400 ValidationError`).
 
 ### Fixed
 
