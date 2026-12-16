@@ -13,7 +13,16 @@
 set -eu
 
 DATA_DIR=${DATA_DIR:-/var/lib/ceph/radosgw}
-PROBE="$DATA_DIR/.s4-xattr-probe"
+PROBE_DIR="$DATA_DIR/buckets"
+# The probe lives under buckets/ -- the directory RGW actually stores bucket
+# metadata in -- and mktemp gives it a unique, O_EXCL name, so a pre-planted
+# symlink cannot redirect the probe's write (the old fixed
+# "$DATA_DIR/.s4-xattr-probe" could be replaced with a symlink to a file this
+# UID can write). Known limitation: entrypoint.sh:25 runs
+# `mkdir -p "$DATA_DIR/buckets"` before this preflight (entrypoint.sh:30), so a
+# pre-planted `buckets` symlink is still followed; the probe then tests the
+# target RGW itself will use, which is the honest path.
+PROBE=""
 ATTR="user.s4.xattr.probe"
 DOCS_URL="https://github.com/rh-aiservices-bu/s4/blob/main/docs/operations/troubleshooting.md"
 
@@ -29,7 +38,9 @@ if ! command -v setfattr >/dev/null 2>&1; then
 fi
 
 cleanup() {
-  rm -f "$PROBE"
+  if [ -n "$PROBE" ]; then
+    rm -f "$PROBE"
+  fi
 }
 trap cleanup EXIT
 
@@ -57,8 +68,9 @@ EOF
   exit 1
 }
 
-if ! ( : > "$PROBE" ) 2>/dev/null; then
-  fail "Cannot create the probe file $PROBE."
+if ! { PROBE=$(mktemp "$PROBE_DIR/.s4-xattr-probe.XXXXXX"); } 2>/dev/null; then
+  PROBE=""
+  fail "Cannot create a probe file in $PROBE_DIR."
 fi
 
 if ! err=$(setfattr -n "$ATTR" -v 1 "$PROBE" 2>&1); then

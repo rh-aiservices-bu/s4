@@ -36,6 +36,7 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "s4.serviceAccountName" . }}
+      automountServiceAccountToken: false
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       restartPolicy: Never
@@ -47,6 +48,8 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           securityContext:
             {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
           envFrom:
             - secretRef:
                 name: {{ include "s4.secretName" . }}
@@ -61,14 +64,20 @@ spec:
           args:
             - |
               set -u
+              : "${AWS_ACCESS_KEY_ID:?s3.existingSecret must provide an AWS_ACCESS_KEY_ID key (or set s3.accessKeyId)}"
+              : "${AWS_SECRET_ACCESS_KEY:?s3.existingSecret must provide an AWS_SECRET_ACCESS_KEY key (or set s3.secretAccessKey)}"
+              umask 077
+              CFG=$(mktemp) || { echo "initial bucket ${S4_INITIAL_BUCKET}: cannot create the credentials file" >&2; exit 1; }
+              trap 'rm -f "$CFG"' EXIT
+              printf 'user = "%s:%s"\n' "$AWS_ACCESS_KEY_ID" "$AWS_SECRET_ACCESS_KEY" > "$CFG"
               attempt=0
               code=""
               while [ "$attempt" -lt 50 ]; do
                 attempt=$((attempt + 1))
                 code=$(curl -sS -o /dev/null -w '%{http_code}' \
+                  --config "$CFG" \
                   --connect-timeout 3 \
                   --aws-sigv4 "aws:amz:${AWS_DEFAULT_REGION}:s3" \
-                  --user "${AWS_ACCESS_KEY_ID}:${AWS_SECRET_ACCESS_KEY}" \
                   -X PUT "${S4_S3_ENDPOINT}/${S4_INITIAL_BUCKET}")
                 case "$code" in
                   200|409)

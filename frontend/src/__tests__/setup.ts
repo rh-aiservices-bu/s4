@@ -7,19 +7,19 @@ import { initReactI18next } from 'react-i18next';
 import { TextDecoder, TextEncoder } from 'util';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const transferTranslations = require('../../public/locales/en/transfer.json');
+const transferTranslations = require('../i18n/locales/en/transfer.json');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const storageBrowserTranslations = require('../../public/locales/en/storage-browser.json');
+const storageBrowserTranslations = require('../i18n/locales/en/storage-browser.json');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const bucketsTranslations = require('../../public/locales/en/buckets.json');
+const bucketsTranslations = require('../i18n/locales/en/buckets.json');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const settingsTranslations = require('../../public/locales/en/settings.json');
+const settingsTranslations = require('../i18n/locales/en/settings.json');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const loginTranslations = require('../../public/locales/en/login.json');
+const loginTranslations = require('../i18n/locales/en/login.json');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const errorsTranslations = require('../../public/locales/en/errors.json');
+const errorsTranslations = require('../i18n/locales/en/errors.json');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const translationTranslations = require('../../public/locales/en/translation.json');
+const translationTranslations = require('../i18n/locales/en/translation.json');
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 global.TextEncoder = TextEncoder as any;
