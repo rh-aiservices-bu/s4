@@ -152,8 +152,8 @@ Errors related to S3 buckets and storage locations.
 | Field           | Value                                                    |
 | --------------- | -------------------------------------------------------- |
 | **HTTP Status** | 409 Conflict                                             |
-| **Cause**       | Attempting to create a bucket that already exists        |
-| **Resolution**  | Use a different bucket name, or use the existing bucket. |
+| **Cause**       | Attempting to create a bucket that already exists — or a previous create of the same name that RGW rolled back because the data volume refuses `user.*` extended attributes (see [troubleshooting](troubleshooting.md#buckets-cannot-be-created-on-storage-without-extended-attributes)) |
+| **Resolution**  | Use a different bucket name, or use the existing bucket. If `aws s3 ls` does not list the bucket and creation keeps failing, check the data volume's extended-attribute support first. |
 
 ### BucketNotEmpty
 

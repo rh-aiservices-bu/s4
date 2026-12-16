@@ -7,6 +7,9 @@ S4 (Super Simple Storage Service) is a lightweight, self-contained S3-compatible
 - Kubernetes 1.19+
 - Helm 3.x
 - PV provisioner support in the underlying infrastructure (for persistent storage)
+- The S4 data volume must support `user.*` extended attributes: RGW keeps bucket
+  metadata in them, and NFS/SMB-backed storage classes usually do not. See
+  [extended attributes troubleshooting](https://github.com/rh-aiservices-bu/s4/blob/main/docs/operations/troubleshooting.md#buckets-cannot-be-created-on-storage-without-extended-attributes).
 
 ## Installation
 

@@ -47,6 +47,9 @@ This means:
 - `kubectl` CLI tool
 - At least 2GB RAM per pod
 - 10GB persistent storage
+- The S4 data volume must support `user.*` extended attributes: RGW keeps bucket
+  metadata in them, and NFS/SMB-backed storage classes usually do not. See
+  [extended attributes troubleshooting](../operations/troubleshooting.md#buckets-cannot-be-created-on-storage-without-extended-attributes).
 
 ---
 
