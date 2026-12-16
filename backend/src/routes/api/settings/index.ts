@@ -46,6 +46,15 @@ import { handleS3Error, handleError } from '../../../utils/errorHandler';
 import { HttpStatus } from '../../../utils/httpStatus';
 import { auditLogExtended, AuditEventType } from '../../../utils/auditLog';
 
+export const REDACTED_SECRET = '***REDACTED***';
+
+const resolveSecretAccessKey = (submitted: string): string | null => {
+  if (submitted !== REDACTED_SECRET) return submitted; // real secret: use as given
+  const configured = getS3Config().secretAccessKey;
+  if (!configured || configured === REDACTED_SECRET) return null; // nothing usable to substitute
+  return configured;
+};
+
 export default async (fastify: FastifyInstance): Promise<void> => {
   // Note: Authentication is handled by the global auth hook in app.ts
 
@@ -55,7 +64,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     const { accessKeyId, secretAccessKey, region, endpoint, defaultBucket } = getS3Config();
     const settings = {
       accessKeyId: accessKeyId,
-      secretAccessKey: secretAccessKey ? '***REDACTED***' : '',
+      secretAccessKey: secretAccessKey ? REDACTED_SECRET : '',
       region: region,
       endpoint: endpoint,
       defaultBucket: defaultBucket,
@@ -67,8 +76,15 @@ export default async (fastify: FastifyInstance): Promise<void> => {
   fastify.put<{ Body: S3ConfigBody }>('/s3', { schema: updateS3ConfigSchema }, async (req, reply) => {
     logAccess(req);
     const { accessKeyId, secretAccessKey, region, endpoint, defaultBucket } = req.body;
+    const resolvedSecretAccessKey = resolveSecretAccessKey(secretAccessKey);
+    if (resolvedSecretAccessKey === null) {
+      return reply.code(HttpStatus.BAD_REQUEST).send({
+        error: 'InvalidSecretAccessKey',
+        message: 'No secret is configured; provide a real secretAccessKey instead of the redaction placeholder',
+      });
+    }
     try {
-      updateS3Config(accessKeyId, secretAccessKey, region, endpoint, defaultBucket);
+      updateS3Config(accessKeyId, resolvedSecretAccessKey, region, endpoint, defaultBucket);
 
       // Audit log: S3 config updated
       if (req.user) {
@@ -106,6 +122,13 @@ export default async (fastify: FastifyInstance): Promise<void> => {
   fastify.post<{ Body: TestS3ConfigBody }>('/test-s3', { schema: testS3ConfigSchema }, async (req, reply) => {
     logAccess(req);
     const { accessKeyId, secretAccessKey, region, endpoint } = req.body;
+    const resolvedSecretAccessKey = resolveSecretAccessKey(secretAccessKey);
+    if (resolvedSecretAccessKey === null) {
+      return reply.code(HttpStatus.BAD_REQUEST).send({
+        error: 'InvalidSecretAccessKey',
+        message: 'No secret is configured; provide a real secretAccessKey instead of the redaction placeholder',
+      });
+    }
     try {
       const { httpProxy, httpsProxy } = getProxyConfig();
       const s3ClientOptions: any = {
@@ -114,7 +137,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         forcePathStyle: true,
         credentials: {
           accessKeyId: accessKeyId,
-          secretAccessKey: secretAccessKey,
+          secretAccessKey: resolvedSecretAccessKey,
         },
       };
 
