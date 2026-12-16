@@ -23,6 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Bucket not empty**: deleting a bucket that still contains objects now shows a
   translated "Bucket not empty" message that says to empty the bucket first, instead
   of the raw `BucketNotEmpty` / `UnknownError` pair. The 409 itself is unchanged (#17).
+- **Bucket delete cleanup**: deleting a bucket that S3 refuses — for example a non-empty
+  bucket — no longer clears its notification configuration or stops its watcher; cleanup
+  now runs only after the delete succeeds (#151).
 
 ### Changed
 

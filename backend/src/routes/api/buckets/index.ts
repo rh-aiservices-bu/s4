@@ -9,6 +9,9 @@ import { handleS3Error } from '../../../utils/errorHandler';
 import { auditLogExtended, AuditEventType } from '../../../utils/auditLog';
 import { setNotifications } from '../../../utils/notificationStore';
 import { stopWatching } from '../../../utils/bucketWatcher';
+import { createLogger } from '../../../utils/logger';
+
+const logger = createLogger(undefined, '[Buckets]');
 
 export default async (fastify: FastifyInstance): Promise<void> => {
   // Note: Authentication is handled by the global auth hook in app.ts
@@ -96,16 +99,21 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     const { s3Client } = getS3Config();
     const { bucketName } = req.params;
 
-    // Clean up notification configs and watcher before deleting the bucket
-    stopWatching(bucketName);
-    await setNotifications(bucketName, []);
-
     const deleteBucketCommand = new DeleteBucketCommand({
       Bucket: bucketName,
     });
 
     try {
       await s3Client.send(deleteBucketCommand);
+
+      // The bucket is gone: only now drop its notification config and watcher.
+      // A failure here must not turn a completed delete into an error.
+      try {
+        stopWatching(bucketName);
+        await setNotifications(bucketName, []);
+      } catch (cleanupError) {
+        logger.warn({ err: cleanupError, bucketName }, 'Bucket deleted but notification state may be stale');
+      }
 
       // Audit log: bucket deleted
       if (req.user) {
