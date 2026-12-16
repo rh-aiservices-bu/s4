@@ -326,7 +326,7 @@ curl "http://localhost:5000/api/objects/view/my-bucket/$key" \
 
 ## HuggingFace Import
 
-Import a model from HuggingFace Hub to S3.
+Import a model from HuggingFace Hub to S3 or local storage, optionally selecting a subset of the repository's files with glob patterns.
 
 **Endpoint**: `POST /api/objects/huggingface-import`
 
@@ -334,13 +334,34 @@ Import a model from HuggingFace Hub to S3.
 
 **Request Body**:
 
-```json
-{
-  "bucketName": "models",
-  "hfRepoId": "meta-llama/Llama-2-7b-hf",
-  "s3Prefix": "llama-2-7b"
-}
-```
+| Field             | Type                 | Required            | Description                                                                  |
+| ----------------- | -------------------- | ------------------- | ---------------------------------------------------------------------------- |
+| `modelId`         | string               | yes                 | HuggingFace repository ID (e.g. `meta-llama/Llama-2-7b-hf`)                  |
+| `destinationType` | `s3` \| `local`      | no (default `s3`)   | Where the files are written                                                  |
+| `bucketName`      | string               | for `s3`            | Destination bucket                                                            |
+| `prefix`          | string               | no (`s3` only)      | Key prefix inside the bucket                                                 |
+| `localLocationId` | string               | for `local`         | Local storage location ID                                                    |
+| `localPath`       | string               | for `local`         | Path inside the local location                                               |
+| `hfToken`         | string               | no                  | Token for private/gated models; falls back to the configured HuggingFace token |
+| `include`         | string[]             | no                  | Up to 100 glob patterns; only matching files are downloaded                  |
+| `exclude`         | string[]             | no                  | Up to 100 glob patterns; matching files are dropped (wins over `include`)     |
+
+**Pattern selection rules**:
+
+Patterns are matched against each file's full repository-relative path (the HuggingFace `rfilename`), case-sensitively, with dotfiles matched.
+
+| Pattern              | Meaning                                                 |
+| -------------------- | ------------------------------------------------------- |
+| `*.safetensors`      | Files in the repository root only — `*` stops at `/`    |
+| `**/*.safetensors`   | Files at any depth, including the root                  |
+| `?`                  | Exactly one character                                   |
+
+- An absent or empty `include` list selects every file; otherwise a file is kept when **any** include pattern matches.
+- A file is dropped when **any** exclude pattern matches, regardless of `include`.
+- Pattern entries are trimmed before matching; an entry that is empty after trimming is a validation error.
+- A leading `!` is rejected: there is no negation syntax (use `exclude` instead).
+- Brace expansion (`{a,b}`) is rejected: list the patterns separately instead.
+- A selection that matches no files returns `400`.
 
 **Request**:
 
@@ -349,9 +370,12 @@ curl -X POST http://localhost:5000/api/objects/huggingface-import \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
+    "modelId": "meta-llama/Llama-2-7b-hf",
+    "destinationType": "s3",
     "bucketName": "models",
-    "hfRepoId": "meta-llama/Llama-2-7b-hf",
-    "s3Prefix": "llama-2-7b"
+    "prefix": "llama-2-7b",
+    "include": ["**/*.safetensors"],
+    "exclude": ["*.gguf"]
   }'
 ```
 
@@ -359,21 +383,30 @@ curl -X POST http://localhost:5000/api/objects/huggingface-import \
 
 ```json
 {
-  "message": "Import started",
-  "jobId": "import-abc123",
-  "estimatedFiles": 15,
-  "estimatedSize": 13500000000
+  "message": "Model import started",
+  "jobId": "transfer-…",
+  "sseUrl": "/transfer/progress/transfer-…",
+  "fileCount": 2,
+  "excludedCount": 1
 }
 ```
 
+`fileCount + excludedCount` equals the total number of files in the repository. Files are written to `s3:<bucket>/<prefix>/<modelId>/<rfilename>` or `local:<location>/<path>/<modelId>/<rfilename>`.
+
+**Errors**:
+
+- `400` with `{ "error": "ValidationError", "message": "..." }` when `include`/`exclude` is not a list of at most 100 non-empty patterns of at most 512 characters, without negation and without brace expansion (the message starts with the offending field name), or when no file matches: `No files in <modelId> match the include/exclude filters`.
+- `401` when the model is gated and no valid HuggingFace token is available.
+- `429` with `{ "error": "RateLimitExceeded", "message": "...", "retryAfter": <seconds> }` when a client exceeds 5 import requests per minute.
+
 **Requirements**:
 
-- HuggingFace token configured (`HF_TOKEN` environment variable or `/api/settings/huggingface`)
+- HuggingFace token configured (`HF_TOKEN` environment variable or `/api/settings/huggingface`) for private/gated models
 - Sufficient storage space
 - Valid HuggingFace repository ID
 
 **Progress Tracking**:
-Use transfer progress API with returned `jobId`.
+Open the returned relative `sseUrl` against `GET /api/transfer/progress/:jobId`.
 
 ---
 
@@ -484,6 +517,10 @@ curl -X DELETE "http://localhost:5000/api/objects/my-bucket/$prefix" \
 ## Rate Limiting
 
 **Contains Search**: 5 requests per minute (prevents DoS)
+
+**HuggingFace Import**: 5 requests per minute per client IP (each import pays an outbound fetch plus the O(files × patterns) match)
+
+Exceeding either limit returns `429` with `{ "error": "RateLimitExceeded", "message": "...", "retryAfter": <seconds> }`.
 
 Other object operations are not rate-limited.
 

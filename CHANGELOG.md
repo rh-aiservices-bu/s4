@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Transfer history**: queue-backed transfers and HuggingFace imports are recorded on the data
+  volume (`/var/lib/ceph/radosgw/db/transfers.json`, 100 newest records / 30 days) and served by
+  `GET /api/transfer/jobs` and `GET /api/transfer/jobs/:jobId`, so a finished or failed import can
+  be reviewed after the progress panel is closed or the backend restarts. A new
+  **Storage Tools → Transfers** page lists them, shows per-file errors and reopens the live
+  progress panel for running jobs; a job interrupted by a restart is recorded as failed
+  with an explicit error instead of staying "Queued" forever (#27).
 - **Initial bucket value**: `helm install --set initialBucket=<name>` now creates one
   bucket after install from a `post-install` Job that calls the in-cluster S3 API with
   the chart's own Service host and Secret. Empty by default, built-in S3 engine only,
@@ -18,6 +25,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `main`), gated on the chart version, `package.json` version and tag agreeing, so
   `helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version <ver>` works
   without cloning the repository (#28).
+- **HuggingFace import file filter**: `POST /api/objects/huggingface-import` accepts
+  optional `include`/`exclude` glob patterns matched against each file's repository
+  path (`*.safetensors` root-only, `**/*.safetensors` any depth; exclude wins), the
+  import modal gains two pattern inputs, and the import response reports
+  `fileCount`/`excludedCount` (#10). The import endpoint is rate-limited to 5 requests
+  per minute per client IP (`429` with `retryAfter`) and rejects `!`-prefixed and
+  brace-containing patterns (`400 ValidationError`).
 
 ### Fixed
 

@@ -44,6 +44,21 @@ export interface TransferProgress {
 }
 
 /**
+ * Optional metadata describing how a job was created
+ */
+export interface TransferJobMetadata {
+  modelId?: string;
+  destinationType?: 's3' | 'local';
+  destination?: string;
+  path?: string;
+  include?: string[];
+  exclude?: string[];
+  totalFiles?: number;
+  selectedFiles?: number;
+  userId?: string;
+}
+
+/**
  * Complete transfer job
  */
 export interface TransferJob {
@@ -56,6 +71,7 @@ export interface TransferJob {
   startedAt?: Date;
   completedAt?: Date;
   error?: string;
+  metadata?: TransferJobMetadata;
   abortController: AbortController; // For cancelling in-progress transfers
 }
 
@@ -191,12 +207,14 @@ export class TransferQueue extends EventEmitter {
    * @param type - Transfer operation type
    * @param files - Array of files to transfer
    * @param executor - Function to execute each file transfer
+   * @param metadata - Optional metadata recorded on the job
    * @returns Job ID
    */
   queueJob(
     type: TransferType,
     files: Omit<TransferFileJob, 'loaded' | 'status'>[],
     executor: TransferExecutor,
+    metadata?: TransferJobMetadata,
   ): string {
     const jobId = this.generateJobId();
 
@@ -211,6 +229,7 @@ export class TransferQueue extends EventEmitter {
       })),
       progress: this.calculateProgress([]),
       createdAt: new Date(),
+      metadata,
       abortController: new AbortController(), // Create abort controller for this job
     };
 

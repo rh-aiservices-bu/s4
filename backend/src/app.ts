@@ -10,6 +10,8 @@ import { FastifySSEPlugin } from 'fastify-sse-v2';
 import { FastifyInstance } from 'fastify/types/instance';
 import type { FastifyReply } from 'fastify';
 import { authenticateUser, isPublicRoute } from './plugins/auth';
+import { transferQueue } from './utils/transferQueue';
+import { attachTransferHistoryRecorder } from './utils/transferHistoryStore';
 import 'dotenv/config';
 
 /**
@@ -116,6 +118,9 @@ export const initializeApp = async (fastify: FastifyInstance, opts: any): Promis
       options: Object.assign({}, opts),
     });
   }
+
+  // Persist queue-backed transfer jobs so history survives panel close and restart
+  attachTransferHistoryRecorder(transferQueue);
 
   // Load and template the index.html with runtime NB_PREFIX
   const templatedIndexHtml = loadTemplatedIndexHtml();

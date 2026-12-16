@@ -177,7 +177,11 @@
       "started": "モデルのインポートを開始しました",
       "helperText": "HuggingFaceモデルリポジトリIDを入力してください。モデルは現在のロケーションにインポートされます。",
       "importButton": "インポート",
-      "cancelImport": "インポートをキャンセル"
+      "cancelImport": "インポートをキャンセル",
+      "includePatterns": "Include patterns (optional)",
+      "excludePatterns": "Exclude patterns (optional)",
+      "patternsPlaceholder": "e.g., *.safetensors, *.json",
+      "patternsHelper": "Comma-separated glob patterns matched against each file's repository path. '*.safetensors' matches root files only; '**/*.safetensors' matches files at any depth. Exclude patterns win over include patterns."
     },
     "cleanup": {
       "title": "インポートがキャンセルされました – ファイルをクリーンアップしますか？",
@@ -311,6 +315,7 @@
       "cancelledMessage": "モデル \"{{modelName}}\" のインポートがキャンセルされました。",
       "started": "モデルのインポートを開始しました",
       "startedMessage": "モデル \"{{modelName}}\" のインポートが正常に開始されました。",
+      "startedMessageFiltered": "Model \"{{modelName}}\" import started: {{selectedFiles}} of {{totalFiles}} files selected.",
       "startFailed": "モデルのインポートの開始に失敗しました。",
       "cancelFailed": "キャンセルに失敗しました",
       "cancelFailedMessage": "インポートのキャンセルに失敗しました。",

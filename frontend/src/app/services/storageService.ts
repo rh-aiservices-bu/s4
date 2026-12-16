@@ -139,6 +139,56 @@ export interface TransferResponse {
 }
 
 /**
+ * Status of a persisted transfer history entry
+ */
+export type TransferHistoryStatus = 'queued' | 'active' | 'completed' | 'failed' | 'cancelled';
+
+/**
+ * A file that failed inside a recorded transfer job
+ */
+export interface TransferHistoryFile {
+  sourcePath: string;
+  destinationPath: string;
+  size: number;
+  error?: string;
+}
+
+/**
+ * Persisted transfer history entry as returned by the API
+ */
+export interface TransferHistoryJob {
+  jobId: string;
+  type: string;
+  status: TransferHistoryStatus;
+  metadata?: Record<string, unknown>;
+  progress: {
+    totalFiles: number;
+    completedFiles: number;
+    failedFiles: number;
+    totalBytes: number;
+    loadedBytes: number;
+    percentage: number;
+  };
+  createdAt: string;
+  startedAt?: string;
+  completedAt?: string;
+  error?: string;
+  files?: TransferHistoryFile[];
+}
+
+export interface TransferJobsQuery {
+  limit?: number;
+  offset?: number;
+  type?: string;
+  status?: string;
+}
+
+export interface TransferJobsResponse {
+  jobs: TransferHistoryJob[];
+  total: number;
+}
+
+/**
  * Result from getLocations() with status information
  */
 export interface LocationsWithStatus {
@@ -545,6 +595,32 @@ class StorageService {
       await apiClient.delete(`/transfer/${jobId}`);
     } catch (error) {
       console.error(`Failed to cancel transfer ${jobId}:`, error);
+      throw error;
+    }
+  }
+
+  /**
+   * List persisted transfer history merged with live jobs
+   */
+  async getTransferJobs(query: TransferJobsQuery = {}): Promise<TransferJobsResponse> {
+    try {
+      const response = await apiClient.get('/transfer/jobs', { params: query });
+      return response.data;
+    } catch (error) {
+      console.error('Failed to load transfer history:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Get one transfer history entry
+   */
+  async getTransferJob(jobId: string): Promise<TransferHistoryJob> {
+    try {
+      const response = await apiClient.get(`/transfer/jobs/${encodeURIComponent(jobId)}`);
+      return response.data;
+    } catch (error) {
+      console.error(`Failed to load transfer job ${jobId}:`, error);
       throw error;
     }
   }

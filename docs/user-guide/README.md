@@ -9,7 +9,7 @@ S4 is a lightweight, self-contained S3-compatible storage solution providing:
 - **Storage Browser** - Navigate, upload, download, and manage files
 - **Storage Management** - Create and manage S3 buckets
 - **Settings** - Configure S3 connections, HuggingFace integration, and more
-- **Transfers** - Copy files between storage locations
+- **Transfers** - Copy files between storage locations, and review past transfer history
 
 ---
 
@@ -452,6 +452,19 @@ When transferring folders with many files:
 - Consider transferring in smaller batches for very large transfers
 - Monitor system resources during large transfers
 
+### Transfer History
+
+Open **Storage Tools → Transfers** (`/transfers`) to see transfers and HuggingFace imports that have already run:
+
+- one row per queue-backed job: type, source, destination, status, file counters, start time and duration
+- a failed job lists the files that failed and the error each one returned
+- **Watch** on a queued or running job reopens the live progress panel
+- a job that was still queued or running when the backend restarted is shown as failed with the message `Interrupted by a restart before completion`
+- history survives a backend restart; S4 keeps the 100 most recent jobs for 30 days
+  (`TRANSFER_HISTORY_MAX_RECORDS`, `TRANSFER_HISTORY_MAX_AGE_DAYS`)
+
+Finished jobs in this view are read-only: they cannot be cancelled or cleaned up here.
+
 ---
 
 ## HuggingFace Model Import
@@ -466,6 +479,12 @@ S4 can import models directly from HuggingFace Hub.
 2. Enter the model ID (e.g., `HuggingFaceTB/SmolLM2-135M-Instruct`)
 3. Select the destination location and folder
 4. Click **Import** to start the download
+5. **Include patterns (optional)**: comma-separated globs limiting the download, e.g.
+   `*.safetensors, *.json` (root files only) or `**/*.safetensors` (any depth)
+6. **Exclude patterns (optional)**: comma-separated globs dropped from the download,
+   e.g. `*.bin, *.pth`; exclude patterns win over include patterns
+
+> **Note**: When patterns are used, the import notification reports how many of the model's files were selected; the Transfers view shows the same counts per job.
 
 ### Using Tokens for Private/Gated Models
 

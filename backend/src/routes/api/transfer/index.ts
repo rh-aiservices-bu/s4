@@ -14,7 +14,19 @@ import {
 import { Upload } from '@aws-sdk/lib-storage';
 import { getS3Config } from '../../../utils/config';
 import { validatePath } from '../../../utils/localStorage';
-import { transferQueue, TransferFileJob, TransferJob } from '../../../utils/transferQueue';
+import {
+  transferQueue,
+  TransferFileJob,
+  TransferJob,
+  TransferStatus,
+  TransferType,
+} from '../../../utils/transferQueue';
+import {
+  listTransferJobs,
+  getTransferJob,
+  toHistoryRecord,
+  TransferHistoryRecord,
+} from '../../../utils/transferHistoryStore';
 import { uploadWithCleanup } from '../../../utils/streamHelpers';
 import { authenticateUser, authorizeLocation } from '../../../plugins/auth';
 import { auditLog } from '../../../utils/auditLog';
@@ -1161,9 +1173,14 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       }));
 
       // Queue job
-      const jobId = transferQueue.queueJob('cross-storage', transferJobs, async (fileJob, onProgress, abortSignal) => {
-        await executeTransfer(fileJob, source, destination, conflictResolution, onProgress, abortSignal);
-      });
+      const jobId = transferQueue.queueJob(
+        'cross-storage',
+        transferJobs,
+        async (fileJob, onProgress, abortSignal) => {
+          await executeTransfer(fileJob, source, destination, conflictResolution, onProgress, abortSignal);
+        },
+        { userId: request.user?.id },
+      );
 
       return reply.code(HttpStatus.OK).send({
         jobId,
@@ -1275,6 +1292,149 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       clearInterval(keepaliveInterval);
       transferQueue.off('job-updated', updateListener);
     });
+  });
+
+  // Allowed values for the transfer history filters (keys double as the message list)
+  const VALID_TYPES: Record<TransferType, boolean> = {
+    's3-upload': true,
+    's3-download': true,
+    'local-upload': true,
+    'cross-storage': true,
+    huggingface: true,
+  };
+  const VALID_STATUSES: Record<TransferStatus, boolean> = {
+    queued: true,
+    active: true,
+    completed: true,
+    failed: true,
+    cancelled: true,
+  };
+
+  /**
+   * GET /jobs
+   * List persisted transfer history merged with live queue jobs
+   *
+   * Declared before GET /:jobId so the literal segment can never be shadowed.
+   */
+  fastify.get<{ Querystring: { limit?: string; offset?: string; type?: string; status?: string } }>(
+    '/jobs',
+    async (request, reply) => {
+      try {
+        const { limit: limitRaw, offset: offsetRaw, type, status } = request.query;
+
+        let limit = 20;
+        if (limitRaw !== undefined) {
+          // A plain digit string only: Number.parseInt would accept '20abc'
+          const parsed = /^\d+$/.test(limitRaw) ? Number.parseInt(limitRaw, 10) : NaN;
+          if (!Number.isInteger(parsed) || parsed < 1 || parsed > 100) {
+            return reply.code(HttpStatus.BAD_REQUEST).send({
+              error: 'Bad Request',
+              message: 'limit must be an integer between 1 and 100',
+            });
+          }
+          limit = parsed;
+        }
+
+        let offset = 0;
+        if (offsetRaw !== undefined) {
+          const parsed = /^\d+$/.test(offsetRaw) ? Number.parseInt(offsetRaw, 10) : NaN;
+          if (!Number.isInteger(parsed) || parsed < 0) {
+            return reply.code(HttpStatus.BAD_REQUEST).send({
+              error: 'Bad Request',
+              message: 'offset must be a non-negative integer',
+            });
+          }
+          offset = parsed;
+        }
+
+        // Own properties only: plain indexing would accept 'constructor' via Object.prototype
+        if (type !== undefined && !Object.prototype.hasOwnProperty.call(VALID_TYPES, type)) {
+          return reply.code(HttpStatus.BAD_REQUEST).send({
+            error: 'Bad Request',
+            message: `type must be one of: ${Object.keys(VALID_TYPES).join(', ')}`,
+          });
+        }
+        if (status !== undefined && !Object.prototype.hasOwnProperty.call(VALID_STATUSES, status)) {
+          return reply.code(HttpStatus.BAD_REQUEST).send({
+            error: 'Bad Request',
+            message: `status must be one of: ${Object.keys(VALID_STATUSES).join(', ')}`,
+          });
+        }
+
+        // Unfiltered store read: dedupe against live jobs first, filter after
+        const { records: stored } = await listTransferJobs({ limit: Number.MAX_SAFE_INTEGER, offset: 0 });
+        const byId = new Map<string, TransferHistoryRecord>(stored.map((record) => [record.id, record]));
+        transferQueue.getAllJobs().forEach((job) => {
+          // A live job wins: it carries the current status of a running transfer and
+          // prevents the same job from appearing twice.
+          byId.set(job.id, toHistoryRecord(job));
+        });
+
+        let merged = Array.from(byId.values());
+        if (type !== undefined) {
+          merged = merged.filter((record) => record.type === type);
+        }
+        if (status !== undefined) {
+          merged = merged.filter((record) => record.status === status);
+        }
+        merged.sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
+
+        const total = merged.length;
+        const jobs = merged.slice(offset, offset + limit).map((record) => ({
+          jobId: record.id,
+          type: record.type,
+          status: record.status,
+          metadata: record.metadata,
+          progress: record.progress,
+          createdAt: record.createdAt,
+          startedAt: record.startedAt,
+          completedAt: record.completedAt,
+          error: record.error,
+        }));
+
+        return reply.code(HttpStatus.OK).send({ jobs, total });
+      } catch (error: any) {
+        fastify.log.error(sanitizeErrorForLogging(error));
+        return reply
+          .code(HttpStatus.INTERNAL_SERVER_ERROR)
+          .send({ error: error.message || 'Failed to list transfer history' });
+      }
+    },
+  );
+
+  /**
+   * GET /jobs/:jobId
+   * Get one transfer history entry (live job if still in the queue, otherwise stored)
+   */
+  fastify.get<{ Params: { jobId: string } }>('/jobs/:jobId', async (request, reply) => {
+    const { jobId } = request.params;
+
+    try {
+      const liveJob = transferQueue.getJob(jobId);
+      const record = liveJob ? toHistoryRecord(liveJob) : await getTransferJob(jobId);
+
+      if (!record) {
+        return reply.code(HttpStatus.NOT_FOUND).send({ error: 'Job not found' });
+      }
+
+      return reply.code(HttpStatus.OK).send({
+        jobId: record.id,
+        type: record.type,
+        status: record.status,
+        metadata: record.metadata,
+        progress: record.progress,
+        createdAt: record.createdAt,
+        startedAt: record.startedAt,
+        completedAt: record.completedAt,
+        error: record.error,
+        files: record.files ?? [],
+      });
+    } catch (error: any) {
+      fastify.log.error(sanitizeErrorForLogging(error));
+      return reply
+        .code(HttpStatus.INTERNAL_SERVER_ERROR)
+        .send({ error: error.message || 'Failed to get transfer history entry' });
+    }
   });
 
   /**
