@@ -278,7 +278,7 @@ The response carries the same fields as the list entry plus `files`, which is al
   "error": "2 of 12 files failed",
   "files": [
     {
-      "sourcePath": "hf:meta-llama/Llama-2-7b-hf/model-00001-of-00002.safetensors",
+      "sourcePath": "https://huggingface.co/meta-llama/Llama-2-7b-hf/resolve/main/model-00001-of-00002.safetensors",
       "destinationPath": "s3:models/llama-2/model-00001-of-00002.safetensors",
       "size": 4997254656,
       "error": "Permission denied"
