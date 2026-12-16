@@ -7,10 +7,31 @@ S4 (Super Simple Storage Service) is a lightweight, self-contained S3-compatible
 - Kubernetes 1.19+
 - Helm 3.x
 - PV provisioner support in the underlying infrastructure (for persistent storage)
+- The S4 data volume must support `user.*` extended attributes: RGW keeps bucket
+  metadata in them, and NFS/SMB-backed storage classes usually do not. See
+  [extended attributes troubleshooting](https://github.com/rh-aiservices-bu/s4/blob/main/docs/operations/troubleshooting.md#buckets-cannot-be-created-on-storage-without-extended-attributes).
 
 ## Installation
 
-### Quick Start
+### Install from the registry (OCI)
+
+```bash
+# Install straight from the registry (no clone needed)
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version <chart-version> \
+  --namespace s4 --create-namespace \
+  --set auth.username=admin \
+  --set auth.password=your-secure-password
+```
+
+`--version` pins the published chart; omit it to take the newest one. The chart
+version tracks the S4 release version. If the registry answers `401 unauthorized`,
+the repository is not publicly pullable yet: run `helm registry login quay.io`
+first, or ask the maintainers to make it public.
+
+Every install example below uses `./charts/s4`; you can replace it with
+`oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version <chart-version>` in any of them.
+
+### Quick Start (from a local clone)
 
 ```bash
 # Clone the repository
@@ -60,6 +81,16 @@ The following table lists the configurable parameters and their default values.
 | `s3.accessKeyId`     | S3 access key ID                       | `s4admin`               |
 | `s3.secretAccessKey` | S3 secret access key                   | `s4secret`              |
 | `s3.existingSecret`  | Use existing secret for S3 credentials | `""`                    |
+| `initialBucket`      | Bucket to create after install         | `""`                    |
+
+Set `initialBucket` to create one bucket right after `helm install`. A `post-install`
+Job calls the internal S3 API through the chart's `ClusterIP` Service, so the S3 API
+does not have to be exposed outside the cluster. This works only with the built-in S3
+engine (`s3.endpoint` left at `http://localhost:7480`) and only on install, never on
+`helm upgrade`; an existing bucket of the same name is treated as success. If the hook
+fails, its log is kept: `kubectl logs -n <namespace> job/<fullname>-initial-bucket`
+(release `s4` gives `job/s4-initial-bucket`).
+The raw manifests in `kubernetes/` have no equivalent.
 
 ### Authentication Configuration
 
@@ -290,6 +321,9 @@ helm upgrade s4 ./charts/s4 --namespace s4 -f my-values.yaml
 
 # Upgrade to new chart version
 helm upgrade s4 ./charts/s4 --namespace s4 --reuse-values
+
+# Upgrade from the registry
+helm upgrade s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version <chart-version> --reuse-values
 ```
 
 ## Accessing S4

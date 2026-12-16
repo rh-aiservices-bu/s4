@@ -7,8 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Initial bucket value**: `helm install --set initialBucket=<name>` now creates one
+  bucket after install from a `post-install` Job that calls the in-cluster S3 API with
+  the chart's own Service host and Secret. Empty by default, built-in S3 engine only,
+  install-only, and a re-install with the same name is not an error (#32).
+- **Published Helm chart**: the `Publish Helm Chart` workflow pushes `charts/s4` to
+  `oci://quay.io/rh-aiservices-bu/s4-chart` on every `v*` tag (or manual dispatch from
+  `main`), gated on the chart version, `package.json` version and tag agreeing, so
+  `helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version <ver>` works
+  without cloning the repository (#28).
+
 ### Fixed
 
+- **Data volume extended attributes**: S4 now probes at startup that the data
+  volume supports `user.*` extended attributes — RGW keeps bucket metadata in
+  them — and stops with an explicit storage-requirement message instead of
+  failing every bucket creation with a misleading `409 BucketAlreadyExists`.
+  `S4_SKIP_XATTR_CHECK=1` bypasses the probe (#22).
 - **S3 client on OpenSSL 3 / FIPS hosts**: the `Content-MD5` middleware is now
   installed only when the runtime's MD5 hasher can be constructed, so a runtime
   without a usable MD5 implementation skips the header with one warning instead

@@ -37,6 +37,9 @@ s3:
   # Secret must contain AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY keys
   existingSecret: ''
 
+# -- Name of a bucket to create after install (empty = disabled)
+initialBucket: ''
+
 # Authentication configuration (optional)
 auth:
   # -- Enable UI authentication
