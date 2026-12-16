@@ -68,7 +68,7 @@ EOF
   exit 1
 }
 
-if ! PROBE=$(mktemp "$PROBE_DIR/.s4-xattr-probe.XXXXXX") 2>/dev/null; then
+if ! { PROBE=$(mktemp "$PROBE_DIR/.s4-xattr-probe.XXXXXX"); } 2>/dev/null; then
   PROBE=""
   fail "Cannot create a probe file in $PROBE_DIR."
 fi
