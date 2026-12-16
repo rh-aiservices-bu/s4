@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   bucket after install from a `post-install` Job that calls the in-cluster S3 API with
   the chart's own Service host and Secret. Empty by default, built-in S3 engine only,
   install-only, and a re-install with the same name is not an error (#32).
+- **Published Helm chart**: the `Publish Helm Chart` workflow pushes `charts/s4` to
+  `oci://quay.io/rh-aiservices-bu/s4-chart` on every `v*` tag (or manual dispatch from
+  `main`), gated on the chart version, `package.json` version and tag agreeing, so
+  `helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version <ver>` works
+  without cloning the repository (#28).
 
 ### Fixed
 

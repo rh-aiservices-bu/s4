@@ -23,6 +23,10 @@ S4 can be deployed to Kubernetes using **Helm charts** (recommended) or raw mani
 | **Helm** (Recommended) | Production, GitOps | Easy configuration, upgrades, rollbacks |
 | Raw Manifests          | Simple deployments | No Helm required, direct kubectl apply  |
 
+The chart is also published as an OCI artefact at
+`oci://quay.io/rh-aiservices-bu/s4-chart/s4`, so it installs without cloning the
+repository; both methods below stay valid.
+
 ## Deployment Architecture
 
 S4 is designed for **single-replica deployment only**. The architecture decisions include:
@@ -56,6 +60,21 @@ This means:
 ## Helm Deployment (Recommended)
 
 ### Quick Start
+
+```bash
+# Install straight from the registry (no clone needed)
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version <chart-version> \
+  --namespace s4 --create-namespace \
+  --set auth.username=admin \
+  --set auth.password=your-secure-password
+```
+
+`--version` pins the published chart; omit it to take the newest one. The chart
+version tracks the S4 release version. If the registry answers `401 unauthorized`,
+the repository is not publicly pullable yet: run `helm registry login quay.io`
+first, or ask the maintainers to make it public.
+
+Or install from a local clone:
 
 ```bash
 # Clone the repository

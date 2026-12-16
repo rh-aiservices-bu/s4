@@ -13,7 +13,25 @@ S4 (Super Simple Storage Service) is a lightweight, self-contained S3-compatible
 
 ## Installation
 
-### Quick Start
+### Install from the registry (OCI)
+
+```bash
+# Install straight from the registry (no clone needed)
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version <chart-version> \
+  --namespace s4 --create-namespace \
+  --set auth.username=admin \
+  --set auth.password=your-secure-password
+```
+
+`--version` pins the published chart; omit it to take the newest one. The chart
+version tracks the S4 release version. If the registry answers `401 unauthorized`,
+the repository is not publicly pullable yet: run `helm registry login quay.io`
+first, or ask the maintainers to make it public.
+
+Every install example below uses `./charts/s4`; you can replace it with
+`oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version <chart-version>` in any of them.
+
+### Quick Start (from a local clone)
 
 ```bash
 # Clone the repository
@@ -303,6 +321,9 @@ helm upgrade s4 ./charts/s4 --namespace s4 -f my-values.yaml
 
 # Upgrade to new chart version
 helm upgrade s4 ./charts/s4 --namespace s4 --reuse-values
+
+# Upgrade from the registry
+helm upgrade s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version <chart-version> --reuse-values
 ```
 
 ## Accessing S4
