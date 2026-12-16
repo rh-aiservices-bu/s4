@@ -90,6 +90,12 @@ engine (`s3.endpoint` left at `http://localhost:7480`) and only on install, neve
 `helm upgrade`; an existing bucket of the same name is treated as success. If the hook
 fails, its log is kept: `kubectl logs -n <namespace> job/<fullname>-initial-bucket`
 (release `s4` gives `job/s4-initial-bucket`).
+The hook pod does not mount a service-account token and runs with the chart's
+`resources` value (the same requests and limits as the main Deployment). Its S3
+credentials are written to a mode-600 file read by `curl --config`, not passed on
+the process arguments. If `s3.existingSecret` is set, that Secret must contain
+`AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`; a missing key now fails the hook
+immediately with an error naming the key instead of retrying with blank responses.
 The raw manifests in `kubernetes/` have no equivalent.
 
 ### Authentication Configuration
