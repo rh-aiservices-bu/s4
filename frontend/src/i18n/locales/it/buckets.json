@@ -44,6 +44,8 @@
     "title": "Eliminare il bucket?",
     "message": "Questa azione non può essere annullata.",
     "confirmMessage": "Digita {{bucketName}} per confermare l'eliminazione.",
+    "notEmptyTitle": "Bucket non vuoto",
+    "notEmptyMessage": "Il bucket contiene ancora oggetti. Svuotalo prima di eliminarlo.",
     "confirm": "Elimina bucket",
     "success": "Bucket eliminato",
     "successMessage": "Il bucket {{bucketName}} è stato eliminato con successo"

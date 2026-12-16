@@ -44,6 +44,8 @@
     "title": "删除 bucket？",
     "message": "此操作无法撤销。",
     "confirmMessage": "输入 {{bucketName}} 以确认删除。",
+    "notEmptyTitle": "Bucket 不为空",
+    "notEmptyMessage": "该 bucket 仍包含对象。请先清空后再删除。",
     "confirm": "删除 bucket",
     "success": "Bucket 已删除",
     "successMessage": "Bucket {{bucketName}} 已成功删除"
