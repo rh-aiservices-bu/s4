@@ -8,8 +8,8 @@ replicaCount: 1
 image:
   # -- Container image repository
   repository: quay.io/rh-aiservices-bu/s4
-  # -- Container image tag
-  tag: latest
+  # -- Container image tag (empty = the chart's appVersion, so a chart release selects the matching image)
+  tag: ''
   # -- Image pull policy
   pullPolicy: Always
 

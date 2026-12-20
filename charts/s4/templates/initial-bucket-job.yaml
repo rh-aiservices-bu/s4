@@ -44,7 +44,7 @@ spec:
         - name: create-bucket
           # The S4 image ships curl 8.12.1 with --aws-sigv4 (verified from the extracted layer);
           # a base-image bump must re-run the curl check in this item's validation.
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           securityContext:
             {{- toYaml .Values.securityContext | nindent 12 }}
