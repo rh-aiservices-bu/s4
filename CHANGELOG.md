@@ -23,7 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Published Helm chart**: the `Publish Helm Chart` workflow pushes `charts/s4` to
   `oci://quay.io/rh-aiservices-bu/s4-chart` on every `v*` tag (or manual dispatch from
   `main`), gated on the chart version, `package.json` version and tag agreeing, so
-  `helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version <ver>` works
+  `oci://quay.io/rh-aiservices-bu/s4-chart/s4` is published on every `v*` tag (or manual dispatch from
+  `main`), gated on the chart version, `package.json` version and tag agreeing, and is
+  installable as `helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version <ver>`
   without cloning the repository (#28).
 - **HuggingFace import file filter**: `POST /api/objects/huggingface-import` accepts
   optional `include`/`exclude` glob patterns matched against each file's repository
@@ -59,6 +61,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now runs only after the delete succeeds (#151).
 
 ### Changed
+
+- **Image tag pinned to chart version**: `charts/s4/values.yaml` `image.tag` now defaults to `""`, so the rendered image is `quay.io/rh-aiservices-bu/s4:<chart appVersion>`; a chart release or `helm rollback` selects the matching image. Override with `--set image.tag=<tag>` when needed (#160).
 
 - **Initial-bucket hook hardening**: the `initialBucket` Job no longer mounts a
   service-account token, runs with the chart's resource requests and limits, reads its S3

@@ -70,11 +70,7 @@ helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version <chart-vers
 ```
 
 `--version` pins the published chart; omit it to take the newest one. The chart
-version tracks the S4 release version. If the registry answers `401 unauthorized`,
-the repository is not publicly pullable yet: run `helm registry login quay.io`
-first, or ask the maintainers to make it public.
-
-Or install from a local clone:
+version tracks the S4 release version. Or install from a local clone:
 
 ```bash
 # Clone the repository
@@ -114,7 +110,7 @@ Create a `values.yaml` file to customize your deployment:
 # values.yaml - Production example
 image:
   repository: quay.io/rh-aiservices-bu/s4
-  tag: latest
+  tag: ''  # empty = chart's appVersion
   pullPolicy: Always
 
 # Enable authentication
@@ -284,7 +280,7 @@ Key configuration groups:
 helm upgrade s4 ./charts/s4 -n s4 -f values.yaml
 
 # Upgrade with reusing existing values
-helm upgrade s4 ./charts/s4 -n s4 --reuse-values
+helm upgrade s4 ./charts/s4 -n s4 --reset-then-reuse-values  # Helm 3.14+: required because image.tag defaults to the chart's appVersion
 
 # View release history
 helm history s4 -n s4
@@ -707,7 +703,7 @@ velero restore create --from-backup s4-backup
 
 ```bash
 # Update image version
-helm upgrade s4 ./charts/s4 -n s4 --set image.tag=v1.2.0
+helm upgrade s4 ./charts/s4 -n s4 --set image.tag=<version>  # or rely on the chart's default (appVersion)
 
 # Watch rollout
 kubectl rollout status deployment/s4 -n s4
