@@ -24,11 +24,7 @@ helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version <chart-vers
 ```
 
 `--version` pins the published chart; omit it to take the newest one. The chart
-version tracks the S4 release version. If the registry answers `401 unauthorized`,
-the repository is not publicly pullable yet: run `helm registry login quay.io`
-first, or ask the maintainers to make it public.
-
-Every install example below uses `./charts/s4`; you can replace it with
+version tracks the S4 release version. Every install example below uses `./charts/s4`; you can replace it with
 `oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version <chart-version>` in any of them.
 
 ### Quick Start (from a local clone)
@@ -68,7 +64,7 @@ The following table lists the configurable parameters and their default values.
 | Parameter          | Description                | Default                       |
 | ------------------ | -------------------------- | ----------------------------- |
 | `image.repository` | Container image repository | `quay.io/rh-aiservices-bu/s4` |
-| `image.tag`        | Container image tag        | `latest`                      |
+| `image.tag`        | Container image tag        | `""` (the chart's `appVersion`)                      |
 | `image.pullPolicy` | Image pull policy          | `Always`                      |
 | `imagePullSecrets` | Image pull secrets         | `[]`                          |
 
@@ -325,11 +321,11 @@ helm install s4 ./charts/s4 --namespace s4 \
 # Upgrade with new values
 helm upgrade s4 ./charts/s4 --namespace s4 -f my-values.yaml
 
-# Upgrade to new chart version
-helm upgrade s4 ./charts/s4 --namespace s4 --reuse-values
+# Upgrade to new chart version (Helm 3.14+; required because the default image tag follows the chart's appVersion)
+helm upgrade s4 ./charts/s4 --namespace s4 --reset-then-reuse-values
 
-# Upgrade from the registry
-helm upgrade s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version <chart-version> --reuse-values
+# Upgrade from the registry (Helm 3.14+)
+helm upgrade s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version <chart-version> --reset-then-reuse-values
 ```
 
 ## Accessing S4

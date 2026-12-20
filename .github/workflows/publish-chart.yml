@@ -4,12 +4,11 @@ name: Publish Helm Chart
 #   helm push dist/s4-<version>.tgz oci://quay.io/rh-aiservices-bu/s4-chart
 #   -> artefact oci://quay.io/rh-aiservices-bu/s4-chart/s4:<version>
 #
-# Pre-conditions CI cannot satisfy, operator action, once:
+# Pre-conditions, operator action once:
 #   - the Quay repository rh-aiservices-bu/s4-chart exists;
-#   - the robot behind QUAY_USERNAME / QUAY_TOKEN (or QUAY_PASSWORD) can write to it;
-#   - it is publicly pullable, otherwise `helm install oci://...` needs a Quay login.
-#     Probed 2026-12-16: anonymous `helm show chart oci://quay.io/rh-aiservices-bu/s4-chart/s4`
-#     answers 401, while the image repo oci://quay.io/rh-aiservices-bu/s4 resolves.
+#   - the robot behind QUAY_USERNAME / QUAY_TOKEN (or QUAY_PASSWORD) can write to it
+#     and create the nested rh-aiservices-bu/s4-chart/s4 repository on first push;
+#   - the repository must be public — enforced by the Verify anonymous pull step below.
 #
 # charts/s4/Chart.yaml `version` is bumped by hand (scripts/sync-version.js only rewrites
 # appVersion), so the version gate below fails loudly when the manual bump was forgotten
@@ -63,6 +62,12 @@ jobs:
             exit 1
           fi
           chart_version="$(awk '/^version:/{print $2; exit}' charts/s4/Chart.yaml)"
+          app_version="$(awk '/^appVersion:/{gsub(/"/,"",$2); print $2; exit}' charts/s4/Chart.yaml)"
+          if [ "$app_version" != "$chart_version" ]; then
+            echo "appVersion mismatch: charts/s4/Chart.yaml appVersion=${app_version} version=${chart_version}."
+            echo "Run: npm run version:sync after bumping package.json."
+            exit 1
+          fi
           package_version="$(jq -r .version package.json)"
           tag_version="${REF_NAME#v}"
           echo "versions: chart=${chart_version} package.json=${package_version} tag=${tag_version} ref=${REF_NAME} event=${EVENT_NAME}"
@@ -97,3 +102,13 @@ jobs:
             cat push.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify anonymous pull
+        run: |
+          set -euo pipefail
+          version="${{ steps.versions.outputs.version }}"
+          helm registry logout quay.io || true
+          if ! helm show chart "oci://quay.io/rh-aiservices-bu/s4-chart/s4" --version "$version"; then
+            echo "::error::Anonymous pull failed for s4-chart/s4:${version}. quay.io/rh-aiservices-bu/s4-chart must be public and hold the pushed chart; see #160."
+            exit 1
+          fi
