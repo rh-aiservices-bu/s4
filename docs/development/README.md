@@ -213,6 +213,19 @@ rm -rf frontend/.cache frontend/dist
 npm run build:frontend
 ```
 
+## CI / Workflows
+
+All workflows run on GitHub Actions with secrets `QUAY_USERNAME` + `QUAY_TOKEN` (or `QUAY_PASSWORD`) for Quay pushes.
+
+| Workflow | File | Trigger | Image tags | Notes |
+|---|---|---|---|---|
+| **CI** | `ci.yml` | PR → `main`, `dev` | — (multi-arch build only if `docker/` changed, no push) | `Tests` (lint+typecheck+jest), `Helm lint`, conditional `Container build (amd64+arm64)` |
+| **Build and Push** | `build-push.yml` | `push → main` + `workflow_dispatch` from `main` | `sha-<7>`, `<package.json version>`, `latest` (multi-arch) | Gated on Tests passing and image-impacting changes (`docker/`, `backend/`, `frontend/`, manifests). `latest` and `version` are stable releases. |
+| **Build Preview** | `build-preview.yml` | **manual only** (`Actions → Build Preview → Run workflow`) | `sha-<7>` only | Same Dockerfile/multi-arch build (`sha-*` only). Use to preview any branch without touching `latest` or `version`. |
+| **Publish Helm Chart** | `publish-chart.yml` | `v*` tag + `workflow_dispatch` from `main` | Helm OCI: `oci://quay.io/rh-aiservices-bu/s4-chart/s4:<version>` | Fails if `Chart.yaml version != appVersion` or `package.json version != tag`. Use `npm version <x> --no-git-tag-version && npm run version:sync` then hand-edit `Chart.yaml version`. |
+
+**Release flow:** bump version → PR to `dev` → PR `dev → main` → push `v<version>` tag → `Publish Helm Chart` + `Build and Push` publish together. Use **Build Preview** for pre-release checks from `dev` or feature branches.
+
 ## Next Steps
 
 - Read [Backend Development Guide](./backend.md) for backend-specific patterns
