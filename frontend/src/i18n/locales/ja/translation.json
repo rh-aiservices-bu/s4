@@ -24,7 +24,8 @@
     "settings": "設定",
     "storageBrowser": "ストレージブラウザ",
     "storageManagement": "ストレージ管理",
-    "storageTools": "ストレージツール"
+    "storageTools": "ストレージツール",
+    "transfers": "Transfers"
   },
   "common": {
     "actions": {

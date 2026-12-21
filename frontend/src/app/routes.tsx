@@ -2,6 +2,7 @@ import { NotFound } from '@app/components/NotFound/NotFound';
 import * as React from 'react';
 import { Route, Routes, useNavigate } from 'react-router-dom';
 import Buckets from './components/Buckets/Buckets';
+import Transfers from './components/Transfers/Transfers';
 import StorageRouteGuard from './components/StorageRouteGuard/StorageRouteGuard';
 import SettingsManagement from './components/Settings/Settings';
 import ProtectedRoute from './components/ProtectedRoute/ProtectedRoute';
@@ -62,6 +63,16 @@ const routes: AppRouteConfig[] = [
         label: 'nav.storageManagement',
         path: '/buckets',
         title: 'nav.storageManagement',
+      },
+      {
+        element: (
+          <ProtectedRoute>
+            <Transfers />
+          </ProtectedRoute>
+        ),
+        label: 'nav.transfers',
+        path: '/transfers',
+        title: 'nav.transfers',
       },
     ],
   },

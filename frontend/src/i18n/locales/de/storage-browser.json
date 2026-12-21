@@ -177,7 +177,11 @@
       "started": "Modellimport gestartet",
       "helperText": "HuggingFace-Modell-Repository-ID eingeben. Das Modell wird an den aktuellen Speicherort importiert.",
       "importButton": "Importieren",
-      "cancelImport": "Import abbrechen"
+      "cancelImport": "Import abbrechen",
+      "includePatterns": "Include patterns (optional)",
+      "excludePatterns": "Exclude patterns (optional)",
+      "patternsPlaceholder": "e.g., *.safetensors, *.json",
+      "patternsHelper": "Comma-separated glob patterns matched against each file's repository path. '*.safetensors' matches root files only; '**/*.safetensors' matches files at any depth. Exclude patterns win over include patterns."
     },
     "cleanup": {
       "title": "Import abgebrochen – Dateien bereinigen?",
@@ -311,6 +315,7 @@
       "cancelledMessage": "Import von Modell \"{{modelName}}\" wurde abgebrochen.",
       "started": "Modellimport gestartet",
       "startedMessage": "Import von Modell \"{{modelName}}\" wurde erfolgreich gestartet.",
+      "startedMessageFiltered": "Model \"{{modelName}}\" import started: {{selectedFiles}} of {{totalFiles}} files selected.",
       "startFailed": "Modellimport konnte nicht gestartet werden.",
       "cancelFailed": "Abbrechen fehlgeschlagen",
       "cancelFailedMessage": "Import konnte nicht abgebrochen werden.",

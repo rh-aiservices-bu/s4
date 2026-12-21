@@ -44,6 +44,8 @@
     "title": "Bucket löschen?",
     "message": "Diese Aktion kann nicht rückgängig gemacht werden.",
     "confirmMessage": "Geben Sie {{bucketName}} ein, um das Löschen zu bestätigen.",
+    "notEmptyTitle": "Bucket nicht leer",
+    "notEmptyMessage": "Der Bucket enthält noch Objekte. Leeren Sie ihn, bevor Sie ihn löschen.",
     "confirm": "Bucket löschen",
     "success": "Bucket gelöscht",
     "successMessage": "Bucket {{bucketName}} wurde erfolgreich gelöscht"

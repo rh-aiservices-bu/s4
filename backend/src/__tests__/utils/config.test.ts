@@ -14,6 +14,7 @@ import {
   getProxyConfig,
   updateProxyConfig,
   updateMaxConcurrentTransfers,
+  isMd5Available,
 } from '../../utils/config';
 
 describe('Configuration', () => {
@@ -231,6 +232,98 @@ describe('Configuration', () => {
       const config = getProxyConfig();
       expect(config.httpProxy).toBe('http://proxy1:3128');
       expect(config.httpsProxy).toBe('http://proxy2:3128');
+    });
+  });
+
+  describe('MD5 capability probe', () => {
+    const unsupportedError = () =>
+      Object.assign(new Error('error:0308010C:digital envelope routines::unsupported'), {
+        code: 'ERR_OSSL_EVP_UNSUPPORTED',
+      });
+
+    const countContentMd5Warns = (calls: unknown[][]): number =>
+      calls.filter((args) => args.some((arg) => String(arg).includes('Content-MD5'))).length;
+
+    class WorkingMd5 {
+      update(_data: string | Uint8Array): void {
+        // A working hasher accepts input without throwing.
+      }
+    }
+
+    class ThrowingConstructorMd5 {
+      constructor() {
+        throw unsupportedError();
+      }
+
+      update(_data: string | Uint8Array): void {
+        // Never reached: construction fails first.
+      }
+    }
+
+    class ThrowingUpdateMd5 {
+      update(_data: string | Uint8Array): void {
+        throw unsupportedError();
+      }
+    }
+
+    it('should report MD5 available when the hasher can be constructed and updated', () => {
+      expect(isMd5Available(WorkingMd5)).toBe(true);
+    });
+
+    it('should report MD5 unavailable without throwing when the hasher constructor throws', () => {
+      expect(() => isMd5Available(ThrowingConstructorMd5)).not.toThrow();
+      expect(isMd5Available(ThrowingConstructorMd5)).toBe(false);
+    });
+
+    it('should report MD5 unavailable without throwing when update throws', () => {
+      expect(() => isMd5Available(ThrowingUpdateMd5)).not.toThrow();
+      expect(isMd5Available(ThrowingUpdateMd5)).toBe(false);
+    });
+
+    it('should install the Content-MD5 middleware when the client hasher works', () => {
+      updateS3Config('k', 's', 'us-east-1', 'http://localhost:7480', '');
+      const { s3Client } = getS3Config();
+
+      expect(isMd5Available(s3Client.config.md5)).toBe(true);
+      const names: string[] = s3Client.middlewareStack.identify();
+      expect(names.some((name: string) => name.startsWith('applyMd5BodyChecksumMiddleware'))).toBe(true);
+    });
+
+    it('should skip the Content-MD5 middleware and warn once when the client hasher cannot be constructed', () => {
+      const consoleWarnSpy = jest.spyOn(console, 'warn').mockImplementation();
+
+      try {
+        // The SDK picks its MD5 hasher at load time from this module; forcing it to throw
+        // reproduces a runtime where no MD5 implementation can be constructed at all.
+        jest.doMock('@smithy/core/checksum', () => {
+          const actual = jest.requireActual('@smithy/core/checksum');
+          class ThrowingMd5 {
+            constructor() {
+              throw unsupportedError();
+            }
+          }
+          return { ...actual, Md5: ThrowingMd5 };
+        });
+        jest.resetModules();
+
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const fresh = require('../../utils/config');
+
+        expect(fresh.isMd5Available(fresh.getS3Config().s3Client.config.md5)).toBe(false);
+        const names: string[] = fresh.getS3Config().s3Client.middlewareStack.identify();
+        expect(names.some((name: string) => name.startsWith('applyMd5BodyChecksumMiddleware'))).toBe(false);
+
+        // Count only this warn: unrelated startup warnings are not ours.
+        expect(countContentMd5Warns(consoleWarnSpy.mock.calls)).toBe(1);
+        expect(consoleWarnSpy).toHaveBeenCalledWith(expect.stringMatching(/Content-MD5/));
+
+        fresh.updateS3Config('k2', 's2', 'us-east-1', 'http://localhost:7480', '');
+        expect(countContentMd5Warns(consoleWarnSpy.mock.calls)).toBe(1);
+      } finally {
+        jest.dontMock('@smithy/core/checksum');
+        jest.resetModules();
+        consoleWarnSpy.mockRestore();
+      }
     });
   });
 

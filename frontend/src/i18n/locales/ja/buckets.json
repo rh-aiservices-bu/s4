@@ -44,6 +44,8 @@
     "title": "Bucket を削除しますか？",
     "message": "この操作は元に戻せません。",
     "confirmMessage": "削除を確認するには {{bucketName}} と入力してください。",
+    "notEmptyTitle": "Bucket が空ではありません",
+    "notEmptyMessage": "バケットにまだオブジェクトが含まれています。削除する前に空にしてください。",
     "confirm": "Bucket を削除",
     "success": "Bucket を削除しました",
     "successMessage": "Bucket {{bucketName}} が正常に削除されました"

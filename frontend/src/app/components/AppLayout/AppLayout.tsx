@@ -50,8 +50,6 @@ import {
   PageToggleButton,
   Popover,
   SkipToContent,
-  ToggleGroup,
-  ToggleGroupItem,
   Toolbar,
   ToolbarContent,
   ToolbarGroup,
@@ -564,20 +562,13 @@ const AppLayout: React.FunctionComponent<IAppLayout> = ({ children }) => {
       <ToolbarContent>
         <ToolbarGroup align={{ default: 'alignEnd' }} className="s4-header-toolbar-group">
           <ToolbarItem>
-            <ToggleGroup aria-label="Dark theme toggle group">
-              <ToggleGroupItem
-                aria-label={t('theme.light')}
-                icon={<SunIcon />}
-                isSelected={!isDarkTheme}
-                onClick={() => handleThemeToggle(false)}
-              />
-              <ToggleGroupItem
-                aria-label={t('theme.dark')}
-                icon={<MoonIcon />}
-                isSelected={isDarkTheme}
-                onClick={() => handleThemeToggle(true)}
-              />
-            </ToggleGroup>
+            <Button
+              variant={ButtonVariant.plain}
+              aria-label={isDarkTheme ? t('theme.light') : t('theme.dark')}
+              aria-pressed={isDarkTheme}
+              icon={isDarkTheme ? <SunIcon /> : <MoonIcon />}
+              onClick={() => handleThemeToggle(!isDarkTheme)}
+            />
           </ToolbarItem>
           <ToolbarItem>
             <LanguageSelector />

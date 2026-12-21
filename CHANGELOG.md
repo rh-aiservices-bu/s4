@@ -7,6 +7,79 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-20
+
+### Added
+
+- **Transfer history**: queue-backed transfers and HuggingFace imports are recorded on the data
+  volume (`/var/lib/ceph/radosgw/db/transfers.json`, 100 newest records / 30 days) and served by
+  `GET /api/transfer/jobs` and `GET /api/transfer/jobs/:jobId`, so a finished or failed import can
+  be reviewed after the progress panel is closed or the backend restarts. A new
+  **Storage Tools → Transfers** page lists them, shows per-file errors and reopens the live
+  progress panel for running jobs; a job interrupted by a restart is recorded as failed
+  with an explicit error instead of staying "Queued" forever (#27).
+- **Initial bucket value**: `helm install --set initialBucket=<name>` now creates one
+  bucket after install from a `post-install` Job that calls the in-cluster S3 API with
+  the chart's own Service host and Secret. Empty by default, built-in S3 engine only,
+  install-only, and a re-install with the same name is not an error (#32).
+- **Published Helm chart**: the `Publish Helm Chart` workflow pushes `charts/s4` to
+  `oci://quay.io/rh-aiservices-bu/s4-chart` on every `v*` tag (or manual dispatch from
+  `main`), gated on the chart version, `package.json` version and tag agreeing, so
+  `oci://quay.io/rh-aiservices-bu/s4-chart/s4` is published on every `v*` tag (or manual dispatch from
+  `main`), gated on the chart version, `package.json` version and tag agreeing, and is
+  installable as `helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version <ver>`
+  without cloning the repository (#28).
+- **HuggingFace import file filter**: `POST /api/objects/huggingface-import` accepts
+  optional `include`/`exclude` glob patterns matched against each file's repository
+  path (`*.safetensors` root-only, `**/*.safetensors` any depth; exclude wins), the
+  import modal gains two pattern inputs, and the import response reports
+  `fileCount`/`excludedCount` (#10). The import endpoint is rate-limited to 5 requests
+  per minute per client IP (`429` with `retryAfter`) and rejects `!`-prefixed and
+  brace-containing patterns (`400 ValidationError`).
+
+### Fixed
+
+- **Data volume extended attributes**: S4 now probes at startup that the data
+  volume supports `user.*` extended attributes — RGW keeps bucket metadata in
+  them — and stops with an explicit storage-requirement message instead of
+  failing every bucket creation with a misleading `409 BucketAlreadyExists`.
+  `S4_SKIP_XATTR_CHECK=1` bypasses the probe (#22).
+- **S3 client on OpenSSL 3 / FIPS hosts**: the `Content-MD5` middleware is now
+  installed only when the runtime's MD5 hasher can be constructed, so a runtime
+  without a usable MD5 implementation skips the header with one warning instead
+  of failing every S3 call. Current AWS SDK releases supply a software MD5
+  fallback, so FIPS-enabled hosts keep the header (#24).
+- **Settings round-trip**: saving Settings or clicking Test Connection with an untouched
+  secret field no longer replaces the configured S3 secret with the `***REDACTED***`
+  placeholder — the backend resolves the placeholder to the configured secret, and answers
+  `400 InvalidSecretAccessKey` when no secret is configured (#20).
+- **Copy Path**: works outside secure contexts (plain HTTP) and reports
+  failure instead of failing silently (#19).
+- **Bucket not empty**: deleting a bucket that still contains objects now shows a
+  translated "Bucket not empty" message that says to empty the bucket first, instead
+  of the raw `BucketNotEmpty` / `UnknownError` pair. The 409 itself is unchanged (#17).
+- **Bucket delete cleanup**: deleting a bucket that S3 refuses — for example a non-empty
+  bucket — no longer clears its notification configuration or stops its watcher; cleanup
+  now runs only after the delete succeeds (#151).
+
+### Changed
+
+- **Image tag pinned to chart version**: `charts/s4/values.yaml` `image.tag` now defaults to `""`, so the rendered image is `quay.io/rh-aiservices-bu/s4:<chart appVersion>`; a chart release or `helm rollback` selects the matching image. Override with `--set image.tag=<tag>` when needed (#160).
+
+- **Initial-bucket hook hardening**: the `initialBucket` Job no longer mounts a
+  service-account token, runs with the chart's resource requests and limits, reads its S3
+  credentials from a mode-600 `curl --config` file instead of the process arguments, and
+  fails immediately with an error naming the missing key when `s3.existingSecret` lacks
+  `AWS_ACCESS_KEY_ID` or `AWS_SECRET_ACCESS_KEY` (#154).
+- **Startup xattr preflight**: the probe file is now created with `mktemp` under
+  `buckets/` — the directory RGW stores bucket metadata in — instead of a fixed name at
+  the volume root, so a pre-planted symlink cannot redirect the probe's write and the
+  probe tests the path bucket creation actually uses. A volume whose `buckets/`
+  directory cannot hold `user.*` xattrs now fails the preflight even if the volume root
+  can (#154).
+- **Theme control**: the header now has a single button that switches between light
+  and dark theme instead of a sun/moon pair (#26).
+
 ## [0.4.2] - 2026-12-15
 
 ### Added
@@ -184,7 +257,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add Helm quick start guide
 - Remove cloud-specific storage class references from deployment docs
 
-[Unreleased]: https://github.com/rh-aiservices-bu/s4/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/rh-aiservices-bu/s4/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/rh-aiservices-bu/s4/compare/v0.4.2...v0.5.0
 [0.4.1]: https://github.com/rh-aiservices-bu/s4/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/rh-aiservices-bu/s4/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/rh-aiservices-bu/s4/compare/v0.3.1...v0.3.2

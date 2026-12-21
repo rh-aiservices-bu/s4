@@ -133,14 +133,17 @@ curl -X PUT http://localhost:5000/api/settings/huggingface \
   -H "Content-Type: application/json" \
   -d '{"hfToken": "hf_..."}'
 
-# 2. Import model
+# 2. Import model (optionally only some files, via glob patterns)
 curl -X POST http://localhost:5000/api/objects/huggingface-import \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
+    "modelId": "meta-llama/Llama-2-7b-hf",
+    "destinationType": "s3",
     "bucketName": "models",
-    "hfRepoId": "meta-llama/Llama-2-7b-hf",
-    "s3Prefix": "llama-2-7b"
+    "prefix": "llama-2-7b",
+    "include": ["**/*.safetensors", "*.json"],
+    "exclude": ["*.bin"]
   }'
 ```
 

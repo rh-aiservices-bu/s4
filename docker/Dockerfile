@@ -101,6 +101,7 @@ RUN useradd --uid 1001 --gid 0 --home-dir /opt/app-root/src \
 # Copy configuration files (rarely change, good for caching)
 COPY docker/config /etc/ceph/ceph.conf
 COPY docker/entrypoint.sh /usr/local/bin/s4-entrypoint.sh
+COPY docker/xattr-preflight.sh /usr/local/bin/s4-xattr-preflight.sh
 
 # Copy built backend from builder stage
 COPY --from=node-builder --chown=1001:0 /tmp/src/backend/package*.json /opt/app-root/bin/s4/backend/
@@ -113,10 +114,10 @@ COPY --from=node-builder --chown=1001:0 /tmp/src/frontend/dist /opt/app-root/bin
 WORKDIR /opt/app-root/bin/s4/backend
 RUN npm install --omit=dev && \
     npm cache clean --force && \
-    # Set permissions for config and entrypoint
-    chown 1001:0 /etc/ceph/ceph.conf /usr/local/bin/s4-entrypoint.sh && \
+    # Set permissions for config and entrypoint scripts
+    chown 1001:0 /etc/ceph/ceph.conf /usr/local/bin/s4-entrypoint.sh /usr/local/bin/s4-xattr-preflight.sh && \
     chmod g+rw /etc/ceph/ceph.conf && \
-    chmod +x /usr/local/bin/s4-entrypoint.sh
+    chmod +x /usr/local/bin/s4-entrypoint.sh /usr/local/bin/s4-xattr-preflight.sh
 
 # Expose ports
 # 7480 - Ceph RGW S3 API

@@ -205,6 +205,7 @@ S4 implements in-memory rate limiting for abuse prevention. **Rate limits are ha
 - **SSE ticket generation**: 20 per minute
 - **Object contains search**: 5 per minute
 - **Local file uploads**: 20 per minute
+- **HuggingFace import**: 5 per minute
 
 **Implementation Details**:
 

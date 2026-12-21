@@ -24,7 +24,8 @@
     "settings": "Einstellungen",
     "storageBrowser": "Speicher-Browser",
     "storageManagement": "Speicherverwaltung",
-    "storageTools": "Speicher-Tools"
+    "storageTools": "Speicher-Tools",
+    "transfers": "Transfers"
   },
   "common": {
     "actions": {

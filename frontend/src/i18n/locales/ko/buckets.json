@@ -44,6 +44,8 @@
     "title": "Bucket을 삭제하시겠습니까?",
     "message": "이 작업은 되돌릴 수 없습니다.",
     "confirmMessage": "삭제를 확인하려면 {{bucketName}}을(를) 입력하세요.",
+    "notEmptyTitle": "Bucket이 비어 있지 않습니다",
+    "notEmptyMessage": "Bucket에 아직 객체가 있습니다. 삭제하기 전에 비우세요.",
     "confirm": "Bucket 삭제",
     "success": "Bucket 삭제됨",
     "successMessage": "Bucket {{bucketName}}이(가) 성공적으로 삭제되었습니다"

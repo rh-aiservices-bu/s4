@@ -8,8 +8,8 @@ replicaCount: 1
 image:
   # -- Container image repository
   repository: quay.io/rh-aiservices-bu/s4
-  # -- Container image tag
-  tag: latest
+  # -- Container image tag (empty = the chart's appVersion, so a chart release selects the matching image)
+  tag: ''
   # -- Image pull policy
   pullPolicy: Always
 
@@ -36,6 +36,9 @@ s3:
   # If set, s3.accessKeyId and s3.secretAccessKey are ignored
   # Secret must contain AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY keys
   existingSecret: ''
+
+# -- Name of a bucket to create after install (empty = disabled)
+initialBucket: ''
 
 # Authentication configuration (optional)
 auth:

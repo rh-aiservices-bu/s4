@@ -44,6 +44,8 @@
     "title": "Supprimer le bucket ?",
     "message": "Cette action est irréversible.",
     "confirmMessage": "Tapez {{bucketName}} pour confirmer la suppression.",
+    "notEmptyTitle": "Bucket non vide",
+    "notEmptyMessage": "Le bucket contient encore des objets. Videz-le avant de le supprimer.",
     "confirm": "Supprimer le bucket",
     "success": "Bucket supprimé",
     "successMessage": "Le bucket {{bucketName}} a été supprimé avec succès"

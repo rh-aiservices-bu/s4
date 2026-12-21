@@ -23,6 +23,10 @@ S4 can be deployed to Kubernetes using **Helm charts** (recommended) or raw mani
 | **Helm** (Recommended) | Production, GitOps | Easy configuration, upgrades, rollbacks |
 | Raw Manifests          | Simple deployments | No Helm required, direct kubectl apply  |
 
+The chart is also published as an OCI artefact at
+`oci://quay.io/rh-aiservices-bu/s4-chart/s4`, so it installs without cloning the
+repository; both methods below stay valid.
+
 ## Deployment Architecture
 
 S4 is designed for **single-replica deployment only**. The architecture decisions include:
@@ -47,12 +51,26 @@ This means:
 - `kubectl` CLI tool
 - At least 2GB RAM per pod
 - 10GB persistent storage
+- The S4 data volume must support `user.*` extended attributes: RGW keeps bucket
+  metadata in them, and NFS/SMB-backed storage classes usually do not. See
+  [extended attributes troubleshooting](../operations/troubleshooting.md#buckets-cannot-be-created-on-storage-without-extended-attributes).
 
 ---
 
 ## Helm Deployment (Recommended)
 
 ### Quick Start
+
+```bash
+# Install straight from the registry (no clone needed)
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version <chart-version> \
+  --namespace s4 --create-namespace \
+  --set auth.username=admin \
+  --set auth.password=your-secure-password
+```
+
+`--version` pins the published chart; omit it to take the newest one. The chart
+version tracks the S4 release version. Or install from a local clone:
 
 ```bash
 # Clone the repository
@@ -92,7 +110,7 @@ Create a `values.yaml` file to customize your deployment:
 # values.yaml - Production example
 image:
   repository: quay.io/rh-aiservices-bu/s4
-  tag: latest
+  tag: ''  # empty = chart's appVersion
   pullPolicy: Always
 
 # Enable authentication
@@ -216,6 +234,26 @@ helm install s4 ./charts/s4 --namespace s4 \
   --set auth.password=your-secure-password
 ```
 
+#### With an Initial Bucket
+
+To have one bucket created automatically after the install:
+
+```bash
+helm install s4 ./charts/s4 --namespace s4 --create-namespace \
+  --set auth.username=admin \
+  --set auth.password=your-secure-password \
+  --set initialBucket=my-bucket
+```
+
+The bucket is created by a `post-install` Job that runs inside the cluster and calls
+the internal S3 API through the chart's `ClusterIP` Service, so port 7480 stays
+unexposed. The Job uses the chart's S3 credentials (`s3.accessKeyId`/`s3.secretAccessKey`
+or `s3.existingSecret`), retries until S3 answers, treats an existing bucket as success,
+and never runs on `helm upgrade`. It requires the built-in S3 engine: with a custom
+`s3.endpoint` the install fails at render time. A failed hook keeps its Job for
+inspection (`kubectl logs -n s4 job/s4-initial-bucket`). Raw-manifest deployments do
+not provide this feature.
+
 ### Helm Values Reference
 
 See the [Helm chart README](../../charts/s4/README.md) for complete values documentation.
@@ -242,7 +280,7 @@ Key configuration groups:
 helm upgrade s4 ./charts/s4 -n s4 -f values.yaml
 
 # Upgrade with reusing existing values
-helm upgrade s4 ./charts/s4 -n s4 --reuse-values
+helm upgrade s4 ./charts/s4 -n s4 --reset-then-reuse-values  # Helm 3.14+: required because image.tag defaults to the chart's appVersion
 
 # View release history
 helm history s4 -n s4
@@ -665,7 +703,7 @@ velero restore create --from-backup s4-backup
 
 ```bash
 # Update image version
-helm upgrade s4 ./charts/s4 -n s4 --set image.tag=v1.2.0
+helm upgrade s4 ./charts/s4 -n s4 --set image.tag=<version>  # or rely on the chart's default (appVersion)
 
 # Watch rollout
 kubectl rollout status deployment/s4 -n s4

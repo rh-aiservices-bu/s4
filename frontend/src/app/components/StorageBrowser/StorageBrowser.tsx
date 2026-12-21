@@ -71,6 +71,7 @@ import pLimit from 'p-limit';
 import { FileEntry, StorageLocation, storageService } from '@app/services/storageService';
 import { TransferAction } from '@app/components/Transfer';
 import { formatBytes } from '@app/utils/format';
+import { copyText } from '@app/utils/clipboard';
 import { MobileCardItem, MobileCardView, ResponsiveTableWrapper } from '@app/components/ResponsiveTable';
 import { DEFAULT_PAGE_SIZE, getAvailablePageSizes, snapToNearestPreset } from '@app/utils/paginationPresets';
 
@@ -341,15 +342,12 @@ const StorageBrowser: React.FC = () => {
       Utilities
     */
   // Copy the prefix (aka full "folder" path) to the clipboard
-  const copyPrefixToClipboard = () => {
-    navigator.clipboard.writeText('/' + currentPath).then(
-      () => {
-        notifySuccess(t('notifications.pathCopied.title'), t('notifications.pathCopied.message'));
-      },
-      (err) => {
-        console.error('Failed to copy prefix to clipboard: ', err);
-      },
-    );
+  const copyPrefixToClipboard = async () => {
+    if (await copyText('/' + currentPath)) {
+      notifySuccess(t('notifications.pathCopied.title'), t('notifications.pathCopied.message'));
+    } else {
+      notifyWarning(tCommon('notifications.copyFailed'), tCommon('notifications.copyFailed'));
+    }
   };
 
   /*
@@ -1742,6 +1740,8 @@ const StorageBrowser: React.FC = () => {
 
   // Import HF model handling
   const [modelName, setModelName] = React.useState('');
+  const [modelIncludePatterns, setModelIncludePatterns] = React.useState('');
+  const [modelExcludePatterns, setModelExcludePatterns] = React.useState('');
   const [isImportModelModalOpen, setIsImportModelModalOpen] = React.useState(false);
   const [modelFiles, setModelFiles] = React.useState<string[]>([]);
   const [currentImportJobId, setCurrentImportJobId] = React.useState<string | null>(null);
@@ -1765,6 +1765,8 @@ const StorageBrowser: React.FC = () => {
   const handleImportModelClose = (_event: React.MouseEvent) => {
     setIsImportModelModalOpen(false);
     setModelName('');
+    setModelIncludePatterns('');
+    setModelExcludePatterns('');
     setModelFiles([]);
     setUploadToS3Percentages({});
   };
@@ -1829,6 +1831,8 @@ const StorageBrowser: React.FC = () => {
         prefix?: string;
         localLocationId?: string;
         localPath?: string;
+        include?: string[];
+        exclude?: string[];
       }
 
       const params: HuggingFaceImportParams = {
@@ -1843,6 +1847,16 @@ const StorageBrowser: React.FC = () => {
         params.localLocationId = locationId;
         params.localPath = destinationPath;
       }
+
+      const parsePatterns = (value: string): string[] =>
+        value
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+      const include = parsePatterns(modelIncludePatterns);
+      const exclude = parsePatterns(modelExcludePatterns);
+      if (include.length > 0) params.include = include;
+      if (exclude.length > 0) params.exclude = exclude;
 
       const response = await apiClient.post(`/objects/huggingface-import`, params);
       const _sseUrl = `${config.backend_api_url}${response.data.sseUrl}`;
@@ -2005,10 +2019,21 @@ const StorageBrowser: React.FC = () => {
       // Start the initial connection
       connectToProgressStream();
 
-      notifySuccess(
-        t('notifications.modelImport.started'),
-        t('notifications.modelImport.startedMessage', { modelName }),
-      );
+      if (response.data.excludedCount > 0) {
+        notifySuccess(
+          t('notifications.modelImport.started'),
+          t('notifications.modelImport.startedMessageFiltered', {
+            modelName,
+            selectedFiles: response.data.fileCount,
+            totalFiles: response.data.fileCount + response.data.excludedCount,
+          }),
+        );
+      } else {
+        notifySuccess(
+          t('notifications.modelImport.started'),
+          t('notifications.modelImport.startedMessage', { modelName }),
+        );
+      }
     } catch (error: unknown) {
       console.error('HuggingFace import failed:', error);
       const err = error as { response?: { data?: { message?: string } } };
@@ -3203,6 +3228,42 @@ const StorageBrowser: React.FC = () => {
               <FormHelperText>
                 <HelperText>
                   <HelperTextItem>{t('import.huggingface.helperText')}</HelperTextItem>
+                </HelperText>
+              </FormHelperText>
+            </FormGroup>
+            <FormGroup label={t('import.huggingface.includePatterns')} fieldId="model-include-patterns">
+              <TextInput
+                type="text"
+                id="model-include-patterns"
+                name="include"
+                aria-describedby="model-include-patterns-helper"
+                placeholder={t('import.huggingface.patternsPlaceholder')}
+                value={modelIncludePatterns}
+                onChange={(_event, value) => setModelIncludePatterns(value)}
+              />
+              <FormHelperText>
+                <HelperText>
+                  <HelperTextItem id="model-include-patterns-helper">
+                    {t('import.huggingface.patternsHelper')}
+                  </HelperTextItem>
+                </HelperText>
+              </FormHelperText>
+            </FormGroup>
+            <FormGroup label={t('import.huggingface.excludePatterns')} fieldId="model-exclude-patterns">
+              <TextInput
+                type="text"
+                id="model-exclude-patterns"
+                name="exclude"
+                aria-describedby="model-exclude-patterns-helper"
+                placeholder={t('import.huggingface.patternsPlaceholder')}
+                value={modelExcludePatterns}
+                onChange={(_event, value) => setModelExcludePatterns(value)}
+              />
+              <FormHelperText>
+                <HelperText>
+                  <HelperTextItem id="model-exclude-patterns-helper">
+                    {t('import.huggingface.patternsHelper')}
+                  </HelperTextItem>
                 </HelperText>
               </FormHelperText>
             </FormGroup>

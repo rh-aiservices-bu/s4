@@ -90,6 +90,10 @@ describe('App tests', () => {
     // Restore console methods
     (console.error as jest.Mock).mockRestore();
     (console.log as jest.Mock).mockRestore();
+
+    // jsdom state persists across tests: reset the saved theme and the applied class
+    localStorage.clear();
+    document.documentElement.classList.remove('pf-v6-theme-dark');
   });
 
   test('should render default App component', async () => {
@@ -182,5 +186,61 @@ describe('App tests', () => {
 
     // After clicking toggle, sidebar should still have the link
     expect(screen.getByRole('link', { name: /storage browser/i, hidden: true })).toBeInTheDocument();
+  });
+
+  it('should render exactly one theme toggle button', async () => {
+    render(<App />);
+
+    await waitFor(() => {
+      expect(mockedApiClient.get).toHaveBeenCalled();
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByLabelText('Loading authentication')).not.toBeInTheDocument();
+    });
+
+    expect(screen.getAllByRole('button', { name: /theme/i })).toHaveLength(1);
+    expect(document.querySelector('.pf-v6-c-toggle-group')).toBeNull();
+  });
+
+  it('should toggle the dark theme on and off from the single button', async () => {
+    const user = userEvent.setup();
+
+    localStorage.clear();
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Dark theme' })).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Dark theme' }));
+
+    expect(document.documentElement).toHaveClass('pf-v6-theme-dark');
+    expect(localStorage.getItem('theme')).toBe('dark');
+    const lightButton = screen.getByRole('button', { name: 'Light theme' });
+    expect(lightButton).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(lightButton);
+
+    expect(document.documentElement).not.toHaveClass('pf-v6-theme-dark');
+    expect(localStorage.getItem('theme')).toBe('light');
+    const darkButton = screen.getByRole('button', { name: 'Dark theme' });
+    expect(darkButton).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('should restore a saved dark theme with the sun icon', async () => {
+    localStorage.setItem('theme', 'dark');
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Light theme' })).toBeInTheDocument();
+    });
+
+    const button = screen.getByRole('button', { name: 'Light theme' });
+    expect(button).toHaveAttribute('aria-pressed', 'true');
+
+    const path = button.querySelector('svg path');
+    expect(path?.getAttribute('d')).toEqual(expect.stringMatching(/^M256 160/));
   });
 });

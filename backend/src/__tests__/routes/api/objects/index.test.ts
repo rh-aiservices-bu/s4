@@ -13,6 +13,9 @@ import { getS3Config, getHFConfig, getMaxConcurrentTransfers } from '../../../..
 import { Readable } from 'stream';
 import multipart from '@fastify/multipart';
 import { Upload as AwsUpload } from '@aws-sdk/lib-storage';
+import axios from 'axios';
+import { transferQueue } from '../../../../utils/transferQueue';
+import { checkRateLimit, getRateLimitResetTime } from '../../../../utils/rateLimit';
 
 // Mock config
 jest.mock('../../../../utils/config', () => ({
@@ -62,6 +65,14 @@ jest.mock('@aws-sdk/lib-storage', () => ({
   ),
 }));
 // Note: Upload is mocked above, no need to import it here
+
+// Mock HuggingFace API and the transfer queue for the import route
+jest.mock('axios');
+jest.mock('../../../../utils/transferQueue', () => ({
+  transferQueue: {
+    queueJob: jest.fn(),
+  },
+}));
 
 describe('Object Routes', () => {
   let fastify: FastifyInstance;
@@ -672,6 +683,251 @@ describe('Object Routes', () => {
     // Note: More detailed tests for huggingface model import logic
     // and progress tracking could be added here, but would require
     // more complex mocking of external services and internal functions.
+  });
+
+  describe('POST /huggingface-import', () => {
+    const siblings = [
+      { rfilename: 'config.json' },
+      { rfilename: 'model.safetensors' },
+      { rfilename: 'sub/tokenizer.json' },
+    ];
+
+    beforeEach(() => {
+      (axios.get as jest.Mock).mockReset();
+      (axios.get as jest.Mock).mockResolvedValue({ data: { gated: false, siblings } });
+      (transferQueue.queueJob as jest.Mock).mockReset();
+      (transferQueue.queueJob as jest.Mock).mockReturnValue('transfer-1');
+    });
+
+    it('queues only the selected files with unchanged destination keys', async () => {
+      const response = await fastify.inject({
+        method: 'POST',
+        url: '/huggingface-import',
+        payload: {
+          modelId: 'org/model',
+          destinationType: 's3',
+          bucketName: 'models',
+          prefix: 'hf',
+          include: ['**/*.json'],
+        },
+      });
+
+      expect(response.statusCode).toBe(200);
+      const files = (transferQueue.queueJob as jest.Mock).mock.calls[0][1];
+      expect(files).toHaveLength(2);
+      expect(files.map((f: { destinationPath: string }) => f.destinationPath)).toEqual([
+        's3:models/hf/org/model/config.json',
+        's3:models/hf/org/model/sub/tokenizer.json',
+      ]);
+      expect(files.map((f: { sourcePath: string }) => f.sourcePath)).toEqual([
+        'https://huggingface.co/org/model/resolve/main/config.json',
+        'https://huggingface.co/org/model/resolve/main/sub/tokenizer.json',
+      ]);
+    });
+
+    it('reports fileCount and excludedCount', async () => {
+      const response = await fastify.inject({
+        method: 'POST',
+        url: '/huggingface-import',
+        payload: {
+          modelId: 'org/model',
+          destinationType: 's3',
+          bucketName: 'models',
+          prefix: 'hf',
+          include: ['**/*.json'],
+        },
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(JSON.parse(response.payload)).toMatchObject({
+        message: 'Model import started',
+        jobId: 'transfer-1',
+        sseUrl: '/transfer/progress/transfer-1',
+        fileCount: 2,
+        excludedCount: 1,
+      });
+    });
+
+    it('returns 400 and queues nothing on zero match or invalid pattern', async () => {
+      const zeroMatch = await fastify.inject({
+        method: 'POST',
+        url: '/huggingface-import',
+        payload: {
+          modelId: 'org/model',
+          destinationType: 's3',
+          bucketName: 'models',
+          include: ['*.nomatch'],
+        },
+      });
+      expect(zeroMatch.statusCode).toBe(400);
+      expect(JSON.parse(zeroMatch.payload).message).toBe('No files in org/model match the include/exclude filters');
+
+      const invalidPattern = await fastify.inject({
+        method: 'POST',
+        url: '/huggingface-import',
+        payload: {
+          modelId: 'org/model',
+          destinationType: 's3',
+          bucketName: 'models',
+          include: [''],
+        },
+      });
+      expect(invalidPattern.statusCode).toBe(400);
+      expect(JSON.parse(invalidPattern.payload).message).toMatch(/^include/);
+
+      expect(transferQueue.queueJob).not.toHaveBeenCalled();
+    });
+
+    it('without filters queues every sibling file', async () => {
+      const response = await fastify.inject({
+        method: 'POST',
+        url: '/huggingface-import',
+        payload: {
+          modelId: 'org/model',
+          destinationType: 's3',
+          bucketName: 'models',
+        },
+      });
+
+      expect(response.statusCode).toBe(200);
+      const files = (transferQueue.queueJob as jest.Mock).mock.calls[0][1];
+      expect(files).toHaveLength(3);
+      expect(JSON.parse(response.payload)).toMatchObject({ fileCount: 3, excludedCount: 0 });
+    });
+
+    it('filters local destination imports identically', async () => {
+      const response = await fastify.inject({
+        method: 'POST',
+        url: '/huggingface-import',
+        payload: {
+          modelId: 'org/model',
+          destinationType: 'local',
+          localLocationId: 'loc1',
+          localPath: 'data',
+          include: ['*.json'],
+        },
+      });
+
+      expect(response.statusCode).toBe(200);
+      const files = (transferQueue.queueJob as jest.Mock).mock.calls[0][1];
+      expect(files).toHaveLength(1);
+      expect(files[0].destinationPath).toBe('local:loc1/data/org/model/config.json');
+    });
+
+    it('returns 400 for a leading "!" negation pattern without queueing', async () => {
+      const response = await fastify.inject({
+        method: 'POST',
+        url: '/huggingface-import',
+        payload: {
+          modelId: 'org/model',
+          destinationType: 's3',
+          bucketName: 'models',
+          include: ['!*.bin'],
+        },
+      });
+
+      expect(response.statusCode).toBe(400);
+      const body = JSON.parse(response.payload);
+      expect(body.error).toBe('ValidationError');
+      expect(body.message).toMatch(/^include/);
+      expect(body.message).toContain('negation');
+      expect(transferQueue.queueJob).not.toHaveBeenCalled();
+    });
+
+    it('returns 400 for a brace expansion pattern without queueing', async () => {
+      const response = await fastify.inject({
+        method: 'POST',
+        url: '/huggingface-import',
+        payload: {
+          modelId: 'org/model',
+          destinationType: 's3',
+          bucketName: 'models',
+          include: ['*.{json,bin}'],
+        },
+      });
+
+      expect(response.statusCode).toBe(400);
+      const body = JSON.parse(response.payload);
+      expect(body.error).toBe('ValidationError');
+      expect(body.message).toMatch(/^include/);
+      expect(body.message).toContain('brace expansion');
+      expect(axios.get).not.toHaveBeenCalled();
+      expect(transferQueue.queueJob).not.toHaveBeenCalled();
+    });
+
+    it('returns 429 when the import rate limit is exceeded', async () => {
+      (checkRateLimit as jest.Mock).mockReturnValueOnce(true);
+      (getRateLimitResetTime as jest.Mock).mockReturnValueOnce(42);
+
+      const response = await fastify.inject({
+        method: 'POST',
+        url: '/huggingface-import',
+        payload: {
+          modelId: 'org/model',
+          destinationType: 's3',
+          bucketName: 'models',
+        },
+      });
+
+      expect(response.statusCode).toBe(429);
+      expect(JSON.parse(response.payload)).toEqual({
+        error: 'RateLimitExceeded',
+        message: 'Too many HuggingFace import requests. Maximum 5 per minute.',
+        retryAfter: 42,
+      });
+      expect(axios.get).not.toHaveBeenCalled();
+      expect(transferQueue.queueJob).not.toHaveBeenCalled();
+    });
+
+    it('keeps the ValidationError error envelope', async () => {
+      const response = await fastify.inject({
+        method: 'POST',
+        url: '/huggingface-import',
+        payload: {
+          modelId: 'org/model',
+          destinationType: 's3',
+          bucketName: 'models',
+          include: [''],
+        },
+      });
+
+      expect(response.statusCode).toBe(400);
+      const body = JSON.parse(response.payload);
+      expect(Object.keys(body).sort()).toEqual(['error', 'message']);
+      expect(body.error).toBe('ValidationError');
+    });
+
+    it('passes import metadata as the fourth queueJob argument', async () => {
+      await fastify.inject({
+        method: 'POST',
+        url: '/huggingface-import',
+        payload: {
+          modelId: 'org/model',
+          destinationType: 's3',
+          bucketName: 'models',
+          prefix: 'hf',
+          include: ['**/*.json'],
+        },
+      });
+
+      expect(transferQueue.queueJob).toHaveBeenCalledWith(
+        'huggingface',
+        expect.any(Array),
+        expect.any(Function),
+        expect.objectContaining({
+          modelId: 'org/model',
+          destinationType: 's3',
+          destination: 'models',
+          path: 'hf',
+          include: ['**/*.json'],
+          totalFiles: 3,
+          selectedFiles: 2,
+        }),
+      );
+      const metadata = (transferQueue.queueJob as jest.Mock).mock.calls[0][3];
+      expect(metadata.exclude).toBeUndefined();
+      expect(metadata.userId).toBeUndefined();
+    });
   });
 
   // Test suites for each route will be added here

@@ -27,6 +27,10 @@ curl http://localhost:5000/api/settings/s3 \
 }
 ```
 
+`secretAccessKey` in this response is **always** the placeholder `***REDACTED***` when a
+secret is configured (and an empty string when none is). The real secret is never returned,
+so this payload is safe to send back unchanged.
+
 ### Update S3 Configuration
 
 **PUT /api/settings/s3**
@@ -44,6 +48,22 @@ curl -X PUT http://localhost:5000/api/settings/s3 \
   }'
 ```
 
+`secretAccessKey` is still required, but sending `"***REDACTED***"` (the value returned by
+`GET /api/settings/s3`) keeps the currently configured secret instead of storing the
+placeholder. The placeholder is the only accepted alias for "leave the secret unchanged";
+any other value is stored as the new secret.
+
+If no secret is configured (runtime settings are [ephemeral](../deployment/configuration.md)
+and reset to the environment defaults on restart), the placeholder cannot be resolved and the
+request fails with `400`:
+
+```json
+{
+  "error": "InvalidSecretAccessKey",
+  "message": "No secret is configured; provide a real secretAccessKey instead of the redaction placeholder"
+}
+```
+
 ### Test S3 Connection
 
 **POST /api/settings/test-s3**
@@ -59,6 +79,10 @@ curl -X POST http://localhost:5000/api/settings/test-s3 \
     "endpoint": "http://localhost:7480"
   }'
 ```
+
+`secretAccessKey` accepts the same `"***REDACTED***"` placeholder: the connection is tested
+with the currently configured secret rather than the literal placeholder. As with the update
+endpoint, the placeholder fails with `400 InvalidSecretAccessKey` when no secret is configured.
 
 ---
 

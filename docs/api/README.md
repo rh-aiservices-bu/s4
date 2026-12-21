@@ -281,6 +281,7 @@ When rate limited, response includes `retryAfter`:
 - **SSE ticket generation**: 20 requests per minute
 - **Object contains search**: 5 requests per minute
 - **Local file uploads**: 20 requests per minute
+- **HuggingFace import**: 5 requests per minute
 
 Rate limits are hardcoded and stored in-memory. Exceeded limits return HTTP 429 with `retryAfter` timestamp. See [Configuration Reference](../deployment/configuration.md#rate-limiting) for customization.
 
