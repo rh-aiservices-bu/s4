@@ -113,31 +113,20 @@ Access the web UI at http://localhost:5000
 
 > **Note:** Authentication is enabled by default. You must provide credentials with `--set auth.username=... --set auth.password=...` or disable auth with `--set auth.enabled=false`.
 
-First, clone the repository:
-
 ```bash
-git clone https://github.com/rh-aiservices-bu/s4.git
-cd s4
-```
-
-**OpenShift** (with Route):
-
-```bash
-helm install s4 ./charts/s4 \
+# OpenShift — Route enabled
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 \
   --namespace s4 --create-namespace \
   --set route.enabled=true \
-  --set auth.username=admin \
-  --set auth.password=your-secure-password
-```
+  --set auth.username=admin --set auth.password=your-secure-password
 
-**Kubernetes**:
-
-```bash
-helm install s4 ./charts/s4 \
+# Kubernetes — Route disabled (default)
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 \
   --namespace s4 --create-namespace \
-  --set auth.username=admin \
-  --set auth.password=your-secure-password
+  --set auth.username=admin --set auth.password=your-secure-password
 ```
+
+> Alternative (development): clone the repo and use the local chart `helm install s4 ./charts/s4 --namespace s4 --create-namespace --set auth.username=admin --set auth.password=your-secure-password` (+ `--set route.enabled=true` on OpenShift).
 
 **Access the deployment**:
 

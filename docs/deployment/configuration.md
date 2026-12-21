@@ -462,10 +462,10 @@ resources:
 
 ```bash
 # Deploy with custom values
-helm install s4 ./charts/s4 -n s4 --create-namespace -f values.yaml
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 -n s4 --create-namespace -f values.yaml
 
 # Override specific values (auth credentials required by default)
-helm install s4 ./charts/s4 -n s4 --create-namespace \
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 -n s4 --create-namespace \
   --set auth.username=admin \
   --set auth.password=your-secure-password
 ```
