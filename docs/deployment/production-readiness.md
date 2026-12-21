@@ -421,7 +421,7 @@ ingress:
 ```
 
 ```bash
-helm install s4 ./charts/s4 -n s4 --create-namespace -f production-values.yaml
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 -n s4 --create-namespace -f production-values.yaml
 ```
 
 ### Using Raw Manifests (Legacy)

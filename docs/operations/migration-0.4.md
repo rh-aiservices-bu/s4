@@ -86,7 +86,7 @@ kubectl delete pvc -n s4 -l app.kubernetes.io/instance=s4
 ### 3. Install 0.4 fresh
 
 ```bash
-helm install s4 ./charts/s4 --namespace s4 --create-namespace \
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --namespace s4 --create-namespace \
   --set auth.username=admin \
   --set auth.password=your-secure-password
 ```
