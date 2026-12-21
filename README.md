@@ -41,14 +41,14 @@ aws s3 mb s3://my-bucket
 ## Quick Start (OpenShift/Kubernetes)
 
 ```bash
-# Clone the repository
-git clone https://github.com/rh-aiservices-bu/s4.git
-cd s4
-
 # Install with Helm (UI authentication is required by default)
-helm install s4 ./charts/s4 --namespace s4 --create-namespace \
-  --set auth.username=admin \
-  --set auth.password=your-secure-password
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --namespace s4 --create-namespace \
+  --set auth.username=admin --set auth.password=your-secure-password
+
+# Alternative (development): clone the repo and use the local chart
+# git clone https://github.com/rh-aiservices-bu/s4.git
+# helm install s4 ./charts/s4 --namespace s4 --create-namespace \
+#   --set auth.username=admin --set auth.password=your-secure-password
 
 # Access the web UI (OpenShift - route is created automatically)
 oc get route s4 -n s4 -o jsonpath='{.spec.host}'

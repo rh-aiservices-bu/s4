@@ -77,10 +77,16 @@ version tracks the S4 release version. Or install from a local clone:
 git clone https://github.com/rh-aiservices-bu/s4.git
 cd s4
 
-# Deploy with authentication (required by default)
-helm install s4 ./charts/s4 --namespace s4 --create-namespace \
+# Install from the published chart (no clone needed)
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --namespace s4 --create-namespace \
   --set auth.username=admin \
   --set auth.password=your-secure-password
+
+# Or install from a local clone:
+# git clone https://github.com/rh-aiservices-bu/s4.git
+# helm install s4 ./charts/s4 --namespace s4 --create-namespace \
+#   --set auth.username=admin \
+#   --set auth.password=your-secure-password
 
 # Check deployment status
 kubectl get pods -n s4 -l app.kubernetes.io/name=s4
@@ -142,7 +148,7 @@ resources:
 Deploy with custom values:
 
 ```bash
-helm install s4 ./charts/s4 -n s4 --create-namespace -f values.yaml
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 -n s4 --create-namespace -f values.yaml
 ```
 
 ### Common Helm Scenarios
@@ -152,7 +158,7 @@ helm install s4 ./charts/s4 -n s4 --create-namespace -f values.yaml
 #### Basic Installation
 
 ```bash
-helm install s4 ./charts/s4 --namespace s4 --create-namespace \
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --namespace s4 --create-namespace \
   --set auth.username=admin \
   --set auth.password=your-secure-password
 ```
@@ -160,14 +166,14 @@ helm install s4 ./charts/s4 --namespace s4 --create-namespace \
 #### Without Authentication
 
 ```bash
-helm install s4 ./charts/s4 --namespace s4 --create-namespace \
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --namespace s4 --create-namespace \
   --set auth.enabled=false
 ```
 
 #### With Ingress (Web UI)
 
 ```bash
-helm install s4 ./charts/s4 --namespace s4 --create-namespace \
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --namespace s4 --create-namespace \
   --set auth.username=admin \
   --set auth.password=your-secure-password \
   --set ingress.enabled=true \
@@ -181,7 +187,7 @@ helm install s4 ./charts/s4 --namespace s4 --create-namespace \
 To also expose the S3 API externally for use with `aws s3`, `mc`, or other S3 clients:
 
 ```bash
-helm install s4 ./charts/s4 --namespace s4 --create-namespace \
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --namespace s4 --create-namespace \
   --set auth.username=admin \
   --set auth.password=your-secure-password \
   --set ingress.enabled=true \
@@ -199,7 +205,7 @@ helm install s4 ./charts/s4 --namespace s4 --create-namespace \
 #### With OpenShift Route
 
 ```bash
-helm install s4 ./charts/s4 --namespace s4 --create-namespace \
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --namespace s4 --create-namespace \
   --set auth.username=admin \
   --set auth.password=your-secure-password \
   --set route.enabled=true \
@@ -209,7 +215,7 @@ helm install s4 ./charts/s4 --namespace s4 --create-namespace \
 #### With Existing PVCs
 
 ```bash
-helm install s4 ./charts/s4 --namespace s4 --create-namespace \
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --namespace s4 --create-namespace \
   --set auth.username=admin \
   --set auth.password=your-secure-password \
   --set storage.data.existingClaim=my-data-pvc \
@@ -228,7 +234,7 @@ kubectl create secret generic my-s4-credentials \
   -n s4
 
 # Deploy using existing secret
-helm install s4 ./charts/s4 --namespace s4 \
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --namespace s4 \
   --set s3.existingSecret=my-s4-credentials \
   --set auth.username=admin \
   --set auth.password=your-secure-password
@@ -239,7 +245,7 @@ helm install s4 ./charts/s4 --namespace s4 \
 To have one bucket created automatically after the install:
 
 ```bash
-helm install s4 ./charts/s4 --namespace s4 --create-namespace \
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --namespace s4 --create-namespace \
   --set auth.username=admin \
   --set auth.password=your-secure-password \
   --set initialBucket=my-bucket
@@ -277,10 +283,10 @@ Key configuration groups:
 
 ```bash
 # Upgrade with new values
-helm upgrade s4 ./charts/s4 -n s4 -f values.yaml
+helm upgrade s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 -n s4 -f values.yaml
 
 # Upgrade with reusing existing values
-helm upgrade s4 ./charts/s4 -n s4 --reset-then-reuse-values  # Helm 3.14+: required because image.tag defaults to the chart's appVersion
+helm upgrade s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 -n s4 --reset-then-reuse-values  # Helm 3.14+: required because image.tag defaults to the chart's appVersion
 
 # View release history
 helm history s4 -n s4
@@ -503,7 +509,7 @@ aws s3 ls --endpoint-url http://localhost:7480
 With Helm:
 
 ```bash
-helm install s4 ./charts/s4 -n s4 --create-namespace \
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 -n s4 --create-namespace \
   --set auth.username=admin \
   --set auth.password=your-secure-password \
   --set service.nodePort.enabled=true
@@ -528,7 +534,7 @@ By default, Ingress exposes only the **Web UI** (port 5000). The **S3 API** (por
 With Helm:
 
 ```bash
-helm install s4 ./charts/s4 -n s4 --create-namespace \
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 -n s4 --create-namespace \
   --set auth.username=admin \
   --set auth.password=your-secure-password \
   --set ingress.enabled=true \
@@ -576,7 +582,7 @@ To also expose the S3 API externally, enable a separate Ingress with its own hos
 With Helm:
 
 ```bash
-helm install s4 ./charts/s4 -n s4 --create-namespace \
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 -n s4 --create-namespace \
   --set auth.username=admin \
   --set auth.password=your-secure-password \
   --set ingress.enabled=true \
@@ -605,7 +611,7 @@ kubectl apply -f kubernetes/s4-ingress-s3.yaml
 
 ```bash
 # Helm: Update and upgrade
-helm upgrade s4 ./charts/s4 -n s4 \
+helm upgrade s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 -n s4 \
   --set s3.accessKeyId=newkey \
   --set s3.secretAccessKey=newsecret
 
@@ -621,7 +627,7 @@ kubectl rollout restart deployment/s4
 
 ```bash
 # Helm: Upgrade with new values
-helm upgrade s4 ./charts/s4 -n s4 --set storage.maxFileSizeGB=50
+helm upgrade s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 -n s4 --set storage.maxFileSizeGB=50
 
 # Raw manifests: Edit ConfigMap and restart
 kubectl edit configmap s4-config
@@ -703,7 +709,7 @@ velero restore create --from-backup s4-backup
 
 ```bash
 # Update image version
-helm upgrade s4 ./charts/s4 -n s4 --set image.tag=<version>  # or rely on the chart's default (appVersion)
+helm upgrade s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 -n s4 --set image.tag=<version>  # or rely on the chart's default (appVersion)
 
 # Watch rollout
 kubectl rollout status deployment/s4 -n s4
