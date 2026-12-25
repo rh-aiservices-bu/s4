@@ -102,6 +102,17 @@ describe('Local storage upload', () => {
     expect(get.statusCode).toBe(route === 'files' ? 200 : 400);
   });
 
+  it('frees as many files of the quota as a deleted folder held', async () => {
+    const before = getQuotaStatus('local-0').currentFileCount;
+    for (const name of ['kept.bin', 'folder/one.bin', 'folder/sub/two.bin']) {
+      expect((await upload(name, Buffer.from('x'))).statusCode).toBe(200);
+    }
+
+    expect((await app.inject({ method: 'DELETE', url: urlFor('folder') })).statusCode).toBe(200);
+
+    expect(getQuotaStatus('local-0').currentFileCount).toBe(before + 1);
+  });
+
   it.each([
     ['just over 1 MiB', MiB + 1],
     ['exactly at the limit', LIMIT],

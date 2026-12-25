@@ -625,7 +625,6 @@ export default async (fastify: FastifyInstance): Promise<void> => {
             // Skip inaccessible files
           }
         }
-        fileCount++; // Count the directory itself
       } else {
         totalSize = stats.size;
         fileCount = 1;

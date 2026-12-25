@@ -86,7 +86,8 @@ request per file.
 **Error Responses**:
 
 - `409 Conflict` - A file with this name already exists
-- `413 Payload Too Large` - The file is larger than `MAX_FILE_SIZE_GB` (default: 20), or the location's quota is exceeded
+- `413 Payload Too Large` - The file is larger than `MAX_FILE_SIZE_GB` (default: 20), or the location's
+  [upload quota](../deployment/configuration.md#local-storage-configuration) is exceeded
 - `429 Too Many Requests` - More than 1000 uploads a minute from one address. Send the file again after `retryAfter`
   seconds
 - `507 Insufficient Storage` - The disk is full

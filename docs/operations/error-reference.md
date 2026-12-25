@@ -222,8 +222,8 @@ Errors related to uploading, downloading, and managing files.
 | Field           | Value                                                                                             |
 | --------------- | ------------------------------------------------------------------------------------------------- |
 | **HTTP Status** | 413 Payload Too Large                                                                             |
-| **Cause**       | The storage quota of the location has been reached                                                |
-| **Resolution**  | Delete unnecessary files to free up space, or request additional storage from your administrator. |
+| **Cause**       | A local storage location reached 10,000 files or 100 GB uploaded since the server started         |
+| **Resolution**  | Delete files in that location through S4, or restart the server. See [upload quota](../deployment/configuration.md#local-storage-configuration). |
 
 ### File size exceeds limit
 
