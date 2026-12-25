@@ -27,7 +27,7 @@ import { formatBytes } from '../../../utils/formatting';
 import { proxiesFor, shouldBypassProxy } from '../../../utils/proxy';
 import { resolveSecret } from '../../../utils/secretRedaction';
 import { logAccess } from '../../../utils/logAccess';
-import { createParentDirectories, validatePath } from '../../../utils/localStorage';
+import { createParentDirectories, validateDestinationPath, validatePath } from '../../../utils/localStorage';
 import { logMemory } from '../../../utils/memoryProfiler';
 import { transferQueue, TransferFileJob } from '../../../utils/transferQueue';
 import { selectHfFiles } from '../../../utils/hfFileFilter';
@@ -1084,7 +1084,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         await createParentDirectories(destLoc, destPath);
 
         // Now validate the full file path (will succeed because parent exists)
-        const absolutePath = await validatePath(destLoc, destPath);
+        const absolutePath = await validateDestinationPath(destLoc, destPath);
 
         // Stream to file with native backpressure
         const destination = `local:${destLoc}/${destPath}`;

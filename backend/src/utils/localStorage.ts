@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import { promises as fs } from 'fs';
+import { promises as fs, Stats } from 'fs';
 import type { FileHandle } from 'fs/promises';
 import path from 'path';
 import { Readable } from 'stream';
@@ -15,6 +15,7 @@ export interface FileEntry {
   size?: number; // Bytes
   modified?: string; // ISO 8601 timestamp
   target?: string; // Symlink target (relative path)
+  targetType?: 'file' | 'directory'; // What a link leads to, if that is within the location
 }
 
 /**
@@ -123,17 +124,14 @@ async function existingSpelling(basePath: string, relativePath: string): Promise
 }
 
 const isInside = (basePath: string, target: string): boolean =>
-  target === basePath || target.startsWith(basePath + path.sep);
+  target === basePath || target.startsWith(basePath.endsWith(path.sep) ? basePath : basePath + path.sep);
 
 /** Whether an error of a call that follows links says that there is nothing at the end of the path */
 export const leadsNowhere = (error: unknown): boolean =>
   ['ENOENT', 'ELOOP'].includes((error as NodeJS.ErrnoException)?.code ?? '');
 
-/**
- * The checks of a path that need no look at the filesystem. They do not see links: use one of
- * validatePath, validateEntryPath or createDirectoryInside.
- */
-function lexicalPath(locationId: string, relativePath: string) {
+/** The configured folder of a location, without trailing or double slashes */
+function locationBase(locationId: string): string {
   // 1. Parse location index from ID
   const match = locationId.match(/^local-(\d+)$/);
   if (!match) {
@@ -148,7 +146,83 @@ function lexicalPath(locationId: string, relativePath: string) {
     throw new NotFoundError(`Location index out of bounds: ${index}`);
   }
 
-  const basePath = allowedPaths[index];
+  return path.resolve(allowedPaths[index]);
+}
+
+/** A location may itself be a link, or lie behind one: what is inside it is told from where it leads */
+async function realLocationRoot(basePath: string): Promise<string> {
+  try {
+    return await fs.realpath(basePath);
+  } catch (_error) {
+    const parent = path.dirname(basePath);
+    return parent === basePath ? basePath : path.join(await realLocationRoot(parent), path.basename(basePath));
+  }
+}
+
+const isLink = (absolutePath: string): Promise<boolean> =>
+  fs.lstat(absolutePath).then(
+    (stats) => stats.isSymbolicLink(),
+    () => false,
+  );
+
+/**
+ * Refuse a ".." that comes after a link. The system would take it from where the link leads, and
+ * path.normalize takes it from the name of the link: "folder/link-to-itself/.." is not "folder".
+ * Paths that are joined before they are validated must be checked with this first.
+ */
+export async function assertNoParentOfLink(locationId: string, relativePath: string): Promise<void> {
+  const basePath = locationBase(locationId);
+  const parts: string[] = [];
+  for (const part of relativePath.split('/')) {
+    if (part !== '..') {
+      if (part !== '' && part !== '.') parts.push(part);
+      continue;
+    }
+    for (let i = 1; i <= parts.length; i++) {
+      if (await isLink(path.join(basePath, ...parts.slice(0, i)))) {
+        throw new SecurityError(`".." is not allowed after a link: ${relativePath}`);
+      }
+    }
+    parts.pop();
+  }
+}
+
+/** What a link leads to. Only what lies within the root is looked at */
+export async function followLink(
+  root: string,
+  linkPath: string,
+): Promise<{ stats?: Stats; reason?: 'broken' | 'loop' | 'outside' }> {
+  try {
+    const target = await fs.realpath(linkPath);
+    return isInside(root, target) ? { stats: await fs.stat(target) } : { reason: 'outside' };
+  } catch (error: any) {
+    if (error.code === 'ELOOP') return { reason: 'loop' };
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return { reason: 'broken' };
+    throw error;
+  }
+}
+
+/** Say so when a name is a link with nothing at its end */
+export async function assertNotBrokenLink(absolutePath: string, relativePath: string): Promise<void> {
+  if (!(await isLink(absolutePath))) return;
+  try {
+    await fs.stat(absolutePath);
+  } catch (error: any) {
+    if (error.code === 'ELOOP') {
+      throw new NotFoundError(`Link leads back to itself: ${relativePath}`);
+    }
+    if (error.code === 'ENOENT') {
+      throw new NotFoundError(`Broken link, what it points to does not exist: ${relativePath}`);
+    }
+  }
+}
+
+/**
+ * The checks of a path as written. They do not follow links: use one of validatePath,
+ * validateEntryPath or createDirectoryInside.
+ */
+async function lexicalPath(locationId: string, relativePath: string) {
+  const basePath = locationBase(locationId);
 
   // 3. Security: refuse a path that would be a traversal if URL-decoded. Only a check: the path
   // is a file name, not a URL, and a "%20" in it means those three characters.
@@ -176,7 +250,7 @@ function lexicalPath(locationId: string, relativePath: string) {
   }
 
   // 7. Normalize and join paths
-  const normalizedBase = path.normalize(basePath);
+  const normalizedBase = basePath;
   const normalizedRelative = path.normalize(relativePath || '.');
 
   // 7. Security check: reject absolute paths in relativePath
@@ -189,11 +263,14 @@ function lexicalPath(locationId: string, relativePath: string) {
 
   // 9. Security: Pre-flight check - detect obvious traversal attempts before filesystem access
   // This catches cases like "../../../etc" before trying fs.realpath
-  if (!joinedPath.startsWith(normalizedBase + path.sep) && joinedPath !== normalizedBase) {
+  if (!isInside(normalizedBase, joinedPath)) {
     throw new SecurityError(`Path escapes allowed directory: ${relativePath}`);
   }
 
-  return { normalizedBase, normalizedRelative, joinedPath };
+  await assertNoParentOfLink(locationId, relativePath);
+  const realBase = await realLocationRoot(normalizedBase);
+
+  return { normalizedBase, normalizedRelative, joinedPath, realBase };
 }
 
 /**
@@ -214,7 +291,7 @@ function lexicalPath(locationId: string, relativePath: string) {
  * @throws NotFoundError if location is invalid
  */
 export async function validatePath(locationId: string, relativePath = '', forReading = false): Promise<string> {
-  const { normalizedBase, normalizedRelative, joinedPath } = lexicalPath(locationId, relativePath);
+  const { normalizedBase, normalizedRelative, joinedPath, realBase } = await lexicalPath(locationId, relativePath);
 
   // 10. Only reads may look for another spelling: a write or delete must not reach a twin
   const targetPath = forReading
@@ -226,8 +303,8 @@ export async function validatePath(locationId: string, relativePath = '', forRea
   try {
     resolvedPath = await fs.realpath(targetPath);
   } catch (error: any) {
-    if (error.code === 'ELOOP' && forReading) {
-      throw new NotFoundError(`Link leads back to itself: ${relativePath}`);
+    if (forReading && leadsNowhere(error)) {
+      await assertNotBrokenLink(targetPath, relativePath);
     }
     // If path doesn't exist yet (e.g., for creation), check parent
     if (leadsNowhere(error)) {
@@ -235,7 +312,7 @@ export async function validatePath(locationId: string, relativePath = '', forRea
       try {
         const resolvedParent = await fs.realpath(parentPath);
         // Verify parent is within bounds
-        if (!resolvedParent.startsWith(normalizedBase + path.sep) && resolvedParent !== normalizedBase) {
+        if (!isInside(realBase, resolvedParent)) {
           throw new SecurityError(`Path escapes allowed directory: ${relativePath}`);
         }
         // Return the non-existent path (validated via parent)
@@ -262,8 +339,9 @@ export async function validatePath(locationId: string, relativePath = '', forRea
   }
 
   // 11. Security check: ensure resolved path is within base path
-  if (!resolvedPath.startsWith(normalizedBase + path.sep) && resolvedPath !== normalizedBase) {
-    throw new SecurityError(`Path escapes allowed directory: ${relativePath} -> ${resolvedPath}`);
+  if (!isInside(realBase, resolvedPath)) {
+    // Where it leads is not said: that is a path outside the location
+    throw new SecurityError(`Path escapes allowed directory: ${relativePath} (through a link that leads outside)`);
   }
 
   return resolvedPath;
@@ -276,7 +354,7 @@ export async function validatePath(locationId: string, relativePath = '', forRea
  * leads anywhere.
  */
 export async function validateEntryPath(locationId: string, relativePath = ''): Promise<string> {
-  const { normalizedBase, joinedPath } = lexicalPath(locationId, relativePath);
+  const { normalizedBase, joinedPath } = await lexicalPath(locationId, relativePath);
   const inside = path.relative(normalizedBase, joinedPath);
   if (!inside) {
     return validatePath(locationId);
@@ -288,10 +366,10 @@ export async function validateEntryPath(locationId: string, relativePath = ''): 
  * Create a folder and the folders above it that are missing. Nothing is created unless all of it ends
  * up within the location: the deepest part that exists is resolved and checked first.
  *
- * @returns The resolved path of the folder
+ * @returns The folders that were missing, the topmost first
  */
-export async function createDirectoryInside(locationId: string, relativePath: string): Promise<string> {
-  const { normalizedBase, joinedPath } = lexicalPath(locationId, relativePath);
+export async function createDirectoryInside(locationId: string, relativePath: string): Promise<string[]> {
+  const { joinedPath, realBase } = await lexicalPath(locationId, relativePath);
 
   let existing = joinedPath;
   const missing: string[] = [];
@@ -314,22 +392,41 @@ export async function createDirectoryInside(locationId: string, relativePath: st
   }
 
   const target = path.join(resolved, ...missing);
-  if (!isInside(normalizedBase, target)) {
+  if (!isInside(realBase, target)) {
     throw new SecurityError(`Path escapes allowed directory: ${relativePath}`);
   }
   await createDirectory(target);
-  return target;
+  return missing.map((_name, i) => path.join(resolved, ...missing.slice(0, i + 1)));
 }
 
 /**
  * Create the folders that a file is about to be written into, after checking the whole path. Call
  * validatePath on the file path afterwards.
+ *
+ * @returns The folders that were missing, the topmost first
  */
-export async function createParentDirectories(locationId: string, filePath: string): Promise<void> {
-  const { normalizedBase, joinedPath } = lexicalPath(locationId, filePath);
-  if (joinedPath !== normalizedBase) {
-    await createDirectoryInside(locationId, path.relative(normalizedBase, path.dirname(joinedPath)));
+export async function createParentDirectories(locationId: string, filePath: string): Promise<string[]> {
+  const { normalizedBase, joinedPath } = await lexicalPath(locationId, filePath);
+  if (joinedPath === normalizedBase) return [];
+  return createDirectoryInside(locationId, path.relative(normalizedBase, path.dirname(joinedPath)));
+}
+
+/** Remove the folders that were created for something that was then not written, while they are empty */
+export async function removeEmptyFolders(folders: string[]): Promise<void> {
+  for (const folder of [...folders].reverse()) {
+    // rmdir removes nothing that has content, and no link
+    await fs.rmdir(folder).catch((): void => undefined);
   }
+}
+
+/**
+ * The path to write a new or replacing file to. A link that leads outside the location is refused.
+ * A link that stays inside is itself the destination: the file takes its place, and what it pointed
+ * to, which other names may share, stays as it is.
+ */
+export async function validateDestinationPath(locationId: string, relativePath: string): Promise<string> {
+  await validatePath(locationId, relativePath);
+  return validateEntryPath(locationId, relativePath);
 }
 
 /** Everything below a folder. Links are listed, never followed */
@@ -434,12 +531,15 @@ export async function getStorageLocations(logger?: any): Promise<StorageLocation
  * @param absolutePath - Validated absolute path
  * @param limit - Maximum number of entries (for pagination)
  * @param offset - Skip this many entries (for pagination)
+ * @param root - The resolved folder of the location: of links that lead outside it, only the stored
+ *   target is told
  * @returns Array of file entries
  */
 export async function listDirectory(
   absolutePath: string,
   limit?: number,
   offset = 0,
+  root = absolutePath,
 ): Promise<{ files: FileEntry[]; totalCount: number }> {
   try {
     const entries = await fs.readdir(absolutePath, { withFileTypes: true });
@@ -462,16 +562,20 @@ export async function listDirectory(
       // Get metadata for files and symlinks
       if (entry.isFile() || entry.isSymbolicLink()) {
         try {
-          // For symlinks, get target
           if (entry.isSymbolicLink()) {
             fileEntry.target = await fs.readlink(entryPath);
           }
 
-          const stats = await fs.stat(entryPath);
-          fileEntry.size = stats.size;
-          fileEntry.modified = stats.mtime.toISOString();
+          const stats = entry.isFile() ? await fs.stat(entryPath) : (await followLink(root, entryPath)).stats;
+          if (stats) {
+            if (entry.isSymbolicLink()) {
+              fileEntry.targetType = stats.isDirectory() ? 'directory' : 'file';
+            }
+            fileEntry.size = stats.isDirectory() ? undefined : stats.size;
+            fileEntry.modified = stats.mtime.toISOString();
+          }
         } catch (_error) {
-          // Skip entries we can't read. A link that leads nowhere stays, so that it can be deleted
+          // Skip entries we can't read. A link stays, so that it can be deleted
           if (!entry.isSymbolicLink()) {
             continue;
           }
@@ -481,10 +585,11 @@ export async function listDirectory(
       files.push(fileEntry);
     }
 
-    // Sort: directories first, then by name
+    // Sort: directories and links to them first, then by name
+    const isFolder = (file: FileEntry) => (file.targetType ?? file.type) === 'directory';
     files.sort((a, b) => {
-      if (a.type === 'directory' && b.type !== 'directory') return -1;
-      if (a.type !== 'directory' && b.type === 'directory') return 1;
+      if (isFolder(a) && !isFolder(b)) return -1;
+      if (!isFolder(a) && isFolder(b)) return 1;
       return a.name.localeCompare(b.name);
     });
 

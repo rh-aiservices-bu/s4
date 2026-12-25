@@ -1,6 +1,14 @@
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
-import { FileEntry, StorageType, TransferItem, TransferRequest, storageService } from '@app/services/storageService';
+import {
+  FileEntry,
+  SkippedLinks,
+  StorageType,
+  TransferItem,
+  TransferRequest,
+  storageService,
+} from '@app/services/storageService';
+import { describeSkippedLinks } from './skippedLinks';
 import { DestinationPicker } from './DestinationPicker';
 import { ConflictResolutionModal } from './ConflictResolutionModal';
 import { TransferProgress } from './TransferProgress';
@@ -19,6 +27,12 @@ import {
 import { notifyError, notifySuccess } from '@app/utils/notifications';
 import config from '@app/config';
 import { formatBytes } from '@app/utils/format';
+
+// What the server says, which tells more than the status code in the message of the error
+const serverMessage = (error: unknown): string => {
+  const data = (error as { response?: { data?: { error?: string; message?: string } } }).response?.data;
+  return data?.message || data?.error || (error instanceof Error ? error.message : 'Unknown error');
+};
 
 interface TransferActionProps {
   sourceLocationId: string;
@@ -104,6 +118,8 @@ export const TransferAction: React.FC<TransferActionProps> = ({
   const [conflictingFiles, setConflictingFiles] = React.useState<string[]>([]);
   const [nonConflictingFiles, setNonConflictingFiles] = React.useState<string[]>([]);
 
+  const [skippedLinks, setSkippedLinks] = React.useState<SkippedLinks>();
+
   // Reset state when modal opens
   React.useEffect(() => {
     if (isOpen) {
@@ -112,6 +128,7 @@ export const TransferAction: React.FC<TransferActionProps> = ({
       setDestinationPath('');
       setJobId(null);
       setSseUrl(null);
+      setSkippedLinks(undefined);
     }
   }, [isOpen]);
 
@@ -131,6 +148,8 @@ export const TransferAction: React.FC<TransferActionProps> = ({
         locationId,
         path,
       );
+
+      setSkippedLinks(conflictResponse.skippedLinks);
 
       // Store large folder warning data
       if (conflictResponse.warning) {
@@ -156,7 +175,7 @@ export const TransferAction: React.FC<TransferActionProps> = ({
       }
     } catch (error) {
       console.error('Failed to check conflicts:', error);
-      notifyError(t('conflicts.checkError'), error instanceof Error ? error.message : 'Unknown error');
+      notifyError(t('conflicts.checkError'), serverMessage(error));
     }
   };
 
@@ -230,7 +249,9 @@ export const TransferAction: React.FC<TransferActionProps> = ({
       );
     } catch (error) {
       console.error('Failed to initiate transfer:', error);
-      notifyError(t('notifications.startError'), error instanceof Error ? error.message : 'Unknown error');
+      // With nothing but skipped links in the folders, there is nothing to start: say why
+      const skipped = (error as { response?: { data?: { skippedLinks?: SkippedLinks } } }).response?.data?.skippedLinks;
+      notifyError(t('notifications.startError'), skipped ? describeSkippedLinks(t, skipped) : serverMessage(error));
       onClose();
     }
   };
@@ -260,7 +281,15 @@ export const TransferAction: React.FC<TransferActionProps> = ({
         />
       )}
 
-      {step === 'progress' && <TransferProgress isOpen={true} jobId={jobId} sseUrl={sseUrl} onClose={handleCancel} />}
+      {step === 'progress' && (
+        <TransferProgress
+          isOpen={true}
+          jobId={jobId}
+          sseUrl={sseUrl}
+          onClose={handleCancel}
+          skippedLinks={skippedLinks}
+        />
+      )}
 
       {showLargeFolderWarning && largeFolderWarningData && (
         <Modal

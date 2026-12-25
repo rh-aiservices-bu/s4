@@ -35,6 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [Changing the S3 key of an existing volume](docs/deployment/configuration.md#changing-the-s3-key-of-an-existing-volume).
 - **Local storage no longer creates folders or files outside its locations.** Uploads, transfers, imports and new
   folders now check where a path leads, symbolic links included, before they create anything.
+- Local storage no longer reports the size, date or resolved path of what a link outside a location points to, and
+  refuses a `..` that follows a link in a path.
 
 ### Added
 
@@ -78,9 +80,17 @@ Upgrading from 0.4.x or 0.5.0: read
 ### Fixed
 
 - **Deleting a symbolic link on local storage deleted the file or folder it pointed to** and left the link behind
-  (#190). Only the link is deleted now. The file browser also shows links, including broken ones, so that they can be
-  deleted; a transfer replaces a broken link with the file when you choose to overwrite, and new folders can be
-  created several levels deep.
+  (#190). Only the link is deleted now. New folders can also be created several levels deep.
+- **Symbolic links on local storage were missing from the file browser.** They are shown now: a link to a folder inside
+  the storage location opens like a folder, and view, download and copy of a broken link or one that leads outside
+  say why they fail.
+- **Copying a folder silently left out its links**, so a Hugging Face snapshot folder copied nothing. Links to files
+  inside the storage location are now copied as normal files; for the other links the transfer dialog says how many
+  were left out, and why.
+- **Overwriting a symbolic link with a transfer or import replaces the link**, broken or not, instead of failing or
+  writing into the file it pointed to, which other links may share.
+- A storage location that is itself a link, or is configured with a trailing or double slash, works.
+- A rejected upload no longer leaves empty folders behind.
 - **Files went missing from lists after many multipart uploads** (the way large files are sent), or with
   more than about 100 buckets: a bucket could list only some of its files or look empty, even one you had
   not uploaded to, so copying a folder could leave files out. The files were safe, and a restart brought

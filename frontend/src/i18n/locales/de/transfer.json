@@ -94,6 +94,13 @@
       "cancelError": "Übertragung konnte nicht abgebrochen werden"
     }
   },
+  "skippedLinks": {
+    "title": "{{count}} Verknüpfung(en) nicht kopiert",
+    "folder": "{{count}} auf einen Ordner oder eine Spezialdatei",
+    "broken": "{{count}} defekt",
+    "loop": "{{count}} auf sich selbst verweisend",
+    "outside": "{{count}} aus dem Speicherort hinausführend"
+  },
   "actions": {
     "cancel": "Abbrechen",
     "close": "Schließen",

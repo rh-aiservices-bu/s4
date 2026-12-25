@@ -54,6 +54,17 @@ Initiate a file transfer between storage locations.
 - `items` - Array of files/directories to transfer
 - `conflictResolution` - How to handle conflicts: `overwrite`, `skip`, or `rename`
 
+**Symbolic links in local storage**:
+
+- In a selected folder, a link to a file inside the storage location is copied as a normal file under the name of the
+  link, so a Hugging Face snapshot folder copies as its files. Links to folders, broken links, links that lead back to
+  themselves and links that lead outside the location are not copied. The answer then holds `skippedLinks`, for
+  example `{ "folder": 1, "broken": 2 }` (also `loop` and `outside`).
+- A link to a folder inside the location can be selected as a folder.
+- At the destination, a link takes its name like a file: `skip` leaves it, `rename` writes next to it, and `overwrite`
+  replaces the link itself with the new file. What the link pointed to, which other links may share, stays as it is.
+  A link that leads outside the location is refused.
+
 **Request**:
 
 ```bash
@@ -479,6 +490,7 @@ curl -X POST http://localhost:5000/api/transfer/check-conflicts \
 - `conflicts` - Files that exist in both source and destination
 - `nonConflicting` - Files only in source (no conflicts)
 - `warning` - Optional warning for large transfers (>1000 files or >10GB)
+- `skippedLinks` - Optional: links in the selected folders that will not be copied, by reason
 
 ---
 

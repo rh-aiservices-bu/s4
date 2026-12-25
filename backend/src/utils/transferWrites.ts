@@ -71,6 +71,8 @@ export async function assertReplaceable(absolutePath: string): Promise<void> {
   if (stats.isDirectory()) {
     throw new Error(`Destination is a directory: ${absolutePath}`);
   }
+  // Replacing a link leaves what it points to as it is
+  if ((await fs.lstat(absolutePath)).isSymbolicLink()) return;
   await fs.access(absolutePath, fs.constants.W_OK);
 }
 
@@ -98,12 +100,10 @@ export async function writeLocalFile(
     if (replaced) {
       // Again: it may have appeared or become read-only during the download
       await assertReplaceable(absolutePath);
-      // As when writing into the file, the permissions are kept. A link that leads nowhere has none:
-      // the rename replaces the link itself and creates nothing where it points
-      const existing = await fs.stat(absolutePath).catch((error) => {
-        if (!leadsNowhere(error)) throw error;
-      });
-      if (existing) {
+      // As when writing into the file, the permissions are kept. A link is replaced by the new file
+      // itself, which has nothing to do with what the link pointed to
+      const existing = await fs.lstat(absolutePath);
+      if (!existing.isSymbolicLink()) {
         await fs.chmod(tempPath, existing.mode & 0o777);
       }
       await fs.rename(tempPath, absolutePath);

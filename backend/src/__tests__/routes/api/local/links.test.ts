@@ -11,12 +11,12 @@ import { Readable } from 'stream';
 import Fastify, { FastifyInstance } from 'fastify';
 import multipart from '@fastify/multipart';
 import FormData from 'form-data';
-import { S3Client, HeadObjectCommand, GetObjectCommand, NotFound } from '@aws-sdk/client-s3';
+import { S3Client, HeadObjectCommand, GetObjectCommand, PutObjectCommand, NotFound } from '@aws-sdk/client-s3';
 import { mockClient } from 'aws-sdk-client-mock';
 import localRoutes from '../../../../routes/api/local';
 import transferRoutes from '../../../../routes/api/transfer';
 import objectRoutes from '../../../../routes/api/objects';
-import { getS3Config, getLocalStoragePaths } from '../../../../utils/config';
+import { getS3Config, getLocalStoragePaths, getMaxFileSizeBytes } from '../../../../utils/config';
 import { transferQueue } from '../../../../utils/transferQueue';
 import { getQuotaStatus, updateQuota } from '../../../../utils/quotaManager';
 
@@ -225,7 +225,10 @@ describe('symbolic links in local storage', () => {
       ['out-dir/missing', 403],
       ['holder/out-dir/secret.txt', 403],
       ['../outside/secret.txt', 403],
-      ['to-dir/..', 400],
+      ['to-dir/..', 403],
+      ['holder/self/..', 403],
+      ['holder/to-dir/../holder', 403],
+      ['dir/..', 400],
       ['loop/x', 404],
     ])('refuses %s', async (name, status) => {
       const before = tree();
@@ -515,6 +518,327 @@ describe('symbolic links in local storage', () => {
 
       expect(file.error).toBeUndefined();
       expect(fs.readFileSync(at('data/dir/org/model/sub/weights.bin'), 'utf8')).toBe('weights');
+    });
+  });
+
+  const post = (address: string, payload: object) => app.inject({ method: 'POST', url: address, payload });
+  const between = (from: string, to: string, items: object[], conflictResolution = 'overwrite') => ({
+    source: { type: 'local', locationId: 'local-0', path: from },
+    destination: { type: 'local', locationId: 'local-0', path: to },
+    items,
+    conflictResolution,
+  });
+  const file = (name: string) => ({ path: name, type: 'file' });
+  const folder = (name: string) => ({ path: name, type: 'directory' });
+
+  describe.each(['s3', 'local'] as const)('transfer from %s onto a link that stays inside', (from) => {
+    // Two snapshots name the same blob, as in a Hugging Face cache
+    const prepare = () => {
+      write('data/cache/blobs/abc', 'blob');
+      write('data/cache/one/.keep', '');
+      write('data/cache/two/.keep', '');
+      link('data/cache/one/f.txt', '../blobs/abc');
+      link('data/cache/two/f.txt', '../blobs/abc');
+      return tree();
+    };
+    const copy = async (mode: string, names = ['f.txt']) => {
+      const response = await transfer(from, 'cache/one', names, mode);
+      const files = await run(response.json().jobId);
+      expect(files.map((f) => f.error)).toEqual(names.map((): undefined => undefined));
+      return response.json().jobId as string;
+    };
+
+    it('overwrite replaces the link itself and keeps what other names share', async () => {
+      const before = prepare();
+      await copy('overwrite');
+      expect(tree()).toEqual({ ...before, 'data/cache/one/f.txt': 'file source' });
+    });
+
+    it('skip leaves the link', async () => {
+      const before = prepare();
+      await copy('skip');
+      expect(tree()).toEqual(before);
+    });
+
+    it('rename writes next to the link', async () => {
+      const before = prepare();
+      await copy('rename');
+      expect(tree()).toEqual({ ...before, 'data/cache/one/f-1.txt': 'file source' });
+    });
+
+    it('"delete added files" keeps what replaced a link and removes what is new', async () => {
+      const before = prepare();
+      write('data/src/g.txt', 'source');
+      const jobId = await copy('overwrite', ['f.txt', 'g.txt']);
+      await app.inject({ method: 'DELETE', url: `/transfer/${jobId}` });
+
+      const cleanup = await app.inject({ method: 'POST', url: `/transfer/${jobId}/cleanup` });
+
+      expect(cleanup.json()).toMatchObject({ filesDeleted: 1, filesKept: 1 });
+      expect(tree()).toEqual({ ...before, 'data/src/g.txt': 'file source', 'data/cache/one/f.txt': 'file source' });
+    });
+  });
+
+  it('an import replaces a link and keeps what it pointed to', async () => {
+    write('data/blob', 'old');
+    write('data/org/model/sub/.keep', '');
+    link('data/org/model/sub/weights.bin', '../../../blob');
+    const before = tree();
+
+    const response = await post('/objects/huggingface-import', {
+      destinationType: 'local',
+      localLocationId: 'local-0',
+      localPath: '',
+      modelId: 'org/model',
+    });
+    await run(response.json().jobId);
+
+    expect(tree()).toEqual({ ...before, 'data/org/model/sub/weights.bin': 'file weights' });
+  });
+
+  describe('a link that leads outside', () => {
+    it('is listed with its stored target only', async () => {
+      const response = await app.inject({ method: 'GET', url: '/api/local/files/local-0/' });
+      const entry = (name: string) => response.json().files.find((f: any) => f.name === name);
+
+      for (const name of ['out-file', 'out-dir', 'broken-out']) {
+        expect(Object.keys(entry(name)).sort()).toEqual(['name', 'path', 'target', 'type']);
+      }
+      expect(entry('to-file')).toMatchObject({ type: 'symlink', targetType: 'file', size: 7 });
+      expect(entry('to-dir')).toMatchObject({ type: 'symlink', targetType: 'directory' });
+    });
+
+    it('does not say where it leads when refused', async () => {
+      for (const route of ['view', 'download', 'files']) {
+        const response = await get(route, 'out-file');
+        expect(response.statusCode).toBeGreaterThanOrEqual(403);
+        expect(response.payload).not.toContain(at('outside'));
+      }
+      expect((await upload('out-file')).payload).not.toContain(at('outside'));
+    });
+  });
+
+  it.each([
+    ['broken', 'Broken link'],
+    ['loop', 'leads back to itself'],
+    ['out-file', 'leads outside'],
+  ])('says why the link %s cannot be read or copied', async (name, reason) => {
+    expect((await get('view', name)).json().message).toContain(reason);
+    expect((await get('download', name)).json().message).toContain(reason);
+    const response = await post('/transfer/check-conflicts', between('', 'holder', [file(name)]));
+    expect(response.json().message).toContain(reason);
+  });
+
+  describe('a folder with links', () => {
+    const skippedLinks = { folder: 1, broken: 1, loop: 1, outside: 1 };
+    const prepare = () => {
+      write('data/cache/blobs/abc', 'weights');
+      write('data/cache/snap/.keep', '');
+      link('data/cache/snap/model.bin', '../blobs/abc');
+      link('data/cache/snap/blobs', '../blobs');
+      link('data/cache/snap/broken', 'nothing');
+      link('data/cache/snap/loop', 'loop');
+      link('data/cache/snap/out', '../../../outside/secret.txt');
+    };
+
+    it('copies links to files as files, and says what it skips', async () => {
+      prepare();
+      const before = tree();
+      const request = between('cache', 'copy', [folder('snap')]);
+
+      const check = await post('/transfer/check-conflicts', request);
+      const response = await post('/transfer', request);
+      await run(response.json().jobId);
+
+      expect(check.json().skippedLinks).toEqual(skippedLinks);
+      expect(check.json().nonConflicting.sort()).toEqual(['snap/.keep', 'snap/model.bin']);
+      expect(response.json()).toMatchObject({ fileCount: 2, totalSize: 7, skippedLinks });
+      expect(tree()).toEqual({
+        ...before,
+        'data/copy': 'folder',
+        'data/copy/snap': 'folder',
+        'data/copy/snap/.keep': 'file ',
+        'data/copy/snap/model.bin': 'file weights',
+      });
+    });
+
+    it('copies a link to a file to S3', async () => {
+      prepare();
+      s3Mock.on(PutObjectCommand).resolves({ ETag: '"e"' });
+
+      const response = await post('/transfer', {
+        ...between('cache', '', [folder('snap')]),
+        destination: { type: 's3', locationId: 'bucket', path: '' },
+      });
+      const files = await run(response.json().jobId);
+
+      expect(files.map((f) => f.destinationPath).sort()).toEqual(['s3:bucket/snap/.keep', 's3:bucket/snap/model.bin']);
+      expect(response.json().skippedLinks).toEqual(skippedLinks);
+    });
+
+    it('says why when there is nothing else to copy', async () => {
+      write('data/only/.keep', '');
+      fs.rmSync(at('data/only/.keep'));
+      link('data/only/broken', 'nothing');
+
+      const response = await post('/transfer', between('', 'copy', [folder('only')]));
+
+      expect(response.statusCode).toBe(400);
+      expect(response.json().skippedLinks).toEqual({ broken: 1 });
+    });
+
+    it('transfers a link to a folder like the folder', async () => {
+      const response = await post('/transfer', between('', 'copy', [folder('to-dir')]));
+      await run(response.json().jobId);
+
+      expect(fs.readFileSync(at('data/copy/to-dir/nested/deep.txt'), 'utf8')).toBe('deep');
+    });
+  });
+
+  describe('".." after a link', () => {
+    it('is refused wherever a path is given', async () => {
+      const before = tree();
+      const name = 'holder/to-dir/../own.txt';
+
+      expect((await get('view', name)).statusCode).toBe(403);
+      expect((await upload(name)).statusCode).toBe(403);
+      expect((await mkdir('holder/self/../new')).statusCode).toBe(403);
+      expect((await remove('holder/self/..')).statusCode).toBe(403);
+      for (const request of [
+        between('holder/self/..', 'copy', [file('file.txt')]),
+        between('', 'copy', [file('holder/self/../file.txt')]),
+        between('src', 'holder/self/..', [file('f.txt')]),
+      ]) {
+        expect((await post('/transfer', request)).payload).toContain('after a link');
+        expect((await post('/transfer/check-conflicts', request)).payload).toContain('after a link');
+      }
+      const imported = await post('/objects/huggingface-import', {
+        destinationType: 'local',
+        localLocationId: 'local-0',
+        localPath: 'holder/self/..',
+        modelId: 'org/model',
+      });
+      expect(imported.statusCode).toBe(400);
+
+      expect(tree()).toEqual(before);
+    });
+
+    it('is not refused after a folder', async () => {
+      expect((await get('view', 'dir/nested/../inner.txt')).payload).toBe('inner');
+    });
+  });
+
+  describe.each([
+    ['has a trailing slash', () => `${data}/`],
+    ['has double slashes', () => `${root}//data//`],
+    [
+      'is a link',
+      () => {
+        link('alias', 'data');
+        return at('alias');
+      },
+    ],
+    [
+      'lies behind a link',
+      () => {
+        link('alias', '.');
+        return at('alias/data/');
+      },
+    ],
+  ])('a location that %s', (_name, configure) => {
+    beforeEach(() => {
+      (getLocalStoragePaths as jest.Mock).mockReturnValue([configure()]);
+    });
+
+    it('works, and nothing leaves it', async () => {
+      const before = tree();
+
+      const listed = await app.inject({ method: 'GET', url: '/api/local/files/local-0/' });
+      expect(listed.json().files.find((f: any) => f.name === 'to-file')).toMatchObject({ size: 7 });
+      expect((await get('view', 'to-dir/inner.txt')).payload).toBe('inner');
+      expect((await get('download', 'file.txt')).payload).toBe('content');
+      expect((await upload('new/deep/f.txt')).statusCode).toBe(200);
+      expect((await mkdir('made/here')).statusCode).toBe(200);
+      expect((await remove('out-dir')).statusCode).toBe(200);
+      expect((await remove('dir/inner.txt')).statusCode).toBe(200);
+      const response = await post('/transfer', between('src', 'copy', [file('f.txt')]));
+      expect((await run(response.json().jobId))[0].error).toBeUndefined();
+      expect((await get('view', 'out-file')).statusCode).toBe(403);
+      expect((await mkdir('../evil')).statusCode).toBe(403);
+      expect((await remove('to-dir/..')).statusCode).toBe(403);
+      expect((await remove('dir/..')).statusCode).toBe(400);
+
+      const after = without(before, 'data/out-dir', 'data/dir/inner.txt');
+      expect(tree()).toEqual({
+        ...after,
+        'data/new': 'folder',
+        'data/new/deep': 'folder',
+        'data/new/deep/f.txt': 'file uploaded',
+        'data/made': 'folder',
+        'data/made/here': 'folder',
+        'data/copy': 'folder',
+        'data/copy/f.txt': 'file source',
+      });
+    });
+  });
+
+  describe('a rejected upload', () => {
+    const limit = getMaxFileSizeBytes as jest.Mock;
+    afterEach(() => {
+      limit.mockReturnValue(1024 * 1024 * 1024);
+    });
+
+    it.each(['new/deeper/f.exe', 'new/deeper/noextension', 'dir/new/noextension'])(
+      'for its type leaves no folder of %s',
+      async (name) => {
+        const before = tree();
+
+        expect((await upload(name)).statusCode).toBe(400);
+
+        expect(tree()).toEqual(before);
+      },
+    );
+
+    it('for its size leaves no folder', async () => {
+      limit.mockReturnValue(4);
+      const before = tree();
+
+      expect((await upload('new/deeper/f.txt')).statusCode).toBe(413);
+
+      expect(tree()).toEqual(before);
+    });
+
+    it('for the quota leaves no folder', async () => {
+      const count = getQuotaStatus('local-0').currentFileCount;
+      updateQuota('local-0', 0, 1e12);
+      const before = tree();
+
+      const response = await upload('new/deeper/f.txt');
+      updateQuota('local-0', 0, count - getQuotaStatus('local-0').currentFileCount);
+
+      expect(response.statusCode).toBe(413);
+      expect(tree()).toEqual(before);
+    });
+
+    it('without a file leaves no folder', async () => {
+      const before = tree();
+
+      const response = await app.inject({ method: 'POST', url: url('files', 'new/deeper/f.txt') });
+
+      expect(response.statusCode).toBeGreaterThanOrEqual(400);
+      expect(tree()).toEqual(before);
+    });
+
+    it('keeps a folder that something else has been put into meanwhile', async () => {
+      limit.mockImplementation(() => {
+        write('data/new/other.txt', 'other');
+        return 4;
+      });
+      const before = tree();
+
+      expect((await upload('new/deeper/f.txt')).statusCode).toBe(413);
+
+      expect(tree()).toEqual({ ...before, 'data/new': 'folder', 'data/new/other.txt': 'file other' });
     });
   });
 });

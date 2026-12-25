@@ -8,6 +8,7 @@ import {
   validateEntryPath,
   createDirectoryInside,
   createParentDirectories,
+  removeEmptyFolders,
   listEntriesBelow,
   getStorageLocations,
   listDirectory,
@@ -318,7 +319,8 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       const relativePath = encodedPath ? base64Decode(encodedPath) : '';
 
       const absolutePath = await validatePath(locationId, relativePath, true);
-      const { files, totalCount } = await listDirectory(absolutePath, limit, offset);
+      const root = await validatePath(locationId);
+      const { files, totalCount } = await listDirectory(absolutePath, limit, offset, root);
 
       let parentPath = null;
       if (relativePath) {
@@ -372,6 +374,14 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     const { locationId } = req.params;
     const encodedPath = req.params['*'] || '';
 
+    // Folders made for this upload, removed again if it stores nothing
+    let createdFolders: string[] = [];
+    const reject = async (statusCode: number, body: { error: string; message?: string }) => {
+      discardBody(req.raw);
+      await removeEmptyFolders(createdFolders);
+      return reply.code(statusCode).send(body);
+    };
+
     try {
       // Decode base64-encoded path from frontend
       const relativePath = encodedPath ? base64Decode(encodedPath) : '';
@@ -381,7 +391,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
 
       // First, ensure parent directory structure exists (before validation)
       // This is critical for folder uploads with nested paths like "folderA/subfolderB/file.ext"
-      await createParentDirectories(locationId, relativePath);
+      createdFolders = await createParentDirectories(locationId, relativePath);
 
       // Now validate the full file path (will succeed because parent exists)
       const absolutePath = await validatePath(locationId, relativePath);
@@ -393,19 +403,18 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         // Without a limit of its own the plugin cuts files at Fastify's body limit (1 MiB)
         data = await req.file({ limits: { fileSize: maxSize } });
       } catch (_fileError: any) {
-        return reply.code(HttpStatus.BAD_REQUEST).send({ error: 'Bad Request', message: 'No file provided' });
+        return reject(HttpStatus.BAD_REQUEST, { error: 'Bad Request', message: 'No file provided' });
       }
 
       if (!data) {
-        return reply.code(HttpStatus.BAD_REQUEST).send({ error: 'Bad Request', message: 'No file provided' });
+        return reject(HttpStatus.BAD_REQUEST, { error: 'Bad Request', message: 'No file provided' });
       }
 
       // Validate file type using the filename from the path
       const filename = path.basename(absolutePath);
       const { allowed, reason } = validateFileType(filename);
       if (!allowed) {
-        discardBody(req.raw);
-        return reply.code(HttpStatus.BAD_REQUEST).send({
+        return reject(HttpStatus.BAD_REQUEST, {
           error: 'InvalidFileType',
           message: reason,
         });
@@ -417,8 +426,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       // Check if file exists (conflict detection). A link that leads nowhere takes the name too
       try {
         await fs.lstat(filePath);
-        discardBody(req.raw);
-        return reply.code(HttpStatus.CONFLICT).send({ error: 'Conflict', message: 'File already exists' });
+        return await reject(HttpStatus.CONFLICT, { error: 'Conflict', message: 'File already exists' });
       } catch {
         // File doesn't exist, continue with upload
       }
@@ -426,14 +434,15 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       // The size is not known yet: the storage quota is checked once the file has arrived
       const quotaCheck = checkQuota(locationId, 0, 1);
       if (!quotaCheck.allowed) {
-        discardBody(req.raw);
-        return reply.code(HttpStatus.PAYLOAD_TOO_LARGE).send({
+        return reject(HttpStatus.PAYLOAD_TOO_LARGE, {
           error: 'QuotaExceeded',
           message: quotaCheck.reason,
         });
       }
 
       // Write to a temporary file, so that a failed upload leaves nothing under the real name
+      // Again: another upload that was rejected may have removed a folder that both needed
+      createdFolders.push(...(await createParentDirectories(locationId, relativePath)));
       const tempPath = uploadTempPath(filePath);
       let rejection: { statusCode: number; error: string; message?: string } | undefined;
       try {
@@ -473,12 +482,13 @@ export default async (fastify: FastifyInstance): Promise<void> => {
 
       if (rejection) {
         const { statusCode, ...body } = rejection;
-        return reply.code(statusCode).send(body);
+        return reject(statusCode, body);
       }
 
       return { uploaded: true, path: relativePath };
     } catch (error: any) {
       discardBody(req.raw);
+      await removeEmptyFolders(createdFolders);
       return handleError(error, reply);
     }
   });

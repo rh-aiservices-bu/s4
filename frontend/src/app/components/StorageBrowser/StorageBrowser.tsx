@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import config from '@app/config';
 import { base64Decode, base64Encode } from '@app/utils/encoding';
+import { serverReason } from '@app/utils/serverReason';
 import { createAuthenticatedEventSource } from '@app/utils/sseTickets';
 import {
   Alert,
@@ -53,6 +54,7 @@ import {
   FolderIcon,
   FolderOpenIcon,
   InfoCircleIcon,
+  LinkIcon,
   SearchIcon,
   TrashIcon,
   UploadIcon,
@@ -959,7 +961,7 @@ const StorageBrowser: React.FC = () => {
       const err = error as { response?: { data?: { error?: string; message?: string } } };
       notifyWarning(
         err.response?.data?.error || t('fileViewer.error'),
-        err.response?.data?.message || t('fileViewer.errorMessage'),
+        (await serverReason(error)) || t('fileViewer.errorMessage'),
       );
     } finally {
       setViewingFile(null);
@@ -998,7 +1000,10 @@ const StorageBrowser: React.FC = () => {
       window.URL.revokeObjectURL(url);
     } catch (error) {
       console.error('[Download] Error:', error);
-      notifyWarning(t('notifications.downloadFailed.title'), t('notifications.downloadFailed.message'));
+      notifyWarning(
+        t('notifications.downloadFailed.title'),
+        (await serverReason(error)) || t('notifications.downloadFailed.message'),
+      );
     } finally {
       setDownloadingFile(null);
     }
@@ -2796,7 +2801,11 @@ const StorageBrowser: React.FC = () => {
                                 }}
                               />
                               <Td className="bucket-column">
-                                <FileIcon className="file-icon" />
+                                {file.type === 'symlink' ? (
+                                  <LinkIcon className="file-icon" />
+                                ) : (
+                                  <FileIcon className="file-icon" />
+                                )}
                                 {file.name}
                               </Td>
                               <Td className="bucket-column s4-hide-below-md">

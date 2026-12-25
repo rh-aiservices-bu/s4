@@ -94,6 +94,13 @@
       "cancelError": "Impossibile annullare il trasferimento"
     }
   },
+  "skippedLinks": {
+    "title": "{{count}} collegamento/i non copiato/i",
+    "folder": "{{count}} a una cartella o a un file speciale",
+    "broken": "{{count}} interrotto/i",
+    "loop": "{{count}} che rimanda a se stesso",
+    "outside": "{{count}} che esce dalla posizione di archiviazione"
+  },
   "actions": {
     "cancel": "Annulla",
     "close": "Chiudi",

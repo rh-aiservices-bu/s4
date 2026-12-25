@@ -2,7 +2,7 @@ import { S3Client, ListObjectsV2Command, S3ServiceException } from '@aws-sdk/cli
 import { promises as fs } from 'fs';
 import path from 'path';
 import pLimit from 'p-limit';
-import { isUploadTempFile } from './localStorage';
+import { isUploadTempFile, followLink } from './localStorage';
 import { isInvalidNameError } from './objectNames';
 
 /**
@@ -34,6 +34,9 @@ export interface FileInfo {
   isMarker?: boolean; // Flag for .s3keep marker files (Local→S3 only)
 }
 
+/** Why a link was not copied: it leads to a folder (or no regular file), nowhere, to itself or outside */
+export type SkippedLinkReason = 'folder' | 'broken' | 'loop' | 'outside';
+
 /**
  * Complete directory listing with metadata
  */
@@ -43,6 +46,8 @@ export interface DirectoryListing {
   fileCount: number; // Number of files
   emptyDirectories: string[]; // Empty directories (for .s3keep markers)
   skippedSymlinks: string[]; // Symbolic links that were skipped (local only)
+  /** Links left out of a listing that follows links to files, by reason */
+  skippedLinks?: Record<SkippedLinkReason, number>;
 }
 
 /**
@@ -180,7 +185,8 @@ export async function listS3DirectoryRecursive(
  * - Uses efficient withFileTypes approach to avoid extra stat calls
  *
  * **Behavior:**
- * - Skips symbolic links with tracking for user notification
+ * - Skips symbolic links with tracking for user notification; with followFileLinks, a link to a file
+ *   within the location is listed as that file
  * - Detects empty directories for .s3keep marker creation
  * - Validates path lengths (max 4096 characters)
  *
@@ -198,10 +204,15 @@ export async function listS3DirectoryRecursive(
  * @returns Directory listing with file paths, sizes, and metadata
  * @throws ListingError if listing operation fails
  */
-export async function listLocalDirectoryRecursive(basePath: string, relativePath: string): Promise<DirectoryListing> {
+export async function listLocalDirectoryRecursive(
+  basePath: string,
+  relativePath: string,
+  { followFileLinks = false }: { followFileLinks?: boolean } = {},
+): Promise<DirectoryListing> {
   const files: FileInfo[] = [];
   const emptyDirectories: string[] = [];
   const skippedSymlinks: string[] = [];
+  const skippedLinks: Record<SkippedLinkReason, number> = { folder: 0, broken: 0, loop: 0, outside: 0 };
   let totalSize = 0;
 
   const fullPath = path.join(basePath, relativePath);
@@ -247,6 +258,17 @@ export async function listLocalDirectoryRecursive(basePath: string, relativePath
       // - Permission errors (symlink target may be inaccessible even if link is readable)
       // - Cross-filesystem issues (symlink pointing outside allowed paths or to unmounted locations)
       if (entry.isSymbolicLink()) {
+        if (followFileLinks) {
+          // A link to a file within the location is listed as that file, under the name of the link
+          const { stats, reason } = await followLink(basePath, entryFullPath);
+          if (stats?.isFile()) {
+            hasChildren = true;
+            files.push({ path: entryRelativePath, size: stats.size });
+            totalSize += stats.size;
+            continue;
+          }
+          skippedLinks[reason ?? 'folder']++;
+        }
         skippedSymlinks.push(entryRelativePath);
         continue;
       }
@@ -292,6 +314,7 @@ export async function listLocalDirectoryRecursive(basePath: string, relativePath
       fileCount: files.length,
       emptyDirectories,
       skippedSymlinks,
+      skippedLinks,
     };
   } catch (err: any) {
     if (err instanceof ListingError) {

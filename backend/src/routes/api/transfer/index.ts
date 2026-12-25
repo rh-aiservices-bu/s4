@@ -12,7 +12,14 @@ import {
 } from '@aws-sdk/client-s3';
 import { Upload } from '@aws-sdk/lib-storage';
 import { getS3Config } from '../../../utils/config';
-import { createParentDirectories, validateEntryPath, validatePath } from '../../../utils/localStorage';
+import {
+  assertNoParentOfLink,
+  assertNotBrokenLink,
+  createParentDirectories,
+  validateDestinationPath,
+  validateEntryPath,
+  validatePath,
+} from '../../../utils/localStorage';
 import {
   transferQueue,
   TransferFileJob,
@@ -43,6 +50,7 @@ import {
   listLocalDirectoryRecursive,
   FileInfo,
   DirectoryListing,
+  SkippedLinkReason,
 } from '../../../utils/directoryListing';
 import {
   destroyOnAbort,
@@ -134,6 +142,8 @@ interface ConflictCheckResponse {
     totalSize: number;
     message: string;
   };
+  /** Links in the selected folders that will not be copied */
+  skippedLinks?: Partial<Record<SkippedLinkReason, number>>;
 }
 
 /**
@@ -142,6 +152,12 @@ interface ConflictCheckResponse {
  */
 const LARGE_FOLDER_FILE_THRESHOLD = 1000; // Number of files
 const LARGE_FOLDER_SIZE_THRESHOLD = 10 * 1024 * 1024 * 1024; // 10GB in bytes
+
+/** How many links of the selected folders are not copied, by reason */
+type SkippedLinks = Partial<Record<SkippedLinkReason, number>>;
+
+const skippedLinksOf = (skippedLinks: SkippedLinks) =>
+  Object.keys(skippedLinks).length > 0 ? { skippedLinks } : undefined;
 
 /**
  * Parse transfer path format: "type:locationId/path"
@@ -325,7 +341,7 @@ async function transferS3ToLocal(
   await createParentDirectories(locationId, destPath);
 
   // NOW validate the full path (parent exists, so validation succeeds)
-  const absolutePath = await validatePath(locationId, destPath);
+  const absolutePath = await validateDestinationPath(locationId, destPath);
   await assertReplaceable(absolutePath);
 
   let response;
@@ -517,7 +533,7 @@ async function transferLocalToLocal(
   await createParentDirectories(destLoc, destPath);
 
   // NOW validate the full path (parent exists, so validation succeeds)
-  const destAbsolute = await validatePath(destLoc, destPath);
+  const destAbsolute = await validateDestinationPath(destLoc, destPath);
 
   // Get file size
   const stats = await fs.stat(sourceAbsolute);
@@ -722,6 +738,7 @@ async function executeTransfer(
  * @param source - Source location configuration
  * @param destination - Destination location configuration (for .s3keep marker detection)
  * @param logger - Fastify logger for warnings
+ * @param skippedLinks - Counts the links in folders that are not copied, by reason
  * @returns Array of FileInfo objects with paths and sizes
  */
 async function expandItemsToFiles(
@@ -729,11 +746,20 @@ async function expandItemsToFiles(
   source: TransferRequest['source'],
   destination: TransferRequest['destination'],
   logger: any,
+  skippedLinks: SkippedLinks = {},
 ): Promise<FileInfo[]> {
   const allFiles: FileInfo[] = [];
 
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
+
+    // Checked before the parts are joined, which would lose a ".." that follows a link
+    for (const side of [source, destination]) {
+      const written = [side.path, item.path].filter(Boolean).join('/');
+      if (side.type === 'local' && written.split('/').includes('..')) {
+        await assertNoParentOfLink(side.locationId, written);
+      }
+    }
 
     if (item.type === 'file') {
       // Individual file - get size upfront for accurate progress tracking
@@ -779,6 +805,7 @@ async function expandItemsToFiles(
       } else {
         // Local storage
         const fullPath = await validatePath(source.locationId, path.join(source.path, item.path));
+        await assertNotBrokenLink(fullPath, item.path);
 
         try {
           const stats = await fs.stat(fullPath);
@@ -858,7 +885,7 @@ async function expandItemsToFiles(
 
         try {
           const basePath = await validatePath(source.locationId, '');
-          dirListing = await listLocalDirectoryRecursive(basePath, relativePath);
+          dirListing = await listLocalDirectoryRecursive(basePath, relativePath, { followFileLinks: true });
         } catch (error: any) {
           if (error.code === 'ENOENT') {
             throw new Error(`Directory not found in local storage: ${item.path}`);
@@ -902,6 +929,12 @@ async function expandItemsToFiles(
               size: 0,
               isMarker: true,
             });
+          }
+        }
+
+        for (const [reason, count] of Object.entries(dirListing.skippedLinks ?? {})) {
+          if (count > 0) {
+            skippedLinks[reason as SkippedLinkReason] = (skippedLinks[reason as SkippedLinkReason] ?? 0) + count;
           }
         }
 
@@ -1125,7 +1158,8 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       }
 
       // Expand items (files and directories) to flat file list with sizes
-      const allFilesWithSizes = await expandItemsToFiles(items, source, destination, fastify.log);
+      const skippedLinks: SkippedLinks = {};
+      const allFilesWithSizes = await expandItemsToFiles(items, source, destination, fastify.log, skippedLinks);
 
       // 🔐 SECURITY: Validate that no paths attempt directory traversal
       for (const fileInfo of allFilesWithSizes) {
@@ -1144,6 +1178,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         return reply.code(HttpStatus.BAD_REQUEST).send({
           error: 'Bad Request',
           message: 'Selected items contain no files to transfer',
+          ...skippedLinksOf(skippedLinks),
         });
       }
 
@@ -1185,6 +1220,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         sseUrl: `/transfer/progress/${jobId}`,
         fileCount: transferJobs.length,
         totalSize: allFilesWithSizes.reduce((sum, f) => sum + f.size, 0),
+        ...skippedLinksOf(skippedLinks),
       });
     } catch (error: any) {
       fastify.log.error(sanitizeErrorForLogging(error));
@@ -1590,7 +1626,8 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         }
 
         // Expand items to full file list with sizes
-        const sourceFiles = await expandItemsToFiles(items, source, destination, fastify.log);
+        const skippedLinks: SkippedLinks = {};
+        const sourceFiles = await expandItemsToFiles(items, source, destination, fastify.log, skippedLinks);
 
         // List destination files
         const destFiles = await listDestinationFiles(destination);
@@ -1637,6 +1674,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
           conflicts,
           nonConflicting,
           warning,
+          ...skippedLinksOf(skippedLinks),
         };
 
         return reply.code(HttpStatus.OK).send(response);

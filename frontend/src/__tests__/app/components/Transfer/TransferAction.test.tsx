@@ -432,4 +432,31 @@ describe('TransferAction', () => {
 
     expect(mockOnClose).toHaveBeenCalledTimes(1);
   });
+
+  it('says why there is nothing to copy when the folders hold only links that are skipped', async () => {
+    const user = userEvent.setup();
+    (storageService.initiateTransfer as jest.Mock).mockRejectedValue({
+      response: { data: { message: 'Selected items contain no files to transfer', skippedLinks: { loop: 2 } } },
+    });
+    render(
+      <TransferAction
+        sourceLocationId="local-0"
+        sourceType="local"
+        sourcePath=""
+        selectedFiles={['only']}
+        isOpen={true}
+        onClose={mockOnClose}
+      />,
+    );
+    await waitFor(() => expect(screen.getAllByRole('option').length).toBeGreaterThan(1));
+    await user.selectOptions(screen.getByRole('combobox'), 'local-0');
+    const selectButton = screen.getByRole('button', { name: /select destination/i });
+    await waitFor(() => expect(selectButton).not.toBeDisabled());
+    await user.click(selectButton);
+
+    const Emitter = jest.requireMock('@app/utils/emitter').default;
+    await waitFor(() =>
+      expect(JSON.stringify(Emitter.emit.mock.calls)).toContain('2 link(s) not copied: 2 leading back to itself'),
+    );
+  });
 });

@@ -43,6 +43,7 @@ interface LocalFile {
   size?: number;
   modified?: string;
   target?: string;
+  targetType?: 'file' | 'directory'; // What a link leads to, if that is within the location
 }
 
 /**
@@ -98,10 +99,14 @@ export interface TransferItem {
   type: 'file' | 'directory';
 }
 
+/** Links in the selected folders that are not copied, by reason */
+export type SkippedLinks = Partial<Record<'folder' | 'broken' | 'loop' | 'outside', number>>;
+
 /**
  * Conflict check response with new fields
  */
 export interface ConflictCheckResponse {
+  skippedLinks?: SkippedLinks;
   conflicts: string[];
   nonConflicting: string[]; // Changed to required
   warning?: {
@@ -698,7 +703,8 @@ class StorageService {
     return {
       name: file.name,
       path: file.path,
-      type: file.type,
+      // A link to a folder is opened, transferred and deleted like a folder
+      type: file.targetType === 'directory' ? 'directory' : file.type,
       size: file.size,
       modified: file.modified ? new Date(file.modified) : undefined,
       target: file.target,

@@ -94,6 +94,13 @@
       "cancelError": "Error al cancelar la transferencia"
     }
   },
+  "skippedLinks": {
+    "title": "{{count}} enlace(s) no copiados",
+    "folder": "{{count}} a una carpeta o archivo especial",
+    "broken": "{{count}} rotos",
+    "loop": "{{count}} que vuelven a sí mismos",
+    "outside": "{{count}} que salen de la ubicación de almacenamiento"
+  },
   "actions": {
     "cancel": "Cancelar",
     "close": "Cerrar",
