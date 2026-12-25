@@ -41,7 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   work against port 7480 and share their configuration with the UI (#172). The UI and API
   offer specific events, a certificate verification setting, rule IDs and topic ARNs, the
   response time of the endpoint test, and show rules they cannot edit as read-only.
-- `make test-integration` runs notification tests against the real storage engine image.
+- `make test-integration` runs notification and listing tests against the real storage engine image.
 
 ### Changed
 
@@ -75,6 +75,12 @@ Upgrading from 0.4.x or 0.5.0: read
 
 ### Fixed
 
+- **Files went missing from lists after many multipart uploads** (the way large files are sent), or with
+  more than about 100 buckets: a bucket could list only some of its files or look empty, even one you had
+  not uploaded to, so copying a folder could leave files out. The files were safe, and a restart brought
+  them back into the lists. It now takes about 100,000 multipart uploads since the last
+  start instead of a few hundred or less; see
+  [Troubleshooting](docs/operations/troubleshooting.md#files-missing-from-lists).
 - **Deleting one object also deleted every object whose name started with it**, with the delete button as well as
   through `DELETE /api/objects/<bucket>/<name>`: deleting `report` also removed `report.pdf` and everything in
   `report-2025/`. **If you deleted files with an earlier version, check those buckets** for missing objects. Only a

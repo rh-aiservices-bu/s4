@@ -11,7 +11,6 @@ import {
   DeleteObjectsCommand,
   Event,
   GetBucketNotificationConfigurationCommand,
-  ListBucketsCommand,
   PutBucketNotificationConfigurationCommand,
   PutObjectCommand,
   UploadPartCommand,
@@ -22,7 +21,7 @@ import Fastify, { FastifyInstance } from 'fastify';
 import fs from 'fs';
 import http from 'http';
 import https from 'https';
-import net, { AddressInfo } from 'net';
+import { AddressInfo } from 'net';
 import os from 'os';
 import path from 'path';
 import bucketsRoutes from '../../routes/api/buckets';
@@ -36,34 +35,22 @@ import {
   saveNotifications,
 } from '../../utils/rgwNotifications';
 import { NotificationSaveEntry, StoredNotification } from '../../types';
-import { baseImage, cleanUpOnExit, containerRuntime, pullImage, REPOSITORY } from './containerRuntime';
+import {
+  assertPortFree,
+  baseImage,
+  cleanUpOnExit,
+  containerRuntime,
+  pullImage,
+  REPOSITORY,
+  START_RGW,
+  waitForRgw,
+} from './containerRuntime';
 
 // Writes to a log directory that only a started server creates
 jest.mock('../../utils/logAccess', () => ({ logAccess: jest.fn() }));
 
 const CONTAINER = `s4-integration-${process.pid}`;
 const CREATED = ['s3:ObjectCreated:*'];
-
-/** What the container runs: the minimum of docker/entrypoint.sh */
-const START_RGW = `
-set -e
-D=/var/lib/ceph/radosgw
-mkdir -p $D/buckets $D/db/rgw_posix_lmdbs /var/run/ceph
-rgw-standalone-admin -c /etc/ceph/ceph.conf user create --uid s4admin --display-name S4 \\
-  --access-key s4admin --secret-key s4secret >/dev/null 2>&1 || true
-exec rgw-standalone -c /etc/ceph/ceph.conf --cluster ceph --default-log-to-stderr=true --err-to-stderr=true \\
-  --default-log-to-file=false --foreground -n client.rgw --no-mon-config --rgw-frontends "beast port=7480"
-`;
-
-const assertPortFree = async (port: number): Promise<void> => {
-  await new Promise<void>((resolve, reject) => {
-    const probe = net.createServer();
-    probe.once('error', () =>
-      reject(new Error(`Port ${port} is in use. Stop whatever listens there (a running S4?) and try again.`)),
-    );
-    probe.listen(port, '0.0.0.0', () => probe.close(() => resolve()));
-  });
-};
 
 interface Delivery {
   path: string;
@@ -195,19 +182,7 @@ describe('native RGW notifications', () => {
       { stdio: ['ignore', 'ignore', 'inherit'] },
     );
 
-    const deadline = Date.now() + 90000;
-    for (;;) {
-      try {
-        await getS3Config().s3Client.send(new ListBucketsCommand({}));
-        break;
-      } catch (error) {
-        if (Date.now() > deadline) {
-          const logs = execFileSync(runtime, ['logs', '--tail', '50', CONTAINER], { encoding: 'utf8' });
-          throw new Error(`RGW did not become ready: ${(error as Error).message}\n${logs}`);
-        }
-        await new Promise((resolve) => setTimeout(resolve, 500));
-      }
-    }
+    await waitForRgw(runtime, CONTAINER);
     // Pulling the image on a fresh machine takes a while
   }, 600000);
 
