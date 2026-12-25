@@ -263,7 +263,7 @@
   },
   "notes": {
     "fileViewerLimit": "El visor de archivos solo está habilitado para archivos menores de 1 MB y tipos compatibles.",
-    "lastItemDeletesFolder": "Eliminar el último elemento de una carpeta eliminará la carpeta.",
+    "lastItemDeletesFolder": "En S3, una carpeta creada con «Crear carpeta» permanece al eliminar su último archivo. Las demás carpetas desaparecen con él.",
     "largeDownloadWarning": "La descarga de archivos grandes puede fallar."
   },
   "accessibility": {

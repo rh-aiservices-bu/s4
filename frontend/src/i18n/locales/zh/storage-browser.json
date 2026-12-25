@@ -263,7 +263,7 @@
   },
   "notes": {
     "fileViewerLimit": "文件查看器仅对小于 1MB 的文件和受支持的类型启用。",
-    "lastItemDeletesFolder": "删除文件夹中的最后一个项目将删除该文件夹。",
+    "lastItemDeletesFolder": "在 S3 上，使用“创建文件夹”创建的文件夹在删除其最后一个文件后仍会保留。其他文件夹会随之消失。",
     "largeDownloadWarning": "大文件的下载可能会失败。"
   },
   "accessibility": {

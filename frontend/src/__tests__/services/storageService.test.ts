@@ -223,6 +223,25 @@ describe('StorageService', () => {
       });
     });
 
+    it('should not list the empty marker of a folder, but should list a .s3keep file with content', async () => {
+      mockedApiClient.get.mockResolvedValueOnce({
+        data: {
+          objects: [
+            { Key: 'new/.s3keep', Size: 0 },
+            { Key: 'new/a.s3keep', Size: 0 },
+          ],
+          prefixes: [],
+        },
+      });
+      const marked = await storageService.listFiles('bucket1', 'new/');
+      expect(marked.files.map((f) => f.name)).toEqual(['a.s3keep']);
+      expect(marked.totalCount).toBe(1);
+
+      mockedApiClient.get.mockResolvedValueOnce({ data: { objects: [{ Key: '.s3keep', Size: 12 }] } });
+      const written = await storageService.listFiles('bucket1', '');
+      expect(written.files.map((f) => f.name)).toEqual(['.s3keep']);
+    });
+
     it('should list local files and normalize them with base64-encoded path', async () => {
       const localFiles = {
         data: {

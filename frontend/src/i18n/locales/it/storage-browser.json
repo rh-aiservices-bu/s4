@@ -263,7 +263,7 @@
   },
   "notes": {
     "fileViewerLimit": "Il visualizzatore di file è abilitato solo per file inferiori a 1 MB e tipi supportati.",
-    "lastItemDeletesFolder": "L'eliminazione dell'ultimo elemento in una cartella eliminerà la cartella.",
+    "lastItemDeletesFolder": "Su S3, una cartella creata con «Crea cartella» resta quando si elimina il suo ultimo file. Le altre cartelle scompaiono con esso.",
     "largeDownloadWarning": "Il download di file di grandi dimensioni potrebbe non riuscire."
   },
   "accessibility": {

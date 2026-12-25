@@ -47,6 +47,10 @@ List objects in a bucket with optional prefix filtering and pagination.
 - `mode` - Search mode: `startsWith` or `contains` (default: `contains`)
 - `autoBroaden` - Auto-switch to contains if startsWith returns no results (default: `false`)
 
+**Empty folders**: S3 has no folders of its own. To keep an empty one, the web page stores an empty object named
+`.s3keep` in it (copies of empty folders to S3 do the same). The API lists it like any other object. The web page
+hides it as long as it is empty.
+
 **Request**:
 
 ```bash

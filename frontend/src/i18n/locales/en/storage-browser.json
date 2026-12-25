@@ -263,7 +263,7 @@
   },
   "notes": {
     "fileViewerLimit": "File viewer is only enabled for files smaller than 1MB and supported types.",
-    "lastItemDeletesFolder": "Deleting the last item in a folder will delete the folder.",
+    "lastItemDeletesFolder": "On S3, a folder made with \"Create Folder\" stays when its last file is deleted. Other folders disappear with it.",
     "largeDownloadWarning": "Download of large files may fail."
   },
   "accessibility": {

@@ -263,7 +263,7 @@
   },
   "notes": {
     "fileViewerLimit": "La visionneuse de fichiers est activée uniquement pour les fichiers de moins de 1 Mo et les types pris en charge.",
-    "lastItemDeletesFolder": "Supprimer le dernier élément d'un dossier supprimera le dossier.",
+    "lastItemDeletesFolder": "Sur S3, un dossier créé avec « Créer un dossier » reste quand son dernier fichier est supprimé. Les autres dossiers disparaissent avec lui.",
     "largeDownloadWarning": "Le téléchargement de fichiers volumineux peut échouer."
   },
   "accessibility": {

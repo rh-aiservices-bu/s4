@@ -219,6 +219,12 @@ function assertUploaded(confirmed: boolean): void {
   }
 }
 
+/** The empty object that keeps an empty S3 folder in place */
+const FOLDER_MARKER = '.s3keep';
+
+const isFolderMarker = (object: { Key: string; Size?: number }) =>
+  object.Size === 0 && object.Key.split('/').pop() === FOLDER_MARKER;
+
 /**
  * Unified Storage Service
  *
@@ -394,7 +400,11 @@ class StorageService {
         // Normalize both objects (files) and prefixes (folders)
         // A folder's marker object (key "name/") is listed inside the folder. It is the folder itself:
         // shown as a subfolder, its delete button would delete the folder the user is in
-        const objects = response.data.objects?.filter((o: S3Object) => !(path.endsWith('/') && o.Key === path));
+        // The empty ".s3keep" that keeps an empty folder in place is not shown either. One with content is a
+        // file like any other
+        const objects = response.data.objects?.filter(
+          (o: S3Object) => !(path.endsWith('/') && o.Key === path) && !isFolderMarker(o),
+        );
         const objectFiles = objects?.map(this.normalizeS3Object) || [];
         const prefixDirs = response.data.prefixes?.map(this.normalizeS3Prefix) || [];
 
@@ -511,9 +521,9 @@ class StorageService {
         // S3 folders are virtual - create a .s3keep marker file
         // This approach works reliably across all S3-compatible systems
         const formData = new FormData();
-        const emptyFile = new File([''], '.s3keep');
+        const emptyFile = new File([''], FOLDER_MARKER);
         formData.append('file', emptyFile);
-        const encodedKey = base64Encode(`${path}/.s3keep`);
+        const encodedKey = base64Encode(`${path}/${FOLDER_MARKER}`);
         const response = await apiClient.post(`/objects/upload/${locationId}/${encodedKey}`, formData, {
           headers: { 'Content-Type': 'multipart/form-data' },
         });

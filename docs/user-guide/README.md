@@ -118,6 +118,10 @@ Cancelling, removing a file or closing the multiple upload dialog stops the uplo
      non-Latin letters and spaces count several times)
 3. Click **Create** to create the folder
 
+On S3, the new folder holds an empty object named `.s3keep`, which keeps it in place while it has no files. The
+page does not show it, but other S3 clients and the API do. A `.s3keep` file with content is shown like any other
+file.
+
 ### Deleting Files and Folders
 
 1. Select one or more items using checkboxes

@@ -81,6 +81,8 @@ Upgrading from 0.4.x or 0.5.0: read
 
 ### Fixed
 
+- A folder made on S3 with "Create Folder" no longer shows its `.s3keep` marker as a file when opened. The API still
+  lists it, and a `.s3keep` file with content is still shown.
 - **Storage browser search**: clearing a search brings the whole list back; before, the page could say that the
   folder was empty, or keep only the matches. A search of one or two characters now loads each further page of a
   bucket once and can be cancelled; before, it asked for the same page over and over and listed it many times.

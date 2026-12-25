@@ -263,7 +263,7 @@
   },
   "notes": {
     "fileViewerLimit": "ファイルビューアーは1MB未満のファイルおよびサポートされている形式でのみ有効です。",
-    "lastItemDeletesFolder": "フォルダ内の最後のアイテムを削除すると、フォルダも削除されます。",
+    "lastItemDeletesFolder": "S3 では、「フォルダを作成」で作成したフォルダは、最後のファイルを削除しても残ります。その他のフォルダはファイルと一緒になくなります。",
     "largeDownloadWarning": "大容量ファイルのダウンロードは失敗する場合があります。"
   },
   "accessibility": {
