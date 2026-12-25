@@ -366,6 +366,10 @@ export async function validatePath(locationId: string, relativePath = '', forRea
     }
     if (forReading && leadsNowhere(error)) {
       await assertNotBrokenLink(targetPath, relativePath);
+      if (error.code === 'ENOTDIR') {
+        // Also "file/": the folder above it exists, and must not be answered with the file
+        throw new NotFoundError(`File not found: ${relativePath}`);
+      }
     }
     // If path doesn't exist yet (e.g., for creation), check parent
     if (leadsNowhere(error)) {

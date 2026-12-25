@@ -912,7 +912,7 @@ async function expandItemsToFiles(
         const relativePath = path.join(source.path, item.path);
 
         // Listing follows a link given as the folder, so check where it leads first
-        await validatePath(source.locationId, relativePath);
+        await assertNotBrokenLink(await validatePath(source.locationId, relativePath), item.path);
 
         try {
           const basePath = await validatePath(source.locationId, '');
@@ -1005,7 +1005,10 @@ async function findLocalConflicts(
       return new Set(entries.filter((entry) => !entry.isDirectory()).map((entry) => entry.name));
     } catch (error: any) {
       // Not there yet, or a place that the transfer will refuse: nothing to overwrite
-      if (['SecurityError', 'NotFoundError'].includes(error.name) || ['ENOENT', 'ENOTDIR'].includes(error.code)) {
+      if (
+        ['SecurityError', 'NotFoundError'].includes(error.name) ||
+        ['ENOENT', 'ENOTDIR', 'ELOOP'].includes(error.code)
+      ) {
         return new Set();
       }
       throw error;
