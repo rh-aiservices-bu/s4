@@ -125,6 +125,7 @@
     "failed": "Ordnererstellung fehlgeschlagen",
     "rules": {
       "header": "Ordnernamen müssen:",
+      "dots": "nicht „.“ oder „..“ lauten",
       "unique": "einzigartig sein",
       "s3Chars": "nur Buchstaben (a-z, A-Z), Ziffern (0-9) und diese Sonderzeichen enthalten: ! . - _ * ' ( ). Leerzeichen sind nicht erlaubt",
       "localChars": "nur Buchstaben (a-z, A-Z), Ziffern (0-9), Punkte (.), Unterstriche (_) und Bindestriche (-) enthalten. Leerzeichen und Sonderzeichen sind nicht erlaubt"

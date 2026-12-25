@@ -1,3 +1,4 @@
+import i18n from 'i18next';
 import axios, { AxiosError, AxiosInstance, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
 import config from '@app/config';
 import Emitter from './emitter';
@@ -90,6 +91,11 @@ const createApiClient = (): AxiosInstance => {
         Emitter.emit('auth:unauthorized', {
           message: 'Session expired. Please log in again.',
         });
+      }
+      // Show this error in the user's language wherever a server message is displayed
+      const data = error.response?.data as { error?: string; message?: string } | undefined;
+      if (data?.error === 'RelativeObjectName') {
+        data.message = error.message = i18n.t('errors:validation.invalidObjectName');
       }
       return Promise.reject(error);
     },

@@ -241,6 +241,9 @@ Errors related to uploading, downloading, and managing files.
 | **Cause**       | Object/file name contains invalid characters                                     |
 | **Resolution**  | Avoid using `.` or `..` as names, paths starting with `../`, or null characters. |
 
+The S3 API routes answer `RelativeObjectName` when an object key is exactly `.` or `..` (a relative path segment), and
+`InvalidObjectName` when a name in the URL is empty or not base64.
+
 ### InvalidPrefix
 
 | Field           | Value                                                                                      |

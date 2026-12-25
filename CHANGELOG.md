@@ -75,6 +75,9 @@ Upgrading from 0.4.x or 0.5.0: read
 
 ### Fixed
 
+- A `DELETE /api/objects/<bucket>/<name>` request whose name was not valid base64 removed all objects
+  of the bucket, and the same request to `/api/local/files/<location>/<name>` removed everything in the
+  local storage location. API routes that need a name now answer 400 when it is empty or not base64.
 - **Files over 1 MiB uploaded to local storage were cut** to their first 1,048,576 bytes, and the
   upload was reported as successful. **Upload every such file again** that was uploaded to local
   storage with an earlier version (delete or rename the cut copy first). Cut files are exactly
@@ -97,6 +100,7 @@ Upgrading from 0.4.x or 0.5.0: read
   reports that a test URL reached directly does not test the proxy, instead of sending it through the proxy.
 - The webhook endpoint test takes the same proxy route as a delivery by the storage engine
   ([notification proxies](docs/api/notifications.md#proxies)).
+- Object names that are exactly `.` or `..` are now refused as invalid, because they are relative path segments.
 
 ## [0.5.0] - 2026-12-20
 

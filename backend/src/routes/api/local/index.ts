@@ -2,7 +2,7 @@ import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { promises as fs, createWriteStream } from 'fs';
 import path from 'path';
 import { pipeline } from 'stream/promises';
-import { base64Decode } from '../../../utils/encoding';
+import { base64Decode, decodeName } from '../../../utils/encoding';
 import {
   validatePath,
   getStorageLocations,
@@ -269,6 +269,25 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     const filteredLocations = allLocations.filter((location) => req.user!.allowedLocations.includes(location.id));
 
     return { locations: filteredLocations };
+  });
+
+  /**
+   * Name check: a path that is not base64 would be read as the root of the
+   * location. Only listing and creating a directory may leave the path empty.
+   */
+  fastify.addHook('preHandler', async (req, reply) => {
+    const encodedPath = (req.params as Partial<LocalStorageParams>)['*'];
+    if (encodedPath === undefined) {
+      return;
+    }
+    const route = req.routeOptions.url ?? '';
+    const rootAllowed =
+      (req.method === 'GET' && route.includes('/files/')) || (req.method === 'POST' && route.includes('/directories/'));
+    if (decodeName(encodedPath) === null && !(encodedPath === '' && rootAllowed)) {
+      return reply
+        .code(HttpStatus.BAD_REQUEST)
+        .send({ error: 'Bad Request', message: 'A name is required, encoded as base64.' });
+    }
   });
 
   /**
@@ -542,6 +561,13 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       const relativePath = encodedPath ? base64Decode(encodedPath) : '';
 
       const absolutePath = await validatePath(locationId, relativePath);
+
+      // "a/.." and the like name the location itself
+      if (absolutePath === (await validatePath(locationId))) {
+        return reply
+          .code(HttpStatus.BAD_REQUEST)
+          .send({ error: 'Bad Request', message: 'A storage location cannot be deleted.' });
+      }
 
       // Get file/directory size before deletion for quota update
       let totalSize = 0;

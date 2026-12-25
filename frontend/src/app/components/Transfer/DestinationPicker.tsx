@@ -287,6 +287,7 @@ export const DestinationPicker: React.FC<DestinationPickerProps> = ({ isOpen, on
                           : 'indeterminate'
                       }
                     >
+                      {['.', '..'].includes(newFolderName) && <div>{t('errors:validation.invalidObjectName')}</div>}
                       {t('destination.newFolder.rulesTitle')}
                       <ul>
                         {getFolderNameRules(locations.find((loc) => loc.id === selectedLocation)?.type).map(

@@ -24,6 +24,7 @@
     "message": "You don't have permission to access this resource"
   },
   "validation": {
+    "invalidObjectName": "\".\" and \"..\" are not valid names.",
     "title": "Validation Error",
     "invalidInput": "Please check your input and try again"
   },

@@ -28,6 +28,13 @@ import {
   TransferHistoryRecord,
 } from '../../../utils/transferHistoryStore';
 import { uploadWithCleanup, multipartSettings } from '../../../utils/streamHelpers';
+import {
+  invalidBucketNameError,
+  isInvalidBucketSegment,
+  isInvalidNameError,
+  isInvalidObjectName,
+  relativeNameError,
+} from '../../../utils/objectNames';
 import { authenticateUser, authorizeLocation } from '../../../plugins/auth';
 import { auditLog } from '../../../utils/auditLog';
 import { checkRateLimit, getRateLimitResetTime } from '../../../utils/rateLimit';
@@ -762,6 +769,9 @@ async function expandItemsToFiles(
 
           size = response.ContentLength || 0;
         } catch (error: any) {
+          if (isInvalidNameError(error)) {
+            throw error;
+          }
           if (error instanceof S3ServiceException) {
             const statusCode = error.$metadata?.httpStatusCode || 500;
             if (error.name === 'NotFound' || error.name === 'NoSuchKey' || statusCode === 404) {
@@ -820,6 +830,9 @@ async function expandItemsToFiles(
             transferQueue.getMetadataLimiter(),
           );
         } catch (error: any) {
+          if (isInvalidNameError(error)) {
+            throw error;
+          }
           if (error instanceof S3ServiceException) {
             const statusCode = error.$metadata?.httpStatusCode || 500;
             if (error.name === 'NoSuchBucket') {
@@ -1173,6 +1186,21 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         isMarker: fileInfo.isMarker, // Propagate marker flag for .s3keep files
       }));
 
+      if (destination.type === 's3' && isInvalidBucketSegment(destination.locationId)) {
+        throw invalidBucketNameError();
+      }
+
+      // Checked on the final paths: joining can reduce "a/.." to "."
+      const isInvalid = (type: string, transferPath: string) =>
+        type === 's3' && isInvalidObjectName(parseTransferPath(transferPath)[2]);
+      if (
+        transferJobs.some(
+          (job) => isInvalid(source.type, job.sourcePath) || isInvalid(destination.type, job.destinationPath),
+        )
+      ) {
+        throw relativeNameError();
+      }
+
       // Queue job
       const jobId = transferQueue.queueJob(
         'cross-storage',
@@ -1191,6 +1219,9 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       });
     } catch (error: any) {
       fastify.log.error(sanitizeErrorForLogging(error));
+      if (isInvalidNameError(error)) {
+        return reply.code(HttpStatus.BAD_REQUEST).send({ error: error.name, message: error.message });
+      }
       return reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send({ error: error.message || 'Transfer failed' });
     }
   });
@@ -1616,6 +1647,9 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         return reply.code(HttpStatus.OK).send(response);
       } catch (error: any) {
         fastify.log.error(sanitizeErrorForLogging(error));
+        if (isInvalidNameError(error)) {
+          return reply.code(HttpStatus.BAD_REQUEST).send({ error: error.name, message: error.message });
+        }
         return reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send({
           error: 'Internal Server Error',
           message: error.message,

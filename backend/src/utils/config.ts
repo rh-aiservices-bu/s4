@@ -8,6 +8,7 @@ import { getApplyMd5BodyChecksumPlugin } from '@aws-sdk/middleware-apply-body-ch
 import http from 'http';
 import https from 'https';
 import { createLogger } from './logger';
+import { objectNameGuard } from './objectNames';
 import { PAGE_SIZE_PRESETS, snapToNearestPreset } from './paginationPresets';
 import { proxiesFor } from './proxy';
 
@@ -120,6 +121,9 @@ export const initializeS3Client = (requestHandler: NodeHttpHandler = createReque
   };
 
   const client = new S3Client(s3ClientOptions) as NodeJsClient<S3Client>;
+
+  // Ahead of the SDK's own bucket name check, whose error would be answered with 500
+  client.middlewareStack.add(objectNameGuard, { step: 'initialize', priority: 'high', name: 'objectNameGuard' });
 
   // Apply MD5 checksum middleware for Minio compatibility
   // Minio requires Content-MD5 header for DELETE operations (both single and bulk)
