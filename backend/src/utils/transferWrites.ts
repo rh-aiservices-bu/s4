@@ -7,7 +7,14 @@
 import { promises as fs } from 'fs';
 import { DeleteObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3';
 import { getS3Config } from './config';
-import { NotFoundError, publishNewFile, uploadTempPath, validatePath } from './localStorage';
+import {
+  leadsNowhere,
+  NotFoundError,
+  publishNewFile,
+  uploadTempPath,
+  removeTempFile,
+  validateEntryPath,
+} from './localStorage';
 import type { TransferFileJob, WrittenFile } from './transferQueue';
 
 const isNotFound = (error: any): boolean => error?.name === 'NotFound' || error?.$metadata?.httpStatusCode === 404;
@@ -65,12 +72,14 @@ export async function assertReplaceable(absolutePath: string): Promise<void> {
   try {
     stats = await fs.stat(absolutePath);
   } catch (error: any) {
-    if (error.code === 'ENOENT') return;
+    if (leadsNowhere(error)) return;
     throw error;
   }
   if (stats.isDirectory()) {
     throw new Error(`Destination is a directory: ${absolutePath}`);
   }
+  // Replacing a link leaves what it points to as it is
+  if ((await fs.lstat(absolutePath)).isSymbolicLink()) return;
   await fs.access(absolutePath, fs.constants.W_OK);
 }
 
@@ -98,15 +107,19 @@ export async function writeLocalFile(
     if (replaced) {
       // Again: it may have appeared or become read-only during the download
       await assertReplaceable(absolutePath);
-      // As when writing into the file, the permissions are kept
-      await fs.chmod(tempPath, (await fs.stat(absolutePath)).mode & 0o777);
+      // As when writing into the file, the permissions are kept. A link is replaced by the new file
+      // itself, which has nothing to do with what the link pointed to
+      const existing = await fs.lstat(absolutePath);
+      if (!existing.isSymbolicLink()) {
+        await fs.chmod(tempPath, existing.mode & 0o777);
+      }
       await fs.rename(tempPath, absolutePath);
     }
 
     const { size, mtimeMs, ino } = await fs.stat(absolutePath);
     fileJob.written = { path: destination, replaced, size, modified: mtimeMs, inode: ino };
   } finally {
-    await fs.rm(tempPath, { force: true });
+    await removeTempFile(tempPath);
   }
 }
 
@@ -128,8 +141,9 @@ export async function removeWritten(written: WrittenFile): Promise<'deleted' | '
       }
       await getS3Config().s3Client.send(new DeleteObjectCommand({ Bucket: locationId, Key: filePath }));
     } else {
-      const absolutePath = await validatePath(locationId, filePath);
-      const stats = await fs.stat(absolutePath);
+      // The entry itself: a link that has taken the place of the file is a change
+      const absolutePath = await validateEntryPath(locationId, filePath);
+      const stats = await fs.lstat(absolutePath);
       if (stats.size !== written.size || stats.mtimeMs !== written.modified || stats.ino !== written.inode) {
         return 'changed';
       }

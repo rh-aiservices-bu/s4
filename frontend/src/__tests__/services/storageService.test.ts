@@ -546,4 +546,28 @@ describe('StorageService', () => {
       expect(mockedApiClient.delete).toHaveBeenCalledWith(`/transfer/job-123`);
     });
   });
+
+  describe('local links', () => {
+    it('lists a link to a folder as a folder and leaves other links as links', async () => {
+      mockedApiClient.get.mockReset();
+      mockedApiClient.get.mockResolvedValueOnce({ data: { buckets: [] } });
+      mockedApiClient.get.mockResolvedValueOnce({
+        data: { locations: [{ id: 'local-0', name: 'Data', type: 'local', available: true }] },
+      });
+      mockedApiClient.get.mockResolvedValueOnce({
+        data: {
+          files: [
+            { name: 'to-dir', path: 'to-dir', type: 'symlink', targetType: 'directory' },
+            { name: 'to-file', path: 'to-file', type: 'symlink', targetType: 'file' },
+            { name: 'broken', path: 'broken', type: 'symlink' },
+          ],
+        },
+      });
+
+      const { files } = await storageService.listFiles('local-0', '');
+
+      expect(files.map((f) => f.type)).toEqual(['directory', 'symlink', 'symlink']);
+      expect(files.map((f) => f.isLink)).toEqual([true, undefined, undefined]);
+    });
+  });
 });

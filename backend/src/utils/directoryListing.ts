@@ -2,7 +2,7 @@ import { S3Client, ListObjectsV2Command, S3ServiceException } from '@aws-sdk/cli
 import { promises as fs } from 'fs';
 import path from 'path';
 import pLimit from 'p-limit';
-import { isUploadTempFile } from './localStorage';
+import { isUploadTempFile, followLink } from './localStorage';
 import { isInvalidNameError } from './objectNames';
 
 /**
@@ -34,6 +34,14 @@ export interface FileInfo {
   isMarker?: boolean; // Flag for .s3keep marker files (Local→S3 only)
 }
 
+/** Why a link was not copied: it leads to a folder (or no regular file), nowhere, to itself or outside,
+ * or what it leads to cannot be read */
+export type SkippedLinkReason = 'folder' | 'broken' | 'loop' | 'outside' | 'unreadable';
+
+/** A subfolder that may not be read, which a transfer leaves out and counts */
+class UnreadableFolder extends Error {}
+const isDenied = (error: any): boolean => error?.code === 'EACCES' || error?.code === 'EPERM';
+
 /**
  * Complete directory listing with metadata
  */
@@ -43,6 +51,10 @@ export interface DirectoryListing {
   fileCount: number; // Number of files
   emptyDirectories: string[]; // Empty directories (for .s3keep markers)
   skippedSymlinks: string[]; // Symbolic links that were skipped (local only)
+  /** Links left out of a listing that follows links to files, by reason */
+  skippedLinks?: Record<SkippedLinkReason, number>;
+  /** Subfolders that such a listing left out because they may not be read */
+  unreadableFolders?: number;
 }
 
 /**
@@ -180,7 +192,8 @@ export async function listS3DirectoryRecursive(
  * - Uses efficient withFileTypes approach to avoid extra stat calls
  *
  * **Behavior:**
- * - Skips symbolic links with tracking for user notification
+ * - Skips symbolic links with tracking for user notification; with followFileLinks, a link to a file
+ *   within the location is listed as that file
  * - Detects empty directories for .s3keep marker creation
  * - Validates path lengths (max 4096 characters)
  *
@@ -198,11 +211,17 @@ export async function listS3DirectoryRecursive(
  * @returns Directory listing with file paths, sizes, and metadata
  * @throws ListingError if listing operation fails
  */
-export async function listLocalDirectoryRecursive(basePath: string, relativePath: string): Promise<DirectoryListing> {
+export async function listLocalDirectoryRecursive(
+  basePath: string,
+  relativePath: string,
+  { followFileLinks = false }: { followFileLinks?: boolean } = {},
+): Promise<DirectoryListing> {
   const files: FileInfo[] = [];
   const emptyDirectories: string[] = [];
   const skippedSymlinks: string[] = [];
+  const skippedLinks: Record<SkippedLinkReason, number> = { folder: 0, broken: 0, loop: 0, outside: 0, unreadable: 0 };
   let totalSize = 0;
+  let unreadableFolders = 0;
 
   const fullPath = path.join(basePath, relativePath);
 
@@ -216,6 +235,9 @@ export async function listLocalDirectoryRecursive(basePath: string, relativePath
       // Read directory contents (one level at a time)
       entries = await fs.readdir(currentDir, { withFileTypes: true });
     } catch (error: any) {
+      if (followFileLinks && relativeDir !== relativePath && isDenied(error)) {
+        throw new UnreadableFolder();
+      }
       if (error.code === 'EACCES') {
         throw new ListingError(`Permission denied accessing directory: ${relativeDir}`);
       }
@@ -247,6 +269,17 @@ export async function listLocalDirectoryRecursive(basePath: string, relativePath
       // - Permission errors (symlink target may be inaccessible even if link is readable)
       // - Cross-filesystem issues (symlink pointing outside allowed paths or to unmounted locations)
       if (entry.isSymbolicLink()) {
+        if (followFileLinks) {
+          // A link to a file within the location is listed as that file, under the name of the link
+          const { stats, reason } = await followLink(basePath, entryFullPath);
+          if (stats?.isFile()) {
+            hasChildren = true;
+            files.push({ path: entryRelativePath, size: stats.size });
+            totalSize += stats.size;
+            continue;
+          }
+          skippedLinks[reason ?? 'folder']++;
+        }
         skippedSymlinks.push(entryRelativePath);
         continue;
       }
@@ -254,7 +287,18 @@ export async function listLocalDirectoryRecursive(basePath: string, relativePath
       if (entry.isDirectory()) {
         hasChildren = true;
         // Recursively process subdirectory
-        await recurse(entryFullPath, entryRelativePath);
+        const before = { files: files.length, empty: emptyDirectories.length, links: { ...skippedLinks }, totalSize };
+        try {
+          await recurse(entryFullPath, entryRelativePath);
+        } catch (error) {
+          if (!(error instanceof UnreadableFolder)) throw error;
+          // Nothing of it is copied, also not what was seen before it turned out to be unreadable
+          files.length = before.files;
+          emptyDirectories.length = before.empty;
+          Object.assign(skippedLinks, before.links);
+          totalSize = before.totalSize;
+          unreadableFolders++;
+        }
       } else if (entry.isFile()) {
         hasChildren = true;
         try {
@@ -269,6 +313,10 @@ export async function listLocalDirectoryRecursive(basePath: string, relativePath
           if (error.code === 'ENOENT') {
             // File was deleted between readdir and stat, skip it
             continue;
+          }
+          // A folder that may be listed but not entered
+          if (followFileLinks && relativeDir !== relativePath && isDenied(error)) {
+            throw new UnreadableFolder();
           }
           throw new ListingError(`Failed to stat file "${entryRelativePath}": ${error.message}`);
         }
@@ -292,6 +340,8 @@ export async function listLocalDirectoryRecursive(basePath: string, relativePath
       fileCount: files.length,
       emptyDirectories,
       skippedSymlinks,
+      skippedLinks,
+      unreadableFolders,
     };
   } catch (err: any) {
     if (err instanceof ListingError) {

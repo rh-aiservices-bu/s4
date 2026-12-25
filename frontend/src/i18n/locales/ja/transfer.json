@@ -93,6 +93,16 @@
       "cancelError": "転送のキャンセルに失敗しました"
     }
   },
+  "skippedLinks": {
+    "title": "{{count}} 件のリンクはコピーされません",
+    "folder": "フォルダーまたは特殊ファイルへのリンク {{count}} 件",
+    "broken": "リンク切れ {{count}} 件",
+    "loop": "自分自身に戻るリンク {{count}} 件",
+    "outside": "ストレージの場所の外を指すリンク {{count}} 件",
+    "unreadable": "読み取れないものを指すリンク {{count}} 件",
+    "unreadableFolders_one": "読み取れないためコピーされないフォルダー {{count}} 件",
+    "unreadableFolders_other": "読み取れないためコピーされないフォルダー {{count}} 件"
+  },
   "actions": {
     "cancel": "キャンセル",
     "close": "閉じる",

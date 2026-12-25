@@ -1052,3 +1052,16 @@ describe('the description of the new folder field', () => {
     expect(field).toHaveAccessibleDescription(/cannot be used as folder names/);
   });
 });
+
+describe('a folder and a file of the same name', () => {
+  it('are both shown, also across pages', async () => {
+    await open({ names: ['twin/'], next: 'page-2' });
+
+    await userEvent.click(loadMore() as HTMLElement);
+    await latest('aaa/').answer(['twin']);
+
+    // Once each in the table and once in the cards
+    expect(screen.getAllByRole('button', { name: 'Delete folder twin' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: 'Delete file twin' })).toHaveLength(2);
+  });
+});

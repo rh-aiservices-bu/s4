@@ -93,6 +93,16 @@
       "cancelError": "전송을 취소하지 못했습니다"
     }
   },
+  "skippedLinks": {
+    "title": "링크 {{count}}개가 복사되지 않음",
+    "folder": "폴더 또는 특수 파일 링크 {{count}}개",
+    "broken": "끊어진 링크 {{count}}개",
+    "loop": "자기 자신으로 돌아오는 링크 {{count}}개",
+    "outside": "저장 위치 밖을 가리키는 링크 {{count}}개",
+    "unreadable": "읽을 수 없는 대상을 가리키는 링크 {{count}}개",
+    "unreadableFolders_one": "읽을 수 없어 복사되지 않는 폴더 {{count}}개",
+    "unreadableFolders_other": "읽을 수 없어 복사되지 않는 폴더 {{count}}개"
+  },
   "actions": {
     "cancel": "취소",
     "close": "닫기",

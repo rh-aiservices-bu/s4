@@ -161,7 +161,8 @@ describe('Rate Limiting', () => {
       expect(getRateLimitResetTime(key)).toBe(0);
     });
 
-    test('should calculate decreasing reset time', async () => {
+    test('should calculate decreasing reset time', () => {
+      jest.useFakeTimers();
       const key = 'test:127.0.0.1';
       const max = 5;
       const windowMs = 5000; // 5 seconds
@@ -173,7 +174,7 @@ describe('Rate Limiting', () => {
       const initialReset = getRateLimitResetTime(key);
 
       // Wait 2 seconds
-      await new Promise((resolve) => setTimeout(resolve, 2000));
+      jest.advanceTimersByTime(2000);
 
       // Get reset time again
       const laterReset = getRateLimitResetTime(key);
@@ -182,6 +183,7 @@ describe('Rate Limiting', () => {
       expect(laterReset).toBeLessThan(initialReset);
       expect(laterReset).toBeGreaterThanOrEqual(2);
       expect(laterReset).toBeLessThanOrEqual(3);
+      jest.useRealTimers();
     });
   });
 

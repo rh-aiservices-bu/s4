@@ -173,6 +173,13 @@
       "successMessage": "フォルダ \"{{folderName}}\" とそのすべての内容が正常に削除されました。",
       "failed": "フォルダの削除に失敗しました"
     },
+    "link": {
+      "title": "リンクを削除しますか?",
+      "message": "削除されるのはリンクだけです。リンク先は残ります。この操作は元に戻せません。",
+      "confirm": "リンクを削除",
+      "success": "リンクを削除しました",
+      "successMessage": "リンク \"{{folderName}}\" を削除しました。"
+    },
     "selected": {
       "title": "選択した項目を削除しますか？",
       "message": "{{count}} 件のアイテムを削除しますか？この操作は取り消せません。",
@@ -222,6 +229,7 @@
   "selection": {
     "count": "{{count}} 個の項目を選択中",
     "filesAndFolders": "{{files}} 個のファイル、{{folders}} 個のフォルダを選択中",
+    "filesFoldersAndLinks": "ファイル {{files}} 件、フォルダー {{folders}} 件、フォルダーへのリンク {{links}} 件を選択中",
     "files_one": "{{count}} ファイル",
     "files_other": "{{count}} ファイル",
     "folders_one": "{{count}} フォルダ",
