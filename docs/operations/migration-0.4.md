@@ -60,18 +60,18 @@ Perform a fresh install and re-upload your data.
 ### 1. Back up what you need from the old installation
 
 ```bash
-# List buckets and copy objects out with any S3 client (run outside the pod)
+# Copy every bucket to a local directory with any S3 client, outside the pod
+export AWS_DEFAULT_REGION=us-east-1
 export AWS_ACCESS_KEY_ID=<your-access-key>
 export AWS_SECRET_ACCESS_KEY=<your-secret-key>
-aws --endpoint-url http://<s4-s3-endpoint> s3 ls
+OLD=http://<s4-s3-endpoint>
 
-# Example: sync everything to a local directory
-aws --endpoint-url http://<s4-s3-endpoint> s3 sync s3:// ./s4-backup/
+for bucket in $(aws s3api list-buckets --endpoint-url "$OLD" --query 'Buckets[].Name' --output text); do
+  aws s3 sync "s3://$bucket" "s4-backup/$bucket" --endpoint-url "$OLD" || echo "FAILED: $bucket" >&2
+done
 ```
 
-Or copy the volume contents directly — with 0.3.x the object files under
-`/var/lib/ceph/radosgw` are also readable on disk, but re-uploading via S3
-(above) is the reliable path since it rebuilds metadata.
+This copies object content and names, not object metadata or bucket settings. A copy of the volume cannot be used with 0.4. Check `s4-backup/` before you go on: the next step deletes the data.
 
 ### 2. Undeploy the old release
 
@@ -79,7 +79,7 @@ Or copy the volume contents directly — with 0.3.x the object files under
 # Helm
 helm uninstall s4 -n s4
 
-# Then delete the old data volume (or create the new release with a new PVC)
+# Then delete the old data volume, or create the new release with a new PVC
 kubectl delete pvc -n s4 -l app.kubernetes.io/instance=s4
 ```
 
@@ -99,16 +99,19 @@ existing credentials.
 ### 4. Restore your data
 
 ```bash
-# Recreate buckets
-aws --endpoint-url http://<s4-s3-endpoint> s3 mb s3://my-bucket
+export AWS_DEFAULT_REGION=us-east-1
+NEW=http://<new-s4-s3-endpoint>
 
-# Upload the backup
-aws --endpoint-url http://<s4-s3-endpoint> s3 sync ./s4-backup/ s3://my-bucket
+for dir in s4-backup/*/; do
+  bucket=$(basename "$dir")
+  aws s3 mb "s3://$bucket" --endpoint-url "$NEW"
+  aws s3 sync "$dir" "s3://$bucket" --endpoint-url "$NEW" || echo "FAILED: $bucket" >&2
+done
 ```
 
 ## Checklist
 
-- [ ] Backed up buckets/objects from the old installation (S3 sync or volume copy)
+- [ ] Backed up buckets/objects from the old installation (S3 copy)
 - [ ] Noted S3 credentials (`AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`) to reuse
 - [ ] Noted UI username/password and JWT secret, if authentication was enabled
 - [ ] Undeployed the old release and removed/rotated the old data PVC

@@ -750,23 +750,111 @@ S4 includes readiness and liveness probes:
 
 ## Backup and Restore
 
-### Backup PVCs
+Bucket and object metadata is kept in `user.*` extended attributes of the files on the data volume. Back up and restore with GNU tar and `--xattrs --xattrs-include='user.*'`; a plain `tar` drops them. The S4 image has no `tar`, so `kubectl cp` does not work with the S4 pod. A helper pod mounts the data volume instead, with S4 scaled down: the databases are live files.
 
-```bash
-# Create backup job
-kubectl create job s4-backup-$(date +%Y%m%d) \
-  --image=alpine \
-  -- sh -c 'tar czf /backup/s4-data.tar.gz -C /data .'
+The examples use the namespace `s4`, the deployment `s4` and the PVC `s4-data`. On OpenShift, `oc` works in place of `kubectl`.
 
-# Copy backup from pod
-kubectl cp <pod-name>:/backup/s4-data.tar.gz ./s4-data-backup.tar.gz
+### Back Up the Data Volume
+
+Save the helper pod as `s4-backup-pod.yaml.in`. It must run with the same user ID as S4, because the files are readable by their owner only:
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: s4-backup
+spec:
+  restartPolicy: Never
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: S4_UID
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: backup
+      image: docker.io/redhat/ubi9
+      command: ['sleep', 'infinity']
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: [ALL]
+      volumeMounts:
+        - name: data
+          mountPath: /data
+  volumes:
+    - name: data
+      persistentVolumeClaim:
+        claimName: s4-data
 ```
 
-### Velero Backup
+If you set `podSecurityContext.fsGroup` or other pod security settings for S4, add them here too.
 
 ```bash
-# Install Velero
-# https://velero.io/docs/
+NS=s4
+BACKUP=s4-data-$(date +%Y%m%d-%H%M%S).tar.gz
+S4_UID=$(kubectl exec -n $NS deploy/s4 -- id -u)
+kubectl scale -n $NS deploy/s4 --replicas=0
+if kubectl wait -n $NS --for=delete pod -l app.kubernetes.io/name=s4 --timeout=120s; then
+  sed "s/S4_UID/$S4_UID/" s4-backup-pod.yaml.in | kubectl apply -n $NS -f -
+  kubectl wait -n $NS --for=condition=Ready pod/s4-backup --timeout=300s
+
+  if kubectl exec -n $NS s4-backup -- \
+    tar --xattrs --xattrs-include='user.*' --exclude=./lost+found -czf - -C /data . > "$BACKUP"
+  then echo "Backup written: $BACKUP"
+  else echo "BACKUP FAILED: do not use $BACKUP" >&2; mv "$BACKUP" "$BACKUP.failed"
+  fi
+
+  kubectl delete pod -n $NS s4-backup
+else
+  echo "NO BACKUP MADE: the S4 pod is still running" >&2
+fi
+
+kubectl scale -n $NS deploy/s4 --replicas=1
+```
+
+[Check the backup](docker.md#check-the-backup) before you rely on it.
+
+### Restore
+
+Restore into a new installation whose PVC S4 has never started on, with the **same S3 keys** as the old one (they are stored on the volume):
+
+- Helm: install with your old values and the release name `s4`, plus `--set replicaCount=0 --set initialBucket=''` (the bucket job cannot succeed without a running S4).
+- Raw manifests: apply them with the old keys in `s4-secret.yaml` and `replicas: 0` in `s4-deployment.yaml`.
+
+Use another namespace if you can. In the same one, you must `helm uninstall` first, **which deletes the PVC and its data**: check the backup before.
+
+```bash
+NS=s4
+# Set the archive to restore
+BACKUP=s4-data-20260101-120000.tar.gz
+# On OpenShift, use the first number of the openshift.io/sa.scc.uid-range annotation of the namespace
+S4_UID=1001
+sed "s/S4_UID/$S4_UID/" s4-backup-pod.yaml.in | kubectl apply -n $NS -f -
+kubectl wait -n $NS --for=condition=Ready pod/s4-backup --timeout=300s
+
+if kubectl exec -n $NS s4-backup -- sh -c '[ -z "$(ls -A /data | grep -vx lost+found)" ]' &&
+  kubectl exec -i -n $NS s4-backup -- \
+    tar --xattrs --xattrs-include='user.*' --no-overwrite-dir -xpzf - -C /data < "$BACKUP"
+then
+  kubectl delete pod -n $NS s4-backup
+  kubectl scale -n $NS deploy/s4 --replicas=1
+else
+  echo "RESTORE FAILED (or the volume is not empty): S4 stays at 0 replicas" >&2
+fi
+```
+
+With Helm, add `--set replicaCount=1` to your next `helm upgrade`, or it may scale S4 back to 0.
+
+`--no-overwrite-dir` stops `tar` from changing the volume's root directory, which the helper pod does not own. [Verify the restore](docker.md#verify-the-restore) through `kubectl port-forward -n s4 svc/s4 7480:7480`.
+
+Backups made with a plain or `alpine` `tar` have no metadata: see [Backups Made With the Old Command](docker.md#backups-made-with-the-old-command).
+
+### Volume Snapshots and Velero
+
+A CSI volume snapshot copies the volume at block level, extended attributes included. Scale S4 to 0 before you take it. Velero's file system backup copies files instead, and may not keep extended attributes. Neither is tested with S4, so restore into a test namespace and verify before you rely on it.
+
+```bash
+# Install Velero: https://velero.io/docs/
 
 # Backup S4 namespace
 velero backup create s4-backup --include-namespaces s4

@@ -405,7 +405,7 @@ podman run -d \
 
 **Size**: Grows with objects stored.
 
-**Backup**: Critical for data persistence.
+**Backup**: Critical for data persistence. Metadata is in `user.*` extended attributes, so follow [Volume Backup](../deployment/docker.md#volume-backup).
 
 ### Local Storage Volume
 

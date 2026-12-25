@@ -173,20 +173,7 @@ kubectl logs -l app=s4 -f
 
 ### How do I backup S4 data?
 
-**Container** (named volumes):
-
-```bash
-podman stop s4
-podman run --rm -v s4-data:/source -v $(pwd):/backup \
-  alpine tar czf /backup/s4-backup.tar.gz -C /source .
-podman start s4
-```
-
-**Kubernetes** (Velero):
-
-```bash
-velero backup create s4-backup --include-namespaces s4
-```
+Bucket and object metadata is kept in `user.*` extended attributes, which a plain `tar` or `cp` drops. Follow [Volume Backup](../deployment/docker.md#volume-backup) for containers, or [Backup and Restore](../deployment/kubernetes.md#backup-and-restore) for Kubernetes and OpenShift. If you used an `alpine tar` command, see [backups made with the old command](../deployment/docker.md#backups-made-with-the-old-command).
 
 ### How do I upgrade S4?
 
