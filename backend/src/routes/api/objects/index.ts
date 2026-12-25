@@ -23,6 +23,7 @@ import { promises as fs, createWriteStream } from 'fs';
 import path from 'path';
 import { base64Decode } from '../../../utils/encoding';
 import { getHFConfig, getProxyConfig, getS3Config } from '../../../utils/config';
+import { proxiesFor, shouldBypassProxy } from '../../../utils/proxy';
 import { resolveSecret } from '../../../utils/secretRedaction';
 import { logAccess } from '../../../utils/logAccess';
 import { validatePath, SecurityError } from '../../../utils/localStorage';
@@ -788,7 +789,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     const destPath = destRemainder.substring(firstSlash + 1);
 
     // Fetch from HuggingFace with native https module (zero buffering)
-    const { httpProxy, httpsProxy } = getProxyConfig();
+    const proxies = getProxyConfig();
 
     // Recursive function to follow redirects
     const makeRequest = (
@@ -812,7 +813,8 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         signal: abortSignal, // Add abort signal to cancel HTTP request
       };
 
-      // Add proxy agent if configured
+      // Add proxy agent if configured. Decided per request, as redirects change the host
+      const { httpProxy, httpsProxy } = proxiesFor(currentUrl, proxies);
       if (url.protocol === 'https:' && httpsProxy) {
         requestOptions.agent = new HttpsProxyAgent(httpsProxy);
       } else if (url.protocol === 'http:' && httpProxy) {
@@ -1055,10 +1057,12 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       // Fetch model info from HuggingFace
       let modelInfo: any;
       try {
-        const { httpProxy, httpsProxy } = getProxyConfig();
         const modelInfoUrl = 'https://huggingface.co/api/models/' + modelId;
+        const { httpProxy, httpsProxy } = proxiesFor(modelInfoUrl, getProxyConfig());
         const axiosOptions: AxiosRequestConfig = {
           headers: hfToken ? { Authorization: `Bearer ${hfToken}` } : {},
+          // Without this, axios would apply the proxy variables with its own NO_PROXY rules
+          ...(shouldBypassProxy(modelInfoUrl) && { proxy: false }),
         };
 
         if (modelInfoUrl.startsWith('https://') && httpsProxy) {
@@ -1081,10 +1085,11 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       const modelGated = modelInfo.data.gated;
       if (modelGated !== false && hfToken) {
         try {
-          const { httpProxy, httpsProxy } = getProxyConfig();
           const whoAmIUrl = 'https://huggingface.co/api/whoami-v2';
+          const { httpProxy, httpsProxy } = proxiesFor(whoAmIUrl, getProxyConfig());
           const axiosOptions: AxiosRequestConfig = {
             headers: { Authorization: `Bearer ${hfToken}` },
+            ...(shouldBypassProxy(whoAmIUrl) && { proxy: false }),
           };
 
           if (whoAmIUrl.startsWith('https://') && httpsProxy) {

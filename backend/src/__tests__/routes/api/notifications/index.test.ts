@@ -28,6 +28,12 @@ const ARN = 'arn:aws:sns:default::';
 
 const rgw = new FakeRgw();
 
+/** The endpoint test reads these, so a proxy of the shell would take its requests */
+const PROXY_VARIABLES = ['http_proxy', 'https_proxy', 'all_proxy', 'no_proxy'].flatMap((name) => [
+  name,
+  name.toUpperCase(),
+]);
+
 /** A rule as S4 writes it */
 const addS4Rule = (id: string, endpoint: string, extra: Parameters<FakeRgw['addRule']>[3] = {}, verifySsl = true) =>
   rgw.addRule(
@@ -41,8 +47,10 @@ describe('Notification Routes', () => {
   let app: FastifyInstance;
   /** Everything the server logs */
   let logs: string[];
+  const originalEnv = Object.fromEntries(PROXY_VARIABLES.map((name) => [name, process.env[name]]));
 
   beforeAll(async () => {
+    PROXY_VARIABLES.forEach((name) => delete process.env[name]);
     await rgw.start();
     config.updateProxyConfig('', '');
     config.updateS3Config('key', 'secret', 'us-east-1', rgw.url, '');
@@ -51,6 +59,9 @@ describe('Notification Routes', () => {
 
   afterAll(async () => {
     await rgw.stop();
+    for (const [name, value] of Object.entries(originalEnv)) {
+      if (value !== undefined) process.env[name] = value;
+    }
   });
 
   beforeEach(async () => {

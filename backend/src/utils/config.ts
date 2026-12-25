@@ -9,6 +9,7 @@ import http from 'http';
 import https from 'https';
 import { createLogger } from './logger';
 import { PAGE_SIZE_PRESETS, snapToNearestPreset } from './paginationPresets';
+import { proxiesFor } from './proxy';
 
 // Module-level logger for config utilities
 const logger = createLogger(undefined, '[Config]');
@@ -86,7 +87,7 @@ let md5WarningLogged = false;
  * Creates a new S3Client instance with:
  * - Connection pooling and keep-alive for performance
  * - Retry logic with exponential backoff (5 attempts, adaptive mode)
- * - HTTP/HTTPS proxy support (if configured)
+ * - HTTP/HTTPS proxy support (if configured, unless the endpoint must be reached directly)
  * - MD5 checksum middleware for Minio compatibility
  * - Custom timeouts (5s connection, 5min request)
  *
@@ -166,10 +167,13 @@ const createRequestHandler = (): NodeHttpHandler => {
     httpsAgent?: HttpsProxyAgent<string> | https.Agent;
   } = {};
 
+  // Loopback and NO_PROXY endpoints are reached directly
+  const proxy = proxiesFor(endpoint, { httpProxy, httpsProxy });
+
   // Configure HTTP agent (proxy or regular)
-  if (httpProxy) {
+  if (proxy.httpProxy) {
     try {
-      agentConfig.httpAgent = new HttpProxyAgent<string>(httpProxy);
+      agentConfig.httpAgent = new HttpProxyAgent<string>(proxy.httpProxy);
     } catch (e) {
       // Message only: the error object of an invalid URL carries the URL, password included
       logger.error({ error: e instanceof Error ? e.message : String(e) }, 'Failed to create HttpProxyAgent');
@@ -179,9 +183,9 @@ const createRequestHandler = (): NodeHttpHandler => {
   }
 
   // Configure HTTPS agent (proxy or regular)
-  if (httpsProxy) {
+  if (proxy.httpsProxy) {
     try {
-      agentConfig.httpsAgent = new HttpsProxyAgent<string>(httpsProxy);
+      agentConfig.httpsAgent = new HttpsProxyAgent<string>(proxy.httpsProxy);
     } catch (e) {
       // Message only: the error object of an invalid URL carries the URL, password included
       logger.error({ error: e instanceof Error ? e.message : String(e) }, 'Failed to create HttpsProxyAgent');
