@@ -161,7 +161,7 @@ podman run -d \
 | `MAX_FILE_SIZE_GB`         | `20`                    | Max upload file size             |
 | `MAX_CONCURRENT_TRANSFERS` | `2`                     | Max concurrent transfers         |
 
-> **⚠️ Security Warning**: The default internal S3 credentials (`s4admin`/`s4secret`) are for development only. While the S3 endpoint is not exposed externally by default, you should change these credentials in production for defense-in-depth. Set custom values via `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` environment variables.
+> **⚠️ Security Warning**: The default internal S3 credentials (`s4admin`/`s4secret`) are for development only. While the S3 endpoint is not exposed externally by default, you should change these credentials in production for defense-in-depth. Set custom values via `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` environment variables. For a volume that already exists, see [Changing the S3 key of an existing volume](configuration.md#changing-the-s3-key-of-an-existing-volume).
 
 See [Configuration Guide](./configuration.md) for complete reference.
 

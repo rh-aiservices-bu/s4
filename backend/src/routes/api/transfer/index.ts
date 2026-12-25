@@ -27,7 +27,7 @@ import {
   toHistoryRecord,
   TransferHistoryRecord,
 } from '../../../utils/transferHistoryStore';
-import { uploadWithCleanup } from '../../../utils/streamHelpers';
+import { uploadWithCleanup, multipartSettings } from '../../../utils/streamHelpers';
 import { authenticateUser, authorizeLocation } from '../../../plugins/auth';
 import { auditLog } from '../../../utils/auditLog';
 import { checkRateLimit, getRateLimitResetTime } from '../../../utils/rateLimit';
@@ -651,6 +651,7 @@ async function transferS3ToS3(
   const upload = new Upload({
     client: s3Client,
     params: { Bucket: destBucket, Key: destKey, Body: response.Body as Readable },
+    ...multipartSettings(fileJob.size),
   });
 
   // Throttled progress tracking to prevent memory leaks

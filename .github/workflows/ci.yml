@@ -45,8 +45,9 @@ jobs:
         working-directory: frontend
         run: npm run ci-checks
 
-  # Starts the real RGW base image (the one docker/Dockerfile builds on) and
-  # checks the webhook bodies it delivers.
+  # Starts the real RGW base image (the one docker/Dockerfile builds on), checks
+  # the webhook bodies it delivers, and that docker/entrypoint.sh keeps the S3
+  # secret key out of the container log.
   integration:
     name: RGW integration
     runs-on: ubuntu-latest

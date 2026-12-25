@@ -344,6 +344,9 @@ export AWS_SECRET_ACCESS_KEY=s4secret
 aws s3 ls --endpoint-url http://localhost:7480
 ```
 
+If `AWS_SECRET_ACCESS_KEY` or `AWS_ACCESS_KEY_ID` was changed after the first start, the engine still has the old
+key. See [Changing the S3 key of an existing volume](../deployment/configuration.md#changing-the-s3-key-of-an-existing-volume).
+
 3. **External S3 configured but unreachable**:
 
 ```bash

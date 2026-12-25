@@ -2,7 +2,6 @@ import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { promises as fs, createWriteStream } from 'fs';
 import path from 'path';
 import { pipeline } from 'stream/promises';
-import { Transform } from 'stream';
 import { base64Decode } from '../../../utils/encoding';
 import {
   validatePath,
@@ -14,6 +13,8 @@ import {
   streamFile,
   streamFileWithSize,
   checkFileSize,
+  uploadTempPath,
+  publishNewFile,
   SecurityError,
   NotFoundError,
   PermissionError,
@@ -28,6 +29,8 @@ import { checkQuota, updateQuota } from '../../../utils/quotaManager';
 import { checkRateLimit, getRateLimitResetTime } from '../../../utils/rateLimit';
 import { HttpStatus } from '../../../utils/httpStatus';
 import { attachmentDisposition } from '../../../utils/sanitization';
+import { formatBytes } from '../../../utils/formatting';
+import { discardBody } from '../../../utils/streamHelpers';
 import { LocalStorageParams, LocalQueryParams } from '../../../types';
 
 /**
@@ -54,6 +57,9 @@ function handleError(error: any, reply: FastifyReply) {
     }
   }
   // Handle Node.js fs errors
+  if (error.code === 'ENOSPC' || error.code === 'EDQUOT') {
+    return reply.code(HttpStatus.INSUFFICIENT_STORAGE).send({ error: 'Insufficient Storage', message: 'Disk full' });
+  }
   if (error.code === 'ENOENT') {
     return reply.code(HttpStatus.NOT_FOUND).send({ error: 'Not Found', message: error.message });
   }
@@ -372,9 +378,12 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       // Now validate the full file path (will succeed because parent exists)
       const absolutePath = await validatePath(locationId, relativePath);
 
+      const maxSize = getMaxFileSizeBytes();
+
       let data;
       try {
-        data = await req.file();
+        // Without a limit of its own the plugin cuts files at Fastify's body limit (1 MiB)
+        data = await req.file({ limits: { fileSize: maxSize } });
       } catch (_fileError: any) {
         return reply.code(HttpStatus.BAD_REQUEST).send({ error: 'Bad Request', message: 'No file provided' });
       }
@@ -387,6 +396,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       const filename = path.basename(absolutePath);
       const { allowed, reason } = validateFileType(filename);
       if (!allowed) {
+        discardBody(req.raw);
         return reply.code(HttpStatus.BAD_REQUEST).send({
           error: 'InvalidFileType',
           message: reason,
@@ -399,48 +409,64 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       // Check if file exists (conflict detection)
       try {
         await fs.access(filePath);
+        discardBody(req.raw);
         return reply.code(HttpStatus.CONFLICT).send({ error: 'Conflict', message: 'File already exists' });
       } catch {
         // File doesn't exist, continue with upload
       }
 
-      // Stream upload with size validation
-      let totalSize = 0;
-      const maxSize = getMaxFileSizeBytes();
-
-      // Check quota before upload (conservative estimate - we'll update with actual size after)
-      const quotaCheck = checkQuota(locationId, maxSize, 1);
+      // The size is not known yet: the storage quota is checked once the file has arrived
+      const quotaCheck = checkQuota(locationId, 0, 1);
       if (!quotaCheck.allowed) {
+        discardBody(req.raw);
         return reply.code(HttpStatus.PAYLOAD_TOO_LARGE).send({
           error: 'QuotaExceeded',
           message: quotaCheck.reason,
         });
       }
 
-      await pipeline(
-        data.file,
-        new Transform({
-          transform(chunk, encoding, callback) {
-            totalSize += chunk.length;
-            if (totalSize > maxSize) {
-              callback(new StorageError('File too large'));
-            } else {
-              callback(null, chunk);
-            }
-          },
-          flush(callback) {
-            // Ensure stream is properly finalized
-            callback();
-          },
-        }),
-        createWriteStream(filePath),
-      );
+      // Write to a temporary file, so that a failed upload leaves nothing under the real name
+      const tempPath = uploadTempPath(filePath);
+      let rejection: { statusCode: number; error: string; message?: string } | undefined;
+      try {
+        await pipeline(data.file, createWriteStream(tempPath, { flags: 'wx' }));
 
-      // Update quota after successful upload with actual file size
-      updateQuota(locationId, totalSize, 1);
+        // At the limit the plugin ends the stream normally and only sets this flag
+        if (data.file.truncated) {
+          throw new StorageError(`File too large. Maximum size is ${formatBytes(maxSize)}`);
+        }
+
+        const { size } = await fs.stat(tempPath);
+        const sizeCheck = checkQuota(locationId, size, 1);
+        if (!sizeCheck.allowed) {
+          rejection = { statusCode: HttpStatus.PAYLOAD_TOO_LARGE, error: 'QuotaExceeded', message: sizeCheck.reason };
+        } else {
+          // Reserved in the same tick as the check, so that parallel uploads cannot both take the last room
+          updateQuota(locationId, size, 1);
+          let published = false;
+          try {
+            published = await publishNewFile(tempPath, filePath);
+          } finally {
+            if (!published) {
+              updateQuota(locationId, -size, -1);
+            }
+          }
+          if (!published) {
+            rejection = { statusCode: HttpStatus.CONFLICT, error: 'Conflict', message: 'File already exists' };
+          }
+        }
+      } finally {
+        await fs.rm(tempPath, { force: true });
+      }
+
+      if (rejection) {
+        const { statusCode, ...body } = rejection;
+        return reply.code(statusCode).send(body);
+      }
 
       return { uploaded: true, path: relativePath };
     } catch (error: any) {
+      discardBody(req.raw);
       return handleError(error, reply);
     }
   });

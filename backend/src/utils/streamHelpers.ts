@@ -1,4 +1,4 @@
-import { Transform } from 'stream';
+import { Readable, Transform } from 'stream';
 import { Upload } from '@aws-sdk/lib-storage';
 
 /**
@@ -40,6 +40,34 @@ export function createProgressTransform(
       callback();
     },
   });
+}
+
+/**
+ * Reads and drops what is left of a request body before an upload is refused. A client that
+ * is still sending would otherwise never see the answer.
+ *
+ * The body is taken away from the multipart parser first: the parser stops reading while
+ * its file is not consumed.
+ */
+export function discardBody(body: Readable): void {
+  body.unpipe();
+  body.resume();
+}
+
+/**
+ * Part size and concurrency of an SDK multipart upload for a body of up to `maxBytes`.
+ *
+ * S3 allows 10,000 parts, and the SDK cannot tell the length of most streams: with its
+ * default 5 MiB parts such an upload fails at about 48.8 GiB. Every part in flight is held
+ * in memory, so very large parts are sent fewer at a time.
+ *
+ * @param maxBytes - Largest size the body can have; 0 if unknown, which keeps the defaults
+ */
+export function multipartSettings(maxBytes: number): { partSize: number; queueSize: number } {
+  const MiB = 1024 * 1024;
+  const partSize = Math.max(5 * MiB, Math.ceil(maxBytes / 10000));
+  const queueSize = Math.max(1, Math.min(4, Math.floor((256 * MiB) / partSize)));
+  return { partSize, queueSize };
 }
 
 /**

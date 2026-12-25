@@ -71,14 +71,24 @@ curl "http://localhost:5000/api/local/files/local-0/$path" \
 
 ## Upload File
 
-**POST /api/local/upload/:locationId/_encodedPath_**
+**POST /api/local/files/:locationId/_encodedPath_**
 
 ```bash
 path=$(echo -n "datasets/new-file.csv" | base64 | tr '+/' '-_' | tr -d '=')
-curl -X POST "http://localhost:5000/api/local/upload/local-0/$path" \
+curl -X POST "http://localhost:5000/api/local/files/local-0/$path" \
   -H "Authorization: Bearer $TOKEN" \
   -F "file=@data.csv"
 ```
+
+**Error Responses**:
+
+- `409 Conflict` - A file with this name already exists
+- `413 Payload Too Large` - The file is larger than `MAX_FILE_SIZE_GB` (default: 20), or the location's quota is exceeded
+- `507 Insufficient Storage` - The disk is full
+
+The file is written to a hidden temporary file (`.s4-upload-<uuid>.tmp`) in the destination directory and gets its
+name only once it is complete, so a failed upload leaves no file behind. Parent folders created for it remain. If the
+server is stopped during an upload, the temporary file stays on disk and can be removed.
 
 ---
 
@@ -97,11 +107,11 @@ curl "http://localhost:5000/api/local/download/local-0/$path" \
 
 ## Delete File or Directory
 
-**DELETE /api/local/:locationId/_encodedPath_**
+**DELETE /api/local/files/:locationId/_encodedPath_**
 
 ```bash
 path=$(echo -n "old-data/" | base64 | tr '+/' '-_' | tr -d '=')
-curl -X DELETE "http://localhost:5000/api/local/local-0/$path" \
+curl -X DELETE "http://localhost:5000/api/local/files/local-0/$path" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
@@ -109,10 +119,10 @@ curl -X DELETE "http://localhost:5000/api/local/local-0/$path" \
 
 ## Create Directory
 
-**POST /api/local/create-directory/:locationId/_encodedPath_**
+**POST /api/local/directories/:locationId/_encodedPath_**
 
 ```bash
 path=$(echo -n "new-folder" | base64 | tr '+/' '-_' | tr -d '=')
-curl -X POST "http://localhost:5000/api/local/create-directory/local-0/$path" \
+curl -X POST "http://localhost:5000/api/local/directories/local-0/$path" \
   -H "Authorization: Bearer $TOKEN"
 ```

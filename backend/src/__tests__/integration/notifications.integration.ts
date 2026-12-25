@@ -17,7 +17,7 @@ import {
   UploadPartCommand,
 } from '@aws-sdk/client-s3';
 import { CreateTopicCommand, DeleteTopicCommand } from '@aws-sdk/client-sns';
-import { ChildProcess, execFileSync, spawn } from 'child_process';
+import { ChildProcess, execFileSync } from 'child_process';
 import Fastify, { FastifyInstance } from 'fastify';
 import fs from 'fs';
 import http from 'http';
@@ -36,11 +36,11 @@ import {
   saveNotifications,
 } from '../../utils/rgwNotifications';
 import { NotificationSaveEntry, StoredNotification } from '../../types';
+import { baseImage, cleanUpOnExit, containerRuntime, pullImage, REPOSITORY } from './containerRuntime';
 
 // Writes to a log directory that only a started server creates
 jest.mock('../../utils/logAccess', () => ({ logAccess: jest.fn() }));
 
-const REPOSITORY = path.resolve(__dirname, '../../../..');
 const CONTAINER = `s4-integration-${process.pid}`;
 const CREATED = ['s3:ObjectCreated:*'];
 
@@ -54,53 +54,6 @@ rgw-standalone-admin -c /etc/ceph/ceph.conf user create --uid s4admin --display-
 exec rgw-standalone -c /etc/ceph/ceph.conf --cluster ceph --default-log-to-stderr=true --err-to-stderr=true \\
   --default-log-to-file=false --foreground -n client.rgw --no-mon-config --rgw-frontends "beast port=7480"
 `;
-
-/** The base image of docker/Dockerfile, so the version is bumped in one place */
-const baseImage = (): string => {
-  const dockerfile = fs.readFileSync(path.join(REPOSITORY, 'docker/Dockerfile'), 'utf8');
-  const froms = [...dockerfile.matchAll(/^FROM\s+(?:--\S+\s+)*(\S+)/gm)];
-  return froms[froms.length - 1][1];
-};
-
-const containerRuntime = (): string => {
-  const candidates = process.env.CONTAINER_RUNTIME ? [process.env.CONTAINER_RUNTIME] : ['docker', 'podman'];
-  for (const candidate of candidates) {
-    try {
-      execFileSync(candidate, ['info'], { stdio: 'ignore' });
-      return candidate;
-    } catch {
-      // try the next one
-    }
-  }
-  throw new Error(`No working container runtime found (tried ${candidates.join(', ')})`);
-};
-
-/** Fetch the image beforehand: a first pull takes long, and interrupting it leaves no container */
-const pullImage = (runtime: string, image: string): void => {
-  try {
-    execFileSync(runtime, ['image', 'inspect', image], { stdio: 'ignore' });
-  } catch {
-    execFileSync(runtime, ['pull', image], { stdio: ['ignore', 'ignore', 'inherit'] });
-  }
-};
-
-/**
- * Jest skips `afterAll` when it is interrupted, and signal handlers set here
- * never fire. So a detached shell, in its own process group, waits for its
- * input to close, which happens however this process ends, then cleans up. It
- * tries more than once in case `run` was still creating the container.
- */
-const cleanUpOnExit = (runtime: string, container: string, directory: string): ChildProcess => {
-  const script =
-    'cat >/dev/null; rm -rf "$2"; for i in 1 2 3 4 5 6 7 8 9 10; do "$0" rm -f "$1" >/dev/null 2>&1; sleep 3; done';
-  const child = spawn('sh', ['-c', script, runtime, container, directory], {
-    detached: true,
-    stdio: ['pipe', 'ignore', 'ignore'],
-  });
-  child.unref();
-  (child.stdin as net.Socket).unref();
-  return child;
-};
 
 const assertPortFree = async (port: number): Promise<void> => {
   await new Promise<void>((resolve, reject) => {
@@ -209,7 +162,7 @@ describe('native RGW notifications', () => {
     pullImage(runtime, image);
 
     certificates = fs.mkdtempSync(path.join(os.tmpdir(), 's4-integration-'));
-    watchdog = cleanUpOnExit(runtime, CONTAINER, certificates);
+    watchdog = cleanUpOnExit(runtime, [CONTAINER], certificates);
     const key = path.join(certificates, 'key.pem');
     const cert = path.join(certificates, 'cert.pem');
     execFileSync(

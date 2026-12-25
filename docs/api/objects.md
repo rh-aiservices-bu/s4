@@ -168,7 +168,7 @@ eventSource.onmessage = (event) => {
 ```json
 {
   "error": "PayloadTooLarge",
-  "message": "File size exceeds maximum limit of 20GB"
+  "message": "File too large. Maximum size is 20.00 GB"
 }
 ```
 

@@ -23,6 +23,77 @@ S4 is configured entirely through environment variables. Configuration can be pr
 | `AWS_DEFAULT_REGION`    | `us-east-1`             | No       | AWS region for S3 operations                  |
 | `AWS_S3_BUCKET`         | (none)                  | No       | Default S3 bucket (if needed)                 |
 
+#### Changing the S3 Key of an Existing Volume
+
+With the built-in engine, the S3 user is created on the first start and stored on the data volume. Changing
+`AWS_ACCESS_KEY_ID` or `AWS_SECRET_ACCESS_KEY` afterwards changes what the web UI signs its requests with, not the
+keys the engine accepts: the old secret keeps working on port 7480 and the UI gets `403` errors.
+
+To change the secret key (the container is named `s4` here):
+
+1. Read the new key into the environment, which keeps it out of your shell history. A key typed as
+   `-e AWS_SECRET_ACCESS_KEY=...` ends up there:
+
+   ```bash
+   printf 'New secret key: '; IFS= read -rs AWS_SECRET_ACCESS_KEY; echo
+   export AWS_SECRET_ACCESS_KEY
+   ```
+
+   Then recreate the container on the same volume, passing the name alone: `-e AWS_SECRET_ACCESS_KEY`. `sudo` drops
+   the variable unless told to keep it, so with `sudo` use:
+
+   ```bash
+   sudo --preserve-env=AWS_SECRET_ACCESS_KEY docker run -e AWS_SECRET_ACCESS_KEY ... # your other options and image
+   ```
+
+2. In the same shell, store the new key in the engine and, if that worked, restart the container. The command first
+   checks that the container has the key you typed, and that it is not empty: with an empty key the engine would keep
+   the old one. It discards the output of the tool, which includes the keys:
+
+   ```bash
+   printf '%s\n' "$AWS_SECRET_ACCESS_KEY" | docker exec -i s4 sh -c '
+     IFS= read -r new
+     [ -n "$new" ] && [ "$new" = "$AWS_SECRET_ACCESS_KEY" ] ||
+       { echo "no key typed, or the container does not have it" >&2; exit 1; }
+     rgw-standalone-admin -c /etc/ceph/ceph.conf user modify --uid s4admin \
+       --access-key "$AWS_ACCESS_KEY_ID" --secret-key "$AWS_SECRET_ACCESS_KEY" >/dev/null 2>&1 && echo changed' &&
+     docker restart s4
+   ```
+
+   If `changed` is not printed, the key was not changed and the container is not restarted. If the tool itself failed,
+   run the command again with `2>&1` removed to see why. The running engine accepts the old key until the restart.
+
+3. Only if you also changed `AWS_ACCESS_KEY_ID`: step 2 added a second key, and the old one stays valid. Check that
+   the new one works, then remove the old one, with its ID in place of `OLD_ACCESS_KEY_ID`:
+
+   ```bash
+   docker exec s4 sh -c 'rgw-standalone-admin -c /etc/ceph/ceph.conf key rm --uid s4admin \
+     --key-type s3 --access-key OLD_ACCESS_KEY_ID >/dev/null 2>&1 && echo removed' &&
+     docker restart s4
+   ```
+
+4. Check that the old key is refused. Give the engine a few seconds to start, then type the old key (`s4secret` if
+   you never set one). If you changed the access key ID, put the old ID in place of `$AWS_ACCESS_KEY_ID`:
+
+   ```bash
+   printf 'Old secret key: '; IFS= read -rs OLD_SECRET; echo
+   printf '%s\n' "$OLD_SECRET" | docker exec -i s4 sh -c '
+     IFS= read -r old
+     [ -n "$old" ] || { echo "no key typed" >&2; exit 1; }
+     curl -s -o /dev/null -w "%{http_code}\n" --aws-sigv4 aws:amz:us-east-1:s3 \
+       --user "$AWS_ACCESS_KEY_ID:$old" http://localhost:7480/'
+   ```
+
+   `403` means the old key is refused. `200` means it still works. `000` means the engine is not up yet.
+
+5. Forget the variables:
+
+   ```bash
+   unset AWS_SECRET_ACCESS_KEY OLD_SECRET
+   ```
+
+On Kubernetes and OpenShift, follow [Update Credentials](kubernetes.md#update-credentials).
+
 #### S3 Endpoint Examples
 
 ```bash
