@@ -328,6 +328,13 @@ const topicArnFor = (name: string): string => `arn:aws:sns:default::${name}`;
 /** How many names are tried for the topic of one endpoint */
 const TOPIC_NAMES_TRIED = 5;
 
+/** Whether a topic says what S4 writes for this endpoint and certificate setting, and nothing else */
+const isAsWritten = (topic: TopicInfo, endpoint: string, verifySsl: boolean): boolean =>
+  topic.endpoint === endpoint &&
+  topic.verifySsl === effectiveVerifySsl(endpoint, verifySsl) &&
+  topic.reasons.every((reason) => reason === 'endpoint') &&
+  !(topic.state as Record<string, unknown>).Policy;
+
 /**
  * The S4 topic for an endpoint and certificate setting. A topic is created only
  * under a name that is free. One that exists with these settings is used as it
@@ -338,24 +345,16 @@ const createTopic = async (
   sns: SNSClient,
   endpoint: string,
   verifySsl: boolean,
-  /** Takes the ARN if the topic did not exist */
-  created?: Set<string>,
-): Promise<string> => {
+): Promise<{ arn: string; created: boolean }> => {
   const baseName = topicNameFor(endpoint, verifySsl);
   for (let attempt = 1; attempt <= TOPIC_NAMES_TRIED; attempt++) {
     const name = attempt === 1 ? baseName : `${baseName}-${attempt}`;
     const existing = await describeTopic(sns, topicArnFor(name));
     if (existing.endpoint === null && existing.state === 'missing') {
-      const arn = await putTopic(sns, name, endpoint, verifySsl);
-      created?.add(arn);
-      return arn;
+      return { arn: await putTopic(sns, name, endpoint, verifySsl), created: true };
     }
-    if (
-      existing.endpoint === endpoint &&
-      existing.verifySsl === effectiveVerifySsl(endpoint, verifySsl) &&
-      existing.reasons.every((reason) => reason === 'endpoint')
-    ) {
-      return topicArnFor(name);
+    if (isAsWritten(existing, endpoint, verifySsl)) {
+      return { arn: topicArnFor(name), created: false };
     }
   }
   throw new Error(`No free topic name: "${baseName}" and its variants were all changed by someone else`);
@@ -756,14 +755,18 @@ export const saveNotifications = (bucket: string, entries: NotificationSaveEntry
     // All topics are created before any rule changes
     const writes: { rule: DesiredRule; topicArn: string; previous?: ReadRule }[] = [];
     const topicArns = new Map<string, string>();
-    /** Topics that this save brought into being */
-    const createdTopics = new Set<string>();
+    /** The S4 topics the changed rules are to use, and whether this save made them */
+    const usedTopics = new Map<string, { rule: DesiredRule; created: boolean }>();
     for (const { rule, previous, keptTopic } of changes) {
       let topicArn = keptTopic;
       if (!topicArn) {
         const name = topicNameFor(rule.endpoint, rule.verifySsl);
-        topicArn = topicArns.get(name) ?? (await createTopic(sns, rule.endpoint, rule.verifySsl, createdTopics));
-        topicArns.set(name, topicArn);
+        topicArn = topicArns.get(name);
+        if (!topicArn) {
+          const { arn, created } = await createTopic(sns, rule.endpoint, rule.verifySsl);
+          usedTopics.set(arn, { rule, created });
+          topicArns.set(name, (topicArn = arn));
+        }
       }
       writes.push({ rule, topicArn, previous });
     }
@@ -772,18 +775,20 @@ export const saveNotifications = (bucket: string, entries: NotificationSaveEntry
     }
     // Creating topics takes a while, so look again right before the first write.
     // RGW has no conditional write, so a change made from here on can be missed
-    if (revision !== undefined) {
-      const now = await readRules(clients, bucket);
-      // A rule's topic that had been deleted is back if this save just made it.
-      // That is no change by someone else
-      for (const arn of createdTopics) {
-        if (stored.topicStates.has(arn) && now.topicStates.has(arn)) {
-          now.topicStates.set(arn, stored.topicStates.get(arn));
-        }
-      }
-      if (revision !== revisionOf(now.xml, now.topicStates)) {
+    const now = revision === undefined ? undefined : await readRules(clients, bucket);
+    // A rule would copy whatever its topic says by now
+    for (const [arn, { rule, created }] of usedTopics) {
+      if (!isAsWritten(await describeTopic(sns, arn), rule.endpoint, rule.verifySsl)) {
         throw changedError();
       }
+      // A rule's topic that had been deleted is back because this save made it.
+      // That is no change by someone else
+      if (created && stored.topicStates.has(arn) && now?.topicStates.has(arn)) {
+        now.topicStates.set(arn, stored.topicStates.get(arn));
+      }
+    }
+    if (now && revision !== revisionOf(now.xml, now.topicStates)) {
+      throw changedError();
     }
 
     const toConfigs = (list: typeof writes) => list.map(({ rule, topicArn }) => toTopicConfiguration(rule, topicArn));
@@ -904,7 +909,7 @@ export const importNotification = (
     const rule = toDesiredRule({ ...entry, endpoint: normalizeEndpoint(entry.endpoint), verifySsl: true });
     let topicArn: string;
     try {
-      topicArn = await createTopic(sns, rule.endpoint, rule.verifySsl);
+      ({ arn: topicArn } = await createTopic(sns, rule.endpoint, rule.verifySsl));
       await putRules(s3, bucket, [toTopicConfiguration(rule, topicArn)]);
     } catch (error: any) {
       // RGW answers 400 to a malformed access key too, but the same clients have

@@ -653,6 +653,44 @@ describe('native RGW notifications', () => {
       expect(await ids(bucket)).toEqual(['first', 'second']);
     });
 
+    it('should refuse when a recreated topic is changed again during the save', async () => {
+      const bucket = await createBucket('it-rev-race');
+      const endpoint = `${hook}/race`;
+      await saveNotifications(bucket, [{ id: 'first', endpoint, events: CREATED }]);
+      const [{ topicArn }] = await list(bucket);
+      const { snsClient } = getS3Config();
+      await snsClient.send(new DeleteTopicCommand({ TopicArn: topicArn }));
+      const { revision } = await listNotifications(bucket);
+
+      // Someone else gets in right after the save has made the topic
+      let done = false;
+      snsClient.middlewareStack.add(
+        (next: any, context: any) => async (args: any) => {
+          const result = await next(args);
+          if (!done && context.commandName === 'CreateTopicCommand') {
+            done = true;
+            await userTopic(topicArn.split(':').pop()!, `${hook}/theirs`);
+          }
+          return result;
+        },
+        { step: 'initialize', name: 'testRepoint' },
+      );
+      try {
+        const entries = [
+          { id: 'first', readOnly: true as const },
+          { id: 'second', endpoint, events: CREATED },
+        ];
+        await expect(saveNotifications(bucket, entries, revision)).rejects.toMatchObject({
+          code: 'NotificationsChanged',
+        });
+      } finally {
+        snsClient.middlewareStack.remove('testRepoint');
+      }
+
+      expect(done).toBe(true);
+      expect(await ids(bucket)).toEqual(['first']);
+    });
+
     it('should not write over an S4 topic that was changed with the CLI', async () => {
       const bucket = await createBucket('it-rev-s4');
       const endpoint = `${hook}/s4-old`;

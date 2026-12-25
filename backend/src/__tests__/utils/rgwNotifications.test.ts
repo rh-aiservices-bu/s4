@@ -1033,9 +1033,10 @@ describe('rgwNotifications', () => {
       const results = await Promise.allSettled([save('a', 'stale'), save('b'), save('c')]);
 
       expect(results.map((result) => result.status)).toEqual(['rejected', 'fulfilled', 'fulfilled']);
-      // The second GetTopicAttributes of each looks for the topic before making it
-      const save2 = ['GetConfig', 'GetTopicAttributes', 'CreateTopic', 'PutConfig', 'GetConfig'];
-      const readAndReuse = ['GetConfig', 'GetTopicAttributes', 'GetTopicAttributes'];
+      // A save looks for its topic before making it, and at it again before writing
+      const look = 'GetTopicAttributes';
+      const save2 = ['GetConfig', look, 'CreateTopic', look, 'PutConfig', 'GetConfig'];
+      const readAndReuse = ['GetConfig', look, look, look];
       const save3 = [...readAndReuse, 'PutConfig', 'DeleteNotification', 'GetConfig'];
       expect(order).toEqual(['GetConfig', ...save2, ...save3]);
       expect(rgw.rules(BUCKET).map((rule) => rule.id)).toEqual(['c']);
@@ -1190,6 +1191,58 @@ describe('rgwNotifications', () => {
       rgw.requests = [];
 
       const entries = [...notifications.map(asInput), { endpoint: HOOK, events: CREATED }];
+      await expect(saveNotifications(BUCKET, entries, revision)).rejects.toMatchObject({
+        code: 'NotificationsChanged',
+      });
+      expect(ruleWrites()).toEqual([]);
+    });
+
+    describe.each([
+      ['a deleted topic that it recreates', true],
+      ['a topic for a new endpoint', false],
+    ])('when %s is changed during the save', (_name, recreated) => {
+      it.each([
+        ['another endpoint', CLI, '', ''],
+        ['opaque data', HOOK, '', 'note'],
+        ['another setting', HOOK, 'persistent=true', ''],
+      ])('should refuse with %s', async (_change, endpoint, args, opaqueData) => {
+        if (recreated) {
+          addS4Rule('old', HOOK);
+          rgw.topics.clear();
+        }
+        const { notifications, revision } = await listNotifications(BUCKET);
+        rgw.hook = ({ op }) => {
+          // Right after S4 has made it: before the next request is looked at
+          if (op !== 'CreateTopic' && rgw.requests.some((request) => request.op === 'CreateTopic')) {
+            rgw.addTopic(topicNameFor(HOOK), endpoint, args, opaqueData);
+          }
+        };
+        const entries = [...notifications.map(asInput), { id: 'new', endpoint: HOOK, events: CREATED }];
+
+        for (const given of [revision, undefined]) {
+          rgw.topics.clear();
+          rgw.requests = [];
+          const current = given && (await listNotifications(BUCKET)).revision;
+          rgw.requests = [];
+          await expect(saveNotifications(BUCKET, entries, current)).rejects.toMatchObject({
+            code: 'NotificationsChanged',
+          });
+          expect(ruleWrites()).toEqual([]);
+        }
+      });
+    });
+
+    it('should refuse when the certificate setting of a recreated topic is changed during the save', async () => {
+      addS4Rule('old', OTHER);
+      rgw.topics.clear();
+      const { notifications, revision } = await listNotifications(BUCKET);
+      rgw.hook = ({ op }) => {
+        if (op === 'GetConfig' && rgw.topics.has(topicNameFor(OTHER))) {
+          rgw.addTopic(topicNameFor(OTHER), OTHER, 'verify-ssl=false');
+        }
+      };
+      const entries = [...notifications.map(asInput), { id: 'new', endpoint: OTHER, events: CREATED }];
+
       await expect(saveNotifications(BUCKET, entries, revision)).rejects.toMatchObject({
         code: 'NotificationsChanged',
       });
