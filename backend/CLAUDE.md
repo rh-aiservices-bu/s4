@@ -291,11 +291,11 @@ fastify.post('/', { schema: createBucketSchema }, async (req, reply) => {
 **Pattern**: Sanitize user input before using in headers or logs.
 
 ```typescript
-import { sanitizeFileName } from '../../../utils/sanitization';
+import { attachmentDisposition } from '../../../utils/sanitization';
 import { sanitizeErrorForLogging } from '../../../utils/errorLogging';
 
 // Prevent header injection
-reply.header('Content-Disposition', `attachment; filename="${sanitizeFileName(fileName)}"`);
+reply.header('Content-Disposition', attachmentDisposition(fileName));
 
 // Prevent credential leakage in logs
 req.log.error(sanitizeErrorForLogging(error));
@@ -303,7 +303,8 @@ req.log.error(sanitizeErrorForLogging(error));
 
 **Functions**:
 
-- `sanitizeFileName(fileName)` - Removes CRLF, quotes, backslashes; prevents header injection
+- `attachmentDisposition(fileName)` - `Content-Disposition` value for a download under any name (RFC 6266)
+- `sanitizeFileName(fileName)` - Removes CRLF, quotes, semicolons, backslashes; the ASCII fallback of the above
 - `sanitizeErrorForLogging(error)` - Masks credentials in error messages
 
 **Locations**:
@@ -421,7 +422,7 @@ Static files served from `frontend/dist/` via `@fastify/static` in production.
 - ✅ Use `logAccess(req)` specifically for HTTP access logs
 - ✅ Use HTTP status constants from `httpStatus.ts` instead of magic numbers
 - ✅ Apply validation schemas from `schemas/index.ts` to all POST/PUT endpoints
-- ✅ Sanitize filenames with `sanitizeFileName()` before using in headers
+- ✅ Build `Content-Disposition` headers with `attachmentDisposition()`
 - ✅ Use `TypedRequest<TParams, TQuery, TBody>` instead of type casting
 - ✅ Control concurrency with `p-limit(getMaxConcurrentTransfers())`
 - ✅ Support proxy configuration for enterprise environments
