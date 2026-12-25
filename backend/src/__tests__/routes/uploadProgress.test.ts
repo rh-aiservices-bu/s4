@@ -410,6 +410,34 @@ describe('cancelling an upload', () => {
       expect(storage.sent()).toBe(2);
     });
 
+    it('sends the uploads that wait one at a time, in the order they came', async () => {
+      const release = gate();
+      const stored: string[] = [];
+      let open = 0;
+      let mostOpen = 0;
+      s3Mock.on(PutObjectCommand).callsFake(async (input) => {
+        mostOpen = Math.max(mostOpen, ++open);
+        const content = String(input.Body);
+        if (content === 'first') await release.passed;
+        // The earlier it came, the slower it is stored
+        else await new Promise((resolve) => setTimeout(resolve, 150 - 50 * Number(content)));
+        stored.push(content);
+        open--;
+        return {};
+      });
+      const answers = [];
+      for (const content of ['first', '0', '1', '2']) {
+        answers.push(upload('queued', Buffer.from(content)).answer);
+        await settle();
+      }
+
+      release.open();
+
+      expect(await Promise.all(answers)).toEqual([200, 200, 200, 200]);
+      expect(stored).toEqual(['first', '0', '1', '2']);
+      expect(mostOpen).toBe(1);
+    });
+
     it('does not delay other objects', async () => {
       const storage = hang();
       const first = upload('hung one');

@@ -83,10 +83,10 @@ interface ActiveUpload {
 
 // The uploads in progress under each key, so that an abort stops only those. Keys are held
 // decoded here and in the progress list: a client may encode them either way
+const activeUploads = new Map<string, Set<ActiveUpload>>();
+
 /** How long the abort route waits to learn what became of an upload */
 const ABORT_WAIT_MS = 10_000;
-
-const activeUploads = new Map<string, Set<ActiveUpload>>();
 
 export default async (fastify: FastifyInstance): Promise<void> => {
   /**

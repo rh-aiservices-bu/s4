@@ -69,11 +69,12 @@ export function cancellableUpload(s3Client: S3Client, signal: AbortSignal): Canc
     }
 
     const object = `${command.input.Bucket}/${command.input.Key}`;
-    await waitForEarlier(object, signal);
+    // All that wait wake up together: only the first may send, the others wait for it in turn.
+    // Nothing is awaited between the last check and the request being on record.
+    do await waitForEarlier(object, signal);
+    while (!signal.aborted && commits.has(object));
     if (signal.aborted) throw new Error('Upload aborted');
 
-    // Nothing is awaited from the check above until the request is on record, so no other
-    // upload can slip in between
     committed = true;
     const sending: Promise<unknown> = s3Client.send(command as PutObjectCommand);
     const forget = (): void => {
