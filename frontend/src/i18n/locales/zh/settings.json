@@ -73,6 +73,16 @@
     "save": "保存 Proxy 设置",
     "test": "测试连接",
     "testSuccess": "Proxy 连接测试通过！",
-    "saved": "Proxy 设置保存成功！"
+    "saved": "Proxy 设置保存成功！",
+    "maskedHelper": "已保存的密码已隐藏。保留 ***REDACTED*** 即可沿用该密码。如果更改协议、用户名、主机或端口，请重新输入密码。",
+    "hiddenHelper": "已保存的值已隐藏。保持原样即可保留，或替换整个值。"
+  },
+  "secret": {
+    "savedPlaceholder": "已保存",
+    "savedHelper": "不显示已保存的值。将字段留空即可保留。",
+    "replaceHelper": "保存后将替换已保存的值。",
+    "removeHelper": "保存后将删除已保存的值。",
+    "remove": "删除已保存的 token",
+    "keep": "保留已保存的 token"
   }
 }

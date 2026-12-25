@@ -73,6 +73,16 @@
     "save": "Proxy-Einstellungen speichern",
     "test": "Verbindung testen",
     "testSuccess": "Proxy-Verbindungstest bestanden!",
-    "saved": "Proxy-Einstellungen erfolgreich gespeichert!"
+    "saved": "Proxy-Einstellungen erfolgreich gespeichert!",
+    "maskedHelper": "Das gespeicherte Passwort ist ausgeblendet. Belassen Sie ***REDACTED***, um es zu behalten. Wenn Sie Schema, Benutzername, Host oder Port ändern, geben Sie das Passwort erneut ein.",
+    "hiddenHelper": "Der gespeicherte Wert ist ausgeblendet. Lassen Sie ihn unverändert, um ihn zu behalten, oder ersetzen Sie den gesamten Wert."
+  },
+  "secret": {
+    "savedPlaceholder": "Gespeichert",
+    "savedHelper": "Der gespeicherte Wert wird nicht angezeigt. Lassen Sie das Feld leer, um ihn zu behalten.",
+    "replaceHelper": "Der gespeicherte Wert wird beim Speichern ersetzt.",
+    "removeHelper": "Der gespeicherte Wert wird beim Speichern entfernt.",
+    "remove": "Gespeicherten Token entfernen",
+    "keep": "Gespeicherten Token behalten"
   }
 }

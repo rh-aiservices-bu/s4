@@ -336,6 +336,12 @@ Configure HTTP/HTTPS proxy for enterprise environments:
 | **HTTPS Proxy** | Proxy URL for HTTPS connections |
 | **Test URL**    | URL to test proxy connectivity  |
 
+A saved proxy password is not shown again: the field reads
+`http://user:***REDACTED***@host:port`. Saving or testing it unchanged keeps the password. If
+you change the scheme, user name, host or port, type the password again. The same applies to
+the S3 secret key and the HuggingFace token: their fields stay empty once a value is saved.
+Type to replace it; **Remove saved token** removes the HuggingFace token.
+
 **Testing Proxy**:
 
 1. Enter proxy URLs

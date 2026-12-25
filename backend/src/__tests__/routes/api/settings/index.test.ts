@@ -364,17 +364,18 @@ describe('Settings Routes', () => {
   describe('Hugging Face Settings', () => {
     // GET /huggingface
     describe('GET /huggingface', () => {
-      it('should retrieve Hugging Face token successfully', async () => {
+      it('should return the placeholder instead of the saved token', async () => {
         (configUtils.getHFConfig as jest.Mock).mockReturnValue('test-hf-token-retrieved');
-        const response = await fastify.inject({
-          method: 'GET',
-          url: '/huggingface',
-        });
+        const response = await fastify.inject({ method: 'GET', url: '/huggingface' });
         expect(response.statusCode).toBe(200);
-        const payload = JSON.parse(response.payload);
-        expect(payload.settings).toEqual({
-          hfToken: 'test-hf-token-retrieved',
-        });
+        expect(response.json().settings).toEqual({ hfToken: REDACTED_SECRET });
+        expect(response.payload).not.toContain('test-hf-token-retrieved');
+      });
+
+      it('should return an empty string when no token is saved', async () => {
+        (configUtils.getHFConfig as jest.Mock).mockReturnValue('');
+        const response = await fastify.inject({ method: 'GET', url: '/huggingface' });
+        expect(response.json().settings).toEqual({ hfToken: '' });
       });
     });
 
@@ -464,6 +465,139 @@ describe('Settings Routes', () => {
         expect(payload.error).toBe('Hugging Face API error');
         expect(payload.message).toBe('Error testing Hugging Face connection');
       });
+    });
+  });
+
+  describe('Hugging Face token placeholder', () => {
+    const put = (hfToken: string) => fastify.inject({ method: 'PUT', url: '/huggingface', payload: { hfToken } });
+    const test = (hfToken: string) =>
+      fastify.inject({ method: 'POST', url: '/test-huggingface', payload: { hfToken } });
+
+    it('keeps the saved token on update', async () => {
+      const response = await put(REDACTED_SECRET);
+      expect(response.statusCode).toBe(200);
+      expect(configUtils.updateHFConfig).toHaveBeenCalledWith('test-hf-token');
+      expect(response.payload + logLines.join('')).not.toContain('test-hf-token');
+    });
+
+    it('removes the token on an empty string', async () => {
+      expect((await put('')).statusCode).toBe(200);
+      expect(configUtils.updateHFConfig).toHaveBeenCalledWith('');
+    });
+
+    it('tests the saved token, without logging it when the test fails', async () => {
+      mockedAxios.get.mockRejectedValueOnce(
+        Object.assign(new Error('Request failed'), {
+          config: { headers: { Authorization: 'Bearer test-hf-token' } },
+        }),
+      );
+      const response = await test(REDACTED_SECRET);
+      expect(mockedAxios.get).toHaveBeenCalledWith(
+        'https://huggingface.co/api/whoami-v2?',
+        expect.objectContaining({ headers: { Authorization: 'Bearer test-hf-token' } }),
+      );
+      expect(response.payload + logLines.join('')).not.toContain('test-hf-token');
+    });
+
+    it.each(['', REDACTED_SECRET])('rejects the placeholder when the saved token is "%s"', async (saved) => {
+      (configUtils.getHFConfig as jest.Mock).mockReturnValue(saved);
+      for (const response of [await put(REDACTED_SECRET), await test(REDACTED_SECRET)]) {
+        expect(response.statusCode).toBe(400);
+        expect(response.json().error).toBe('InvalidHfToken');
+      }
+      expect(configUtils.updateHFConfig).not.toHaveBeenCalled();
+      expect(mockedAxios.get).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Proxy credentials', () => {
+    const httpSaved = 'http://alice:http-pw%40x@proxy.example.com:3128';
+    const httpsSaved = 'http://bob:https-pw@secure.example.com:3129/';
+    const httpShown = `http://alice:${REDACTED_SECRET}@proxy.example.com:3128`;
+    const httpsShown = `http://bob:${REDACTED_SECRET}@secure.example.com:3129/`;
+
+    const save = (httpProxy: string, httpsProxy: string) =>
+      (configUtils.getProxyConfig as jest.Mock).mockReturnValue({ httpProxy, httpsProxy });
+    const put = (httpProxy: string, httpsProxy: string) =>
+      fastify.inject({ method: 'PUT', url: '/proxy', payload: { httpProxy, httpsProxy } });
+    const test = (httpProxy: string, httpsProxy: string, testUrl = 'http://example.com') =>
+      fastify.inject({ method: 'POST', url: '/test-proxy', payload: { httpProxy, httpsProxy, testUrl } });
+
+    beforeEach(() => save(httpSaved, httpsSaved));
+
+    it('replaces only the password on GET', async () => {
+      const response = await fastify.inject({ method: 'GET', url: '/proxy' });
+      expect(response.json().settings).toEqual({ httpProxy: httpShown, httpsProxy: httpsShown });
+    });
+
+    it('puts each saved password back on update', async () => {
+      const response = await put(httpShown, httpsShown);
+      expect(response.statusCode).toBe(200);
+      expect(configUtils.updateProxyConfig).toHaveBeenCalledWith(httpSaved, httpsSaved);
+      expect(response.payload + logLines.join('')).not.toMatch(/http-pw|https-pw/);
+    });
+
+    it.each([
+      ['http://proxy.example.com:8080', 'proxy.example.com:8080'],
+      ['http://user@other', 'http://carol:new-pw@secure.example.com:3129'],
+      ['', ''],
+    ])('stores values without the placeholder as sent (%s)', async (httpProxy, httpsProxy) => {
+      expect((await put(httpProxy, httpsProxy)).statusCode).toBe(200);
+      expect(configUtils.updateProxyConfig).toHaveBeenCalledWith(httpProxy, httpsProxy);
+    });
+
+    it('uses the saved password when testing', async () => {
+      mockedAxios.get.mockResolvedValue({ status: 200 } as any);
+      expect((await test(httpShown, '')).statusCode).toBe(200);
+      expect((await test('', httpsShown, 'https://example.com')).statusCode).toBe(200);
+      const [[, httpOptions], [, httpsOptions]] = mockedAxios.get.mock.calls as any;
+      expect(httpOptions.httpAgent.proxy.password).toBe('http-pw%40x');
+      expect(httpsOptions.httpsAgent.proxy.password).toBe('https-pw');
+      expect(logLines.join('')).not.toMatch(/http-pw|https-pw/);
+    });
+
+    it.each([
+      ['scheme', `https://alice:${REDACTED_SECRET}@proxy.example.com:3128`],
+      ['user name', `http://mallory:${REDACTED_SECRET}@proxy.example.com:3128`],
+      ['host', `http://alice:${REDACTED_SECRET}@evil.example.com:3128`],
+      ['port', `http://alice:${REDACTED_SECRET}@proxy.example.com:9999`],
+      ['missing port', `http://alice:${REDACTED_SECRET}@proxy.example.com`],
+      ['host case', `http://alice:${REDACTED_SECRET}@PROXY.example.com:3128`],
+      ['second @', `http://alice:${REDACTED_SECRET}@proxy.example.com:3128@evil.example.com`],
+      ['backslash', `http://alice:${REDACTED_SECRET}@evil.example.com\\@proxy.example.com:3128`],
+      ['placeholder position', `http://alice:x@proxy.example.com:3128/${REDACTED_SECRET}`],
+      ['password around the placeholder', `http://alice:${REDACTED_SECRET}x@proxy.example.com:3128`],
+      ['other proxy', httpsShown],
+    ])('refuses the placeholder when the %s differs', async (_what, submitted) => {
+      for (const response of [await put(submitted, httpsShown), await test(submitted, '')]) {
+        expect(response.statusCode).toBe(400);
+        expect(response.json().error).toBe('InvalidProxyCredentials');
+        expect(response.json().message).toContain('HTTP proxy: enter the password again');
+        expect(response.payload).not.toMatch(/http-pw|https-pw/);
+      }
+      expect(configUtils.updateProxyConfig).not.toHaveBeenCalled();
+      expect(mockedAxios.get).not.toHaveBeenCalled();
+    });
+
+    it('refuses the placeholder when nothing is saved', async () => {
+      save('', '');
+      for (const value of [REDACTED_SECRET, httpShown]) {
+        expect((await put('', value)).statusCode).toBe(400);
+      }
+      expect(configUtils.updateProxyConfig).not.toHaveBeenCalled();
+    });
+
+    it('does not log or echo an unusable proxy URL', async () => {
+      const response = await test('http://alice:typed-pw@[bad', '');
+      expect(response.statusCode).toBe(500);
+      expect(response.payload + logLines.join('')).not.toContain('typed-pw');
+    });
+
+    it('does not log or echo an invalid test URL', async () => {
+      const response = await test('', '', 'http://alice:typed-pw@[bad');
+      expect(response.statusCode).toBe(400);
+      expect(response.json().error).toBe('InvalidTestUrl');
+      expect(response.payload + logLines.join('')).not.toContain('typed-pw');
     });
   });
 
