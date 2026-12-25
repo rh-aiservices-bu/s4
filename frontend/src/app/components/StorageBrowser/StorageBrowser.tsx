@@ -1,7 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import config from '@app/config';
 import { base64Decode, base64Encode } from '@app/utils/encoding';
-import { createAuthenticatedEventSource } from '@app/utils/sseTickets';
 import {
   Alert,
   Breadcrumb,
@@ -66,6 +64,7 @@ import { folderPath, getFolderNameProblem } from '@app/utils/validation';
 import { foldName } from '@app/utils/search';
 import DocumentRenderer from '../DocumentRenderer/DocumentRenderer';
 import FileDetailsModal from './FileDetailsModal';
+import { useImportProgress } from './useImportProgress';
 import { ExtendedFile, UploadedFile } from './storageBrowserTypes';
 import HfLogo from '@app/assets/bgimages/hf-logo.svg';
 import pLimit from 'p-limit';
@@ -92,20 +91,6 @@ const StorageBrowser: React.FC = () => {
   const navigate = useNavigate();
   const _location = useLocation();
   const abortUploadController = React.useRef<AbortController | null>(null);
-
-  // EventSource ref for proper cleanup
-  const modelImportEventSource = React.useRef<EventSource | null>(null);
-
-  // Cleanup EventSources on component unmount
-  React.useEffect(() => {
-    return () => {
-      // Close model import EventSource if open
-      if (modelImportEventSource.current) {
-        modelImportEventSource.current.close();
-        modelImportEventSource.current = null;
-      }
-    };
-  }, []);
 
   // Limit the number of concurrent file uploads or transfers
   const [maxConcurrentTransfers, setMaxConcurrentTransfers] = React.useState(2);
@@ -1752,6 +1737,9 @@ const StorageBrowser: React.FC = () => {
   const [isImportModelModalOpen, setIsImportModelModalOpen] = React.useState(false);
   const [modelFiles, setModelFiles] = React.useState<string[]>([]);
   const [currentImportJobId, setCurrentImportJobId] = React.useState<string | null>(null);
+  // The model of the running job, and the files of it whose errors have been shown
+  const importedModel = React.useRef('');
+  const reportedErrors = React.useRef(new Set<string>());
   const [showCleanupDialog, setShowCleanupDialog] = React.useState(false);
 
   // Type for cancelled job info (from transfer API)
@@ -1774,7 +1762,7 @@ const StorageBrowser: React.FC = () => {
     setIsImportModelModalOpen(!isImportModelModalOpen);
   };
 
-  const handleImportModelClose = (_event: React.MouseEvent) => {
+  const handleImportModelClose = (_event?: React.MouseEvent) => {
     setIsImportModelModalOpen(false);
     setModelName('');
     setModelIncludePatterns('');
@@ -1821,21 +1809,6 @@ const StorageBrowser: React.FC = () => {
       // Use current path as-is; backend will append the full modelId
       const destinationPath = currentPath || '';
 
-      // Type for progress data from SSE
-      interface ProgressFileData {
-        file: string;
-        loaded?: number;
-        total?: number;
-        status?: string;
-        error?: string;
-      }
-
-      interface ProgressData {
-        error?: string;
-        status?: string;
-        files?: ProgressFileData[];
-      }
-
       interface HuggingFaceImportParams {
         modelId: string;
         destinationType: 's3' | 'local';
@@ -1871,156 +1844,10 @@ const StorageBrowser: React.FC = () => {
       if (exclude.length > 0) params.exclude = exclude;
 
       const response = await apiClient.post(`/objects/huggingface-import`, params);
-      const _sseUrl = `${config.backend_api_url}${response.data.sseUrl}`;
-      const jobId = response.data.jobId;
-
-      // Store job ID for cancellation
-      setCurrentImportJobId(jobId);
-
-      let reconnectAttempts = 0;
-      const maxReconnectAttempts = 5;
-
-      const connectToProgressStream = () => {
-        // Close existing EventSource if any
-        if (modelImportEventSource.current) {
-          modelImportEventSource.current.close();
-        }
-
-        // Set up SSE for progress tracking with new transfer queue format
-        // Use one-time ticket for SSE authentication
-        createAuthenticatedEventSource(jobId, 'transfer')
-          .then((eventSource) => {
-            modelImportEventSource.current = eventSource;
-
-            eventSource.onmessage = (event) => {
-              const data: ProgressData = JSON.parse(event.data);
-
-              // Handle error in job data
-              if (data.error) {
-                console.error('Job error:', data.error);
-                notifyWarning(t('notifications.modelImport.error'), data.error);
-                eventSource.close();
-                modelImportEventSource.current = null;
-                return;
-              }
-
-              // New format: { jobId, status, progress, files: [{file, loaded, total, status, error}] }
-              const { status: jobStatus, files } = data;
-
-              // Initialize modelFiles array with file names if empty
-              if (files && modelFiles.length === 0) {
-                // Extract just the filename from destination path for display
-                setModelFiles(
-                  files.map((f: ProgressFileData) => {
-                    const destPath = f.file;
-                    // destPath format: "s3:bucket/path/filename" or "local:loc/path/filename"
-                    return destPath.split('/').pop() || destPath;
-                  }),
-                );
-              }
-
-              // Update progress for each file
-              if (files) {
-                files.forEach((fileData: ProgressFileData) => {
-                  const { file: destPath, loaded, total, status: fileStatus, error } = fileData;
-
-                  // Extract filename from destination path for progress key
-                  const fileName = destPath.split('/').pop() || destPath;
-
-                  if (error) {
-                    // Don't show notifications for user-initiated cancellations
-                    if (error !== 'Cancelled by user') {
-                      notifyWarning(
-                        t('notifications.modelImport.error'),
-                        t('notifications.modelImport.fileError', { fileName, error }),
-                      );
-                    }
-                    return;
-                  }
-
-                  if (loaded !== undefined && total !== undefined && total > 0) {
-                    const percentage = Math.round((loaded / total) * 100);
-                    updateS3Progress(fileName, percentage, fileStatus || 'downloading');
-                  }
-                });
-              }
-
-              // Check if job completed
-              if (jobStatus === 'completed' || jobStatus === 'failed' || jobStatus === 'cancelled') {
-                eventSource.close();
-                modelImportEventSource.current = null;
-
-                if (jobStatus === 'completed') {
-                  // Clear job ID
-                  setCurrentImportJobId(null);
-
-                  notifySuccess(
-                    t('notifications.modelImport.success'),
-                    t('notifications.modelImport.successMessage', { modelName }),
-                  );
-                  handleImportModelClose(_event);
-                  // Refresh file browser to show imported model
-                  reloadFiles();
-                } else if (jobStatus === 'failed') {
-                  // Clear job ID
-                  setCurrentImportJobId(null);
-
-                  notifyWarning(
-                    t('notifications.modelImport.failed'),
-                    t('notifications.modelImport.failedMessage', { modelName }),
-                  );
-                } else if (jobStatus === 'cancelled') {
-                  // Job was cancelled - don't clear jobId yet as we might need it for cleanup
-                  // It will be cleared after user makes cleanup decision
-                  notifyInfo(
-                    t('notifications.modelImport.cancelled'),
-                    t('notifications.modelImport.cancelledMessage', { modelName }),
-                  );
-                }
-              }
-            };
-
-            eventSource.onerror = () => {
-              eventSource.close();
-              modelImportEventSource.current = null;
-
-              // Check if all files completed successfully before attempting reconnection
-              const allCompleted =
-                modelFiles.length > 0 &&
-                modelFiles.every((file) => {
-                  return uploadToS3Percentages[file]?.status === 'completed';
-                });
-
-              if (allCompleted) {
-                // All files completed, no need to show error or reconnect
-                return;
-              }
-
-              // Attempt to reconnect with exponential backoff
-              if (reconnectAttempts < maxReconnectAttempts) {
-                const backoffDelay = Math.min(1000 * Math.pow(2, reconnectAttempts), 30000);
-                reconnectAttempts++;
-
-                setTimeout(() => {
-                  connectToProgressStream();
-                }, backoffDelay);
-              } else {
-                // Max reconnection attempts reached
-                notifyWarning(t('notifications.connectionError.title'), t('notifications.connectionError.lost'));
-              }
-            };
-          })
-          .catch((error) => {
-            console.error('[StorageBrowser] Failed to create HuggingFace import SSE:', error);
-            notifyError(
-              t('notifications.connectionError.title'),
-              error.message || t('notifications.connectionError.message'),
-            );
-          });
-      };
-
-      // Start the initial connection
-      connectToProgressStream();
+      importedModel.current = modelName;
+      reportedErrors.current.clear();
+      // Its progress is followed from here on by useImportProgress
+      setCurrentImportJobId(response.data.jobId);
 
       if (response.data.excludedCount > 0) {
         notifySuccess(
@@ -2058,12 +1885,6 @@ const StorageBrowser: React.FC = () => {
       // Cancel the job via API
       await apiClient.delete(`/transfer/${currentImportJobId}`);
 
-      // Close EventSource
-      if (modelImportEventSource.current) {
-        modelImportEventSource.current.close();
-        modelImportEventSource.current = null;
-      }
-
       // Fetch job details to show user what was downloaded
       const jobInfoResponse = await apiClient.get(`/transfer/${currentImportJobId}`);
       setCancelledJobInfo(jobInfoResponse.data);
@@ -2099,7 +1920,7 @@ const StorageBrowser: React.FC = () => {
       setShowCleanupDialog(false);
       setCancelledJobInfo(null);
       setCurrentImportJobId(null);
-      handleImportModelClose({} as React.MouseEvent);
+      handleImportModelClose();
       return;
     }
 
@@ -2130,9 +1951,72 @@ const StorageBrowser: React.FC = () => {
       setShowCleanupDialog(false);
       setCancelledJobInfo(null);
       setCurrentImportJobId(null);
-      handleImportModelClose({} as React.MouseEvent);
+      handleImportModelClose();
     }
   };
+
+  useImportProgress(currentImportJobId, isImportModelModalOpen, showCleanupDialog, {
+    onFiles: (importFiles) => {
+      // The file names, out of destinations like "s3:bucket/path/file" or "local:loc/path/file"
+      setModelFiles(importFiles.map((f) => f.file.split('/').pop() || f.file));
+      importFiles.forEach(({ file, loaded, total, status, error }) => {
+        const fileName = file.split('/').pop() || file;
+        if (error) {
+          // Not for a cancellation by the user, and once per file
+          if (error !== 'Cancelled by user' && !reportedErrors.current.has(file)) {
+            reportedErrors.current.add(file);
+            notifyWarning(
+              t('notifications.modelImport.error'),
+              t('notifications.modelImport.fileError', { fileName, error }),
+            );
+          }
+          return;
+        }
+        if (loaded !== undefined && total !== undefined && total > 0) {
+          updateS3Progress(fileName, Math.round((loaded / total) * 100), status || 'transferring');
+        }
+      });
+    },
+    onEnd: (status, endedUnseen) => {
+      const name = importedModel.current;
+      if (status === 'completed') {
+        setCurrentImportJobId(null);
+        notifySuccess(
+          t('notifications.modelImport.success'),
+          t('notifications.modelImport.successMessage', { modelName: name }),
+        );
+        if (endedUnseen) {
+          // The dialog was opened for something else: clear the old bars and leave it open
+          setModelFiles([]);
+          setUploadToS3Percentages({});
+        } else if (isImportModelModalOpen) {
+          handleImportModelClose();
+        }
+        // Refresh file browser to show imported model
+        reloadFiles();
+      } else if (status === 'failed') {
+        setCurrentImportJobId(null);
+        notifyWarning(
+          t('notifications.modelImport.failed'),
+          t('notifications.modelImport.failedMessage', { modelName: name }),
+        );
+      } else {
+        // The job id stays: the cleanup after a cancellation needs it, and clears it
+        notifyInfo(
+          t('notifications.modelImport.cancelled'),
+          t('notifications.modelImport.cancelledMessage', { modelName: name }),
+        );
+      }
+    },
+    onGone: (reason) => {
+      setCurrentImportJobId(null);
+      notifyWarning(t('notifications.modelImport.error'), reason);
+    },
+    onConnectFailed: () =>
+      notifyError(t('notifications.connectionError.title'), t('notifications.connectionError.message')),
+    onConnectionLost: () =>
+      notifyWarning(t('notifications.connectionError.title'), t('notifications.connectionError.lost')),
+  });
 
   const handleLoadMore = React.useCallback(() => {
     if (!isTruncated || isLoadingMore || !selectedLocation || listRequest.current.pending) {

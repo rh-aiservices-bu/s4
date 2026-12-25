@@ -74,6 +74,12 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
   const [jobStatus, setJobStatus] = React.useState<'active' | 'completed' | 'failed' | 'cancelled'>('active');
   const [showCancelConfirmation, setShowCancelConfirmation] = React.useState(false);
 
+  // Read when the stream needs them: a new function from the parent must not open another stream
+  const onCloseRef = React.useRef(onClose);
+  onCloseRef.current = onClose;
+  const tRef = React.useRef(t);
+  tRef.current = t;
+
   // Calculate selection summary with expanded file count
   // Uses React.useMemo to recalculate when transfers update (reactive to SSE events)
   const selectionSummary = React.useMemo(() => {
@@ -104,14 +110,29 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
 
     // Use one-time ticket for SSE authentication (secure, prevents URL logging)
     let eventSource: EventSource | null = null;
+    let isLeft = false;
+    let autoClose: number | undefined;
+    const translate = (key: string, options?: Record<string, unknown>) => tRef.current(key, options ?? {});
 
     createAuthenticatedEventSource(jobId, 'transfer')
       .then((es) => {
+        // The dialog or the page may have gone while the ticket was asked for
+        if (isLeft) {
+          es.close();
+          return;
+        }
         eventSource = es;
 
         eventSource.onmessage = (event) => {
           try {
-            const data: JobProgressEvent = JSON.parse(event.data);
+            const data: JobProgressEvent & { error?: string } = JSON.parse(event.data);
+
+            // The server's answer for a job that it does not have
+            if (data.error && !data.files) {
+              eventSource?.close();
+              notifyError(translate('progress.notifications.connectionError.title'), data.error);
+              return;
+            }
 
             // Update all files from the job update
             setTransfers((prev) => {
@@ -136,20 +157,18 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
               // Emit notification for job completion
               if (data.status === 'completed') {
                 notifySuccess(
-                  t('progress.notifications.completed.title'),
-                  t('progress.notifications.completed.message', { count: data.progress.completedFiles }),
+                  translate('progress.notifications.completed.title'),
+                  translate('progress.notifications.completed.message', { count: data.progress.completedFiles }),
                 );
 
                 // Auto-close modal on successful completion (all files transferred, no failures)
                 if (data.progress.failedFiles === 0) {
-                  setTimeout(() => {
-                    onClose();
-                  }, 2000);
+                  autoClose = window.setTimeout(() => onCloseRef.current(), 2000);
                 }
               } else if (data.status === 'failed') {
                 notifyError(
-                  t('progress.notifications.failed.title'),
-                  t('progress.notifications.failed.message', { count: data.progress.failedFiles }),
+                  translate('progress.notifications.failed.title'),
+                  translate('progress.notifications.failed.message', { count: data.progress.failedFiles }),
                 );
               }
             }
@@ -164,8 +183,8 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
           console.error('[TransferProgress] EventSource URL:', eventSource?.url);
 
           notifyError(
-            t('progress.notifications.connectionError.title'),
-            t('progress.notifications.connectionError.message'),
+            translate('progress.notifications.connectionError.title'),
+            translate('progress.notifications.connectionError.message'),
           );
           eventSource?.close();
         };
@@ -175,14 +194,20 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
         };
       })
       .catch((error) => {
+        if (isLeft) return;
         console.error('[TransferProgress] Failed to create SSE connection:', error);
-        notifyError('Connection error', error.message || 'Failed to establish transfer progress connection');
+        notifyError(
+          translate('progress.notifications.connectionError.title'),
+          translate('progress.notifications.connectionError.message'),
+        );
       });
 
     return () => {
+      isLeft = true;
+      window.clearTimeout(autoClose);
       eventSource?.close();
     };
-  }, [jobId, onClose, t]);
+  }, [jobId]);
 
   const handleCancelClick = () => {
     setShowCancelConfirmation(true);

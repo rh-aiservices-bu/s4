@@ -449,6 +449,9 @@ S4 can import models directly from HuggingFace Hub.
 6. **Exclude patterns (optional)**: comma-separated globs dropped from the download,
    e.g. `*.bin, *.pth`; exclude patterns win over include patterns
 
+Closing the dialog does not stop the import. Open it again to see the progress or to cancel; the end of the import
+is reported either way, and the Transfers view lists it.
+
 > **Note**: When patterns are used, the import notification reports how many of the model's files were selected; the Transfers view shows the same counts per job.
 
 ### Using Tokens for Private/Gated Models

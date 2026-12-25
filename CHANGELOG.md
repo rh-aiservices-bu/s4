@@ -81,6 +81,10 @@ Upgrading from 0.4.x or 0.5.0: read
 
 ### Fixed
 
+- The progress streams of the Hugging Face import and of the transfer dialog are closed with their dialog, when the
+  page is left and after the job has ended, and are not opened again. Opening the import dialog again shows the
+  progress; while it is closed, the end of the import is still reported.
+- Watching a transfer that the server no longer knows no longer breaks the page.
 - A folder made on S3 with "Create Folder" no longer shows its `.s3keep` marker as a file when opened. The API still
   lists it, and a `.s3keep` file with content is still shown.
 - **Storage browser search**: clearing a search brings the whole list back; before, the page could say that the
