@@ -1,4 +1,5 @@
 import { S3Client } from '@aws-sdk/client-s3';
+import { SNSClient } from '@aws-sdk/client-sns';
 import { NodeJsClient } from '@smithy/types';
 import { NodeHttpHandler } from '@aws-sdk/node-http-handler';
 import { HttpProxyAgent } from 'http-proxy-agent';
@@ -99,6 +100,7 @@ let md5WarningLogged = false;
  * - Applies MD5 body checksum plugin for DELETE operations
  * - Minio requires Content-MD5 header for bulk delete operations
  *
+ * @param requestHandler - HTTP handler to use; the SNS client shares it
  * @returns Configured S3Client instance ready for use
  *
  * @example
@@ -109,20 +111,47 @@ let md5WarningLogged = false;
  * const response = await client.send(new ListBucketsCommand({}));
  * ```
  */
-export const initializeS3Client = (): S3Client => {
+export const initializeS3Client = (requestHandler: NodeHttpHandler = createRequestHandler()): S3Client => {
   const s3ClientOptions: any = {
-    region: region,
-    endpoint: endpoint,
+    ...getClientOptions(),
     forcePathStyle: true,
-    credentials: {
-      accessKeyId: accessKeyId,
-      secretAccessKey: secretAccessKey,
-    },
-    // AWS SDK retry configuration
-    maxAttempts: 5, // Retry up to 5 times
-    retryMode: 'adaptive', // Adaptive retry mode with exponential backoff
+    requestHandler,
   };
 
+  const client = new S3Client(s3ClientOptions) as NodeJsClient<S3Client>;
+
+  // Apply MD5 checksum middleware for Minio compatibility
+  // Minio requires Content-MD5 header for DELETE operations (both single and bulk)
+  // This middleware automatically adds Content-MD5 to operations that support it
+  if (isMd5Available(client.config.md5)) {
+    client.middlewareStack.use(getApplyMd5BodyChecksumPlugin(client.config));
+  } else if (!md5WarningLogged) {
+    md5WarningLogged = true;
+    logger.warn('Content-MD5 checksum disabled: the configured MD5 hasher is unavailable in this runtime');
+  }
+
+  return client;
+};
+
+/**
+ * Settings shared by the S3 and SNS clients, read from the current configuration
+ */
+const getClientOptions = () => ({
+  region: region,
+  endpoint: endpoint,
+  credentials: {
+    accessKeyId: accessKeyId,
+    secretAccessKey: secretAccessKey,
+  },
+  // AWS SDK retry configuration
+  maxAttempts: 5, // Retry up to 5 times
+  retryMode: 'adaptive', // Adaptive retry mode with exponential backoff
+});
+
+/**
+ * Create the HTTP handler (connection pooling, timeouts, proxy support)
+ */
+const createRequestHandler = (): NodeHttpHandler => {
   // HTTP agent configuration for connection pooling and keep-alive
   const agentOptions: http.AgentOptions = {
     keepAlive: true, // Reuse TCP connections
@@ -160,29 +189,59 @@ export const initializeS3Client = (): S3Client => {
   }
 
   // Always configure request handler with connection pooling and timeouts
-  s3ClientOptions.requestHandler = new NodeHttpHandler({
+  return new NodeHttpHandler({
     connectionTimeout: 5000, // 5 second connection timeout
     requestTimeout: 300000, // 5 minute request timeout (for large files)
     httpAgent: agentConfig.httpAgent,
     httpsAgent: agentConfig.httpsAgent,
   });
-
-  const client = new S3Client(s3ClientOptions) as NodeJsClient<S3Client>;
-
-  // Apply MD5 checksum middleware for Minio compatibility
-  // Minio requires Content-MD5 header for DELETE operations (both single and bulk)
-  // This middleware automatically adds Content-MD5 to operations that support it
-  if (isMd5Available(client.config.md5)) {
-    client.middlewareStack.use(getApplyMd5BodyChecksumPlugin(client.config));
-  } else if (!md5WarningLogged) {
-    md5WarningLogged = true;
-    logger.warn('Content-MD5 checksum disabled: the configured MD5 hasher is unavailable in this runtime');
-  }
-
-  return client;
 };
 
-let s3Client = initializeS3Client();
+let s3Client: S3Client;
+let snsClient: SNSClient;
+
+/**
+ * (Re)create the S3 and SNS clients from the current configuration.
+ * The SNS client manages the topics used by bucket notifications and always
+ * points at the same server, with the same credentials, as the S3 client.
+ */
+const initializeClients = (): void => {
+  const requestHandler = createRequestHandler();
+  s3Client = initializeS3Client(requestHandler);
+  snsClient = new SNSClient({ ...getClientOptions(), requestHandler });
+};
+
+initializeClients();
+
+/**
+ * Tell whether an S3 endpoint is S4's own built-in RGW.
+ *
+ * Only plain HTTP on port 7480 of a loopback host counts. Anything else,
+ * including the same server reached by service name or a remapped port, is
+ * treated as an external S3 server.
+ *
+ * @param url - S3 endpoint URL
+ * @returns true for the built-in engine, false otherwise or if unparsable
+ */
+export const isLocalRgwEndpoint = (url: string): boolean => {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  const { protocol, port, hostname, pathname, search, hash, username, password } = parsed;
+  return (
+    protocol === 'http:' &&
+    port === '7480' &&
+    (hostname === 'localhost' || hostname === '[::1]' || /^127\.\d+\.\d+\.\d+$/.test(hostname)) &&
+    pathname === '/' &&
+    !search &&
+    !hash &&
+    !username &&
+    !password
+  );
+};
 
 /**
  * Update S3 configuration at runtime
@@ -229,8 +288,8 @@ export const updateS3Config = (
   endpoint = newEndpoint;
   defaultBucket = newDefaultBucket;
 
-  // Reinitialize the S3 client
-  s3Client = initializeS3Client();
+  // Reinitialize the clients
+  initializeClients();
 };
 
 /**
@@ -247,6 +306,7 @@ export const updateS3Config = (
  *   - endpoint: S3 endpoint URL
  *   - defaultBucket: Default bucket name (may be empty)
  *   - s3Client: Configured S3Client instance
+ *   - snsClient: SNSClient for the same server and credentials
  *
  * @example
  * ```typescript
@@ -265,6 +325,7 @@ export const getS3Config = (): any => {
     endpoint,
     defaultBucket,
     s3Client,
+    snsClient,
   };
 };
 
@@ -362,7 +423,7 @@ export const updateProxyConfig = (newHttpProxy: string, newHttpsProxy: string): 
   httpProxy = newHttpProxy;
   httpsProxy = newHttpsProxy;
   // Reinitialize clients that depend on proxy settings
-  s3Client = initializeS3Client();
+  initializeClients();
 };
 
 /**

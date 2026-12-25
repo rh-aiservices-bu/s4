@@ -31,6 +31,7 @@
     "test:fix": "eslint --ext .json,.js,.ts src/plugins src/routes src/utils --fix",
     "test:type-check": "tsc --noEmit",
     "test:jest": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --coverage",
+    "test:integration": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --config jest.integration.config.js",
     "server": "NODE_ENV=production node ./dist/server.js",
     "tsc": "tsc -p .",
     "tsc:prod": "tsc -p tsconfig.prod.json",
@@ -41,6 +42,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1193.0",
+    "@aws-sdk/client-sns": "3.1193.0",
     "@aws-sdk/lib-storage": "3.1193.0",
     "@aws-sdk/middleware-apply-body-checksum": "3.374.0",
     "@aws-sdk/node-http-handler": "^3.374.0",
