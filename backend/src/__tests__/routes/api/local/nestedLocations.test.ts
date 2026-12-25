@@ -62,6 +62,21 @@ describe('Local storage locations inside one another', () => {
     expect((await remove(location, name)).statusCode).toBe(200);
   });
 
+  it('keeps a folder through which a location is reached by a link that leads elsewhere', async () => {
+    const elsewhere = path.join(root, 'elsewhere');
+    fs.mkdirSync(elsewhere);
+    fs.mkdirSync(path.join(outer, 'linked'));
+    const link = path.join(outer, 'linked/l');
+    fs.symlinkSync(elsewhere, link);
+    updateLocalStoragePaths([outer, link]);
+
+    const response = await remove('local-0', 'linked');
+
+    expect(response.statusCode).toBe(400);
+    expect(fs.lstatSync(link).isSymbolicLink()).toBe(true);
+    expect(await findNestedLocations([outer, link])).toEqual([{ outer, inner: link }]);
+  });
+
   it('reports each pair', async () => {
     const paths = [path.join(outer, 'sub'), outer, `${outer}-other`, outer];
 
