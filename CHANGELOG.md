@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **Authentication bypass**: with login enabled, some API routes (including settings, buckets and notifications)
+  could be reached without a token, through alternative spellings of the URL and through malformed request
+  parameters. SSE tickets were also not reliably limited to the progress endpoint they were issued for. All releases
+  from 0.2.2 to 0.5.0 are affected. Filtering URLs in a reverse proxy is not a sufficient workaround.
+  If you ran an affected version with login enabled (`UI_USERNAME`/`UI_PASSWORD` or `DISABLE_AUTH=false`) where
+  untrusted clients could reach the UI:
+  - upgrade;
+  - replace the saved Hugging Face token and any credentials in the proxy URLs, which were returned unmasked;
+  - check the S3 and proxy settings, notifications and buckets for unexpected changes.
+
 ### Added
 
 - **Native bucket notifications**: rules are stored and delivered by the storage engine

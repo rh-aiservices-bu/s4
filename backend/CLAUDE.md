@@ -146,8 +146,11 @@ S4 supports optional JWT-based authentication (see root [CLAUDE.md](../CLAUDE.md
 **Global Auth Hook** (`src/app.ts`):
 
 - Runs on `onRequest` lifecycle for all `/api` routes
-- **Skips OPTIONS requests** - Lets CORS plugin handle preflight requests
-- **Skips public routes** - `/api/auth/info`, `/api/auth/login`, `GET /api` (health check)
+- **Decides from the matched route** (`request.routeOptions.url`), never from the raw `request.url`: the router
+  percent-decodes before matching, so the two can disagree. Apply the same rule to any new security decision
+- **CORS preflight** - Matches the CORS plugin's `*` route, which is not an API route
+- **Skips public routes** - `/api/auth/info`, `/api/auth/login`, `/api` (health check), `/api/github/repo-info`.
+  Making another route public also requires updating `src/__tests__/security/apiAuth.test.ts`
 - Calls `authenticateUser()` from `src/plugins/auth.ts` for protected routes
 
 **JWT Flow**:

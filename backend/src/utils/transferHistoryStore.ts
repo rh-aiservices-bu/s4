@@ -63,6 +63,8 @@ export interface TransferHistoryRecord {
 
 let cache: TransferHistoryStoreData | null = null;
 let warned = false;
+// The load in flight, shared by every caller that arrives before the cache is filled
+let loading: Promise<TransferHistoryStoreData> | null = null;
 
 // Promise-based mutex to serialize write operations
 let writeLock: Promise<void> = Promise.resolve();
@@ -93,11 +95,7 @@ function warnOnce(message: string, err: unknown): void {
   logger.warn({ error: err instanceof Error ? err.message : String(err) }, message);
 }
 
-async function readStore(): Promise<TransferHistoryStoreData> {
-  if (cache) {
-    return cache;
-  }
-
+async function loadStoreFile(): Promise<TransferHistoryStoreData> {
   try {
     const data = await fs.readFile(STORE_PATH, 'utf-8');
     const parsed = JSON.parse(data) as TransferHistoryStoreData;
@@ -110,6 +108,22 @@ async function readStore(): Promise<TransferHistoryStoreData> {
   }
 
   return cache;
+}
+
+/**
+ * Return the cached store, loading it on first use. Readers do not take the
+ * write lock, so overlapping callers must share one load: a second one
+ * finishing late would replace a newer cache with the old file contents.
+ */
+async function readStore(): Promise<TransferHistoryStoreData> {
+  if (cache) {
+    return cache;
+  }
+
+  loading ??= loadStoreFile().finally(() => {
+    loading = null;
+  });
+  return loading;
 }
 
 /**

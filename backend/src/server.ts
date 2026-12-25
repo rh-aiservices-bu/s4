@@ -8,6 +8,7 @@ import fs from 'fs';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import { getCorsConfig } from './config/cors';
+import { isHealthCheckRequest } from './utils/healthCheck';
 import { getLocalStoragePaths } from './utils/config';
 import { getStorageLocations } from './utils/localStorage';
 import { migrateNotifications } from './utils/notificationMigration';
@@ -34,25 +35,9 @@ const app = fastify({
   maxParamLength: 1000,
 });
 
-// Helper to check if request is a health check probe or idle culler request
-const isHealthCheckRequest = (url: string | undefined, method: string): boolean => {
-  if (method !== 'GET' || !url) {
-    return false;
-  }
-  // OpenShift liveness/readiness probes
-  if (url.endsWith('/api')) {
-    return true;
-  }
-  // Idle culler mechanism endpoints
-  if (url.endsWith('/api/kernels') || url.endsWith('/api/terminals')) {
-    return true;
-  }
-  return false;
-};
-
 // Custom request logging hook - filters out health check requests
 app.addHook('onRequest', async (request, _reply) => {
-  const isHealthCheck = isHealthCheckRequest(request.url, request.method);
+  const isHealthCheck = isHealthCheckRequest(request.routeOptions.url, request.method, request.url);
   if (!isHealthCheck || LOG_HEALTH_CHECKS) {
     request.log.info(
       {
@@ -68,7 +53,7 @@ app.addHook('onRequest', async (request, _reply) => {
 
 // Custom response logging hook - filters out health check requests
 app.addHook('onResponse', async (request, reply) => {
-  const isHealthCheck = isHealthCheckRequest(request.url, request.method);
+  const isHealthCheck = isHealthCheckRequest(request.routeOptions.url, request.method, request.url);
   if (!isHealthCheck || LOG_HEALTH_CHECKS) {
     request.log.info(
       {
