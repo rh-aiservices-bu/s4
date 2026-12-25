@@ -9,7 +9,8 @@ import fastifyAccepts from '@fastify/accepts';
 import { FastifySSEPlugin } from 'fastify-sse-v2';
 import { FastifyInstance } from 'fastify/types/instance';
 import type { FastifyReply } from 'fastify';
-import { authenticateUser, isPublicRoute } from './plugins/auth';
+import { authenticateUser } from './plugins/auth';
+import { isProtectedRoute, isPublicRoute } from './utils/authConfig';
 import { transferQueue } from './utils/transferQueue';
 import { attachTransferHistoryRecorder } from './utils/transferHistoryStore';
 import 'dotenv/config';
@@ -69,36 +70,31 @@ export const initializeApp = async (fastify: FastifyInstance, opts: any): Promis
   // Global authentication hook for API routes
   // This runs before all route handlers to enforce authentication
   fastify.addHook('onRequest', async (request, reply) => {
-    // Skip OPTIONS preflight requests - let CORS plugin handle them
-    if (request.method === 'OPTIONS') {
-      return;
+    if (!request.is404) {
+      // Decide from the route the router matched, never from the raw URL
+      const route = request.routeOptions.url;
+      if (route !== undefined && !isProtectedRoute(route, NB_PREFIX)) {
+        return;
+      }
+    } else {
+      // No route matched: only the not-found handler runs, which serves the public
+      // index.html. This raw path check protects nothing; it only keeps the 401
+      // response for unknown API paths.
+      if (request.method === 'OPTIONS') {
+        return;
+      }
+      let urlPath = request.url;
+      if (NB_PREFIX && urlPath.startsWith(NB_PREFIX)) {
+        urlPath = urlPath.substring(NB_PREFIX.length);
+      }
+      if (!urlPath.startsWith('/api') || isPublicRoute(urlPath)) {
+        return;
+      }
     }
 
-    // Get the URL path, stripping the NB_PREFIX if present
-    let urlPath = request.url;
-    if (NB_PREFIX && urlPath.startsWith(NB_PREFIX)) {
-      urlPath = urlPath.substring(NB_PREFIX.length);
-    }
-
-    // Only apply authentication to API routes
-    if (!urlPath.startsWith('/api')) {
-      return;
-    }
-
-    // Skip authentication for public routes (auth info, login)
-    if (isPublicRoute(urlPath)) {
-      return;
-    }
-
-    // If authentication is not enabled, skip the check
-    // The authenticateUser function handles this internally by creating a mock user
-    // but we call it anyway for consistency
-    try {
-      await authenticateUser(request, reply);
-    } catch (error) {
-      request.log.error(error, 'Authentication error');
-      // Don't re-throw - authenticateUser already sent error response
-    }
+    // Allows the request through when authentication is disabled. Errors are not
+    // caught: an unexpected failure must reject the request, not let it continue.
+    await authenticateUser(request, reply);
   });
 
   // Register routes with prefix if NB_PREFIX is set
