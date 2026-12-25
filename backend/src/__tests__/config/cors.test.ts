@@ -47,6 +47,13 @@ describe('ALLOWED_ORIGINS', () => {
     expect(await allowedFor(value, 'https://other.example.org', method)).toBeUndefined();
   });
 
+  it.each([undefined, 'https://a.example.com'])('lets other origins read the download file name with %j', (value) => {
+    if (value === undefined) delete process.env.ALLOWED_ORIGINS;
+    else process.env.ALLOWED_ORIGINS = value;
+
+    expect(getCorsConfig()).toMatchObject({ exposedHeaders: ['Content-Disposition'], credentials: true });
+  });
+
   it('allows nothing for an entry that is not an origin', async () => {
     const value = 'localhost:9000,https://a.example.com/path,https://a.example.com?x';
 

@@ -133,9 +133,7 @@ request per file.
 
 ```json
 {
-  "message": "Upload successful",
-  "key": "models/config.json",
-  "bucket": "my-bucket"
+  "message": "Object uploaded successfully"
 }
 ```
 

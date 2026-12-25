@@ -1,3 +1,5 @@
+import { FastifyCorsOptions } from '@fastify/cors';
+
 /**
  * Which other origins a browser may let call the API. The UI itself is served from the same
  * origin as the API and needs none of this.
@@ -46,13 +48,13 @@ export const getAllowedOrigins = (value = process.env.ALLOWED_ORIGINS): AllowedO
   return allowed;
 };
 
-export const getCorsConfig = () => {
+export const getCorsConfig = (): FastifyCorsOptions => {
   const allowed = getAllowedOrigins();
   return {
-    origin: allowed ? allowed.origins : true,
-    credentials: true, // Allow cookies to be sent
+    origin: allowed ? allowed.origins : true, // true reflects the request origin (secure with JWT auth)
+    credentials: true,
     methods: ['GET', 'PUT', 'POST', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'Cookie'],
-    exposedHeaders: ['Set-Cookie'], // Expose Set-Cookie header
+    exposedHeaders: ['Content-Disposition'],
   };
 };
