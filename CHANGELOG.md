@@ -198,7 +198,7 @@ Upgrading from 0.4.x or 0.5.0: read
 - Deleting in local storage lowered the upload quota's count by files that had never been added to it, and by one
   too many for a folder. Only what uploads added is now freed. The quota (10,000 files and 100 GB uploaded since the
   server started) is now documented.
-- Uploads and transfers of files above about 1 MiB to an `http://` S3 endpoint through a proxy failed
+- Uploads and transfers of files of 2 MiB or more to an `http://` S3 endpoint through a proxy failed
   (`XAmzContentSHA256Mismatch`, shown as an unknown error).
 - A failed Hugging Face model lookup or token check now logs its status and reason.
 
