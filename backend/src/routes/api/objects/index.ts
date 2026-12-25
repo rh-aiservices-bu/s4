@@ -58,6 +58,7 @@ import { BucketParams, ObjectParams, ObjectPrefixParams, ObjectQueryParams, Obje
 import { handleS3Error } from '../../../utils/errorHandler';
 import { isInvalidObjectName, relativeNameError, unusableNameError } from '../../../utils/objectNames';
 import { putObjectTagsSchema } from '../../../schemas';
+import { explainLongName, isNameTooLong, LONG_NAME_MESSAGE } from '../../../utils/longName';
 
 const pipelineAsync = promisify(pipeline);
 
@@ -175,6 +176,19 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     reply.send(payload);
   };
 
+  // Names are compared whatever their case, and whether an accent is one character or two. Upper then
+  // lower case also matches "ß" with "SS"; the two Greek lower-case sigmas count as one, and the dot
+  // that lower-casing "İ" leaves on the "i" is dropped. The page filters the same way
+  const foldName = (name: string): string =>
+    name
+      .toLowerCase()
+      .toUpperCase()
+      .toLowerCase()
+      .replace(/ς/g, 'σ')
+      .normalize('NFD')
+      .replace(/i\u0307/g, 'i')
+      .normalize('NFC');
+
   const applyFilter = (
     Contents: any[] | undefined,
     CommonPrefixes: any[] | undefined,
@@ -183,8 +197,8 @@ export default async (fastify: FastifyInstance): Promise<void> => {
   ) => {
     const matchFn =
       mode === 'startsWith'
-        ? (text: string) => text.toLowerCase().startsWith(qLower)
-        : (text: string) => text.toLowerCase().includes(qLower);
+        ? (text: string) => foldName(text).startsWith(qLower)
+        : (text: string) => foldName(text).includes(qLower);
 
     const filteredObjects = Contents?.filter((o) => {
       const key: string = o.Key || '';
@@ -202,7 +216,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
   const computeMatchRanges = (leaf: string, qLower: string): [number, number][] => {
     const ranges: [number, number][] = [];
     if (!qLower) return ranges;
-    const leafLower = leaf.toLowerCase();
+    const leafLower = foldName(leaf);
     let idx = 0;
     while (idx <= leafLower.length) {
       const found = leafLower.indexOf(qLower, idx);
@@ -249,49 +263,59 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     mode: 'startsWith' | 'contains' = 'contains',
   ) => {
     let nextToken: string | undefined = continuationToken || undefined;
-    let aggregatedObjects: any[] = [];
+    const aggregatedObjects: any[] = [];
     const aggregatedPrefixes: any[] = [];
     let underlyingTruncated = false;
     let lastUnderlyingToken: string | undefined = undefined;
     let pagesScanned = 0;
+    let limitReached = false;
 
-    while (pagesScanned < MAX_CONTAINS_SCAN_PAGES) {
-      const page = await s3Client.send(
+    const listPage = (token: string | undefined, maxKeys: number) =>
+      s3Client.send(
         new ListObjectsV2Command({
           Bucket: bucketName,
           Delimiter: '/',
           Prefix: decoded_prefix || undefined,
-          ContinuationToken: nextToken,
-          MaxKeys: DEFAULT_MAX_KEYS,
+          ContinuationToken: token,
+          MaxKeys: maxKeys,
         }),
       );
+
+    while (pagesScanned < MAX_CONTAINS_SCAN_PAGES) {
+      let page = await listPage(nextToken, DEFAULT_MAX_KEYS);
+      let { filteredObjects, filteredPrefixes } = applyFilter(page.Contents, page.CommonPrefixes, qLower, mode);
+      const room = effectiveMaxKeys - aggregatedObjects.length;
+      // The token can only stand after a whole page, so a match cut off here would never be found.
+      // Ask for a page that fits instead.
+      if ((filteredObjects?.length ?? 0) > room) {
+        page = await listPage(nextToken, room);
+        ({ filteredObjects, filteredPrefixes } = applyFilter(page.Contents, page.CommonPrefixes, qLower, mode));
+        limitReached = true;
+      }
       pagesScanned += 1;
-      const { filteredObjects, filteredPrefixes } = applyFilter(page.Contents, page.CommonPrefixes, qLower, mode);
       if (filteredObjects) aggregatedObjects.push(...filteredObjects);
-      if (filteredPrefixes) aggregatedPrefixes.push(...filteredPrefixes);
+      // The engine can send the last subfolder of a page again on the next one
+      for (const prefix of filteredPrefixes ?? []) {
+        if (!aggregatedPrefixes.some((known) => known.Prefix === prefix.Prefix)) aggregatedPrefixes.push(prefix);
+      }
       underlyingTruncated = !!page.IsTruncated;
       lastUnderlyingToken = page.NextContinuationToken || undefined;
 
-      if (aggregatedObjects.length >= effectiveMaxKeys) break; // reached collection goal
+      if (limitReached || aggregatedObjects.length >= effectiveMaxKeys) break; // reached collection goal
       if (!underlyingTruncated || !page.NextContinuationToken) break; // exhausted bucket
       nextToken = page.NextContinuationToken;
     }
 
-    if (aggregatedObjects.length > effectiveMaxKeys) {
-      aggregatedObjects = aggregatedObjects.slice(0, effectiveMaxKeys);
-    }
-
     let scanStoppedReason: 'maxKeysReached' | 'bucketExhausted' | 'scanCap';
-    if (pagesScanned >= MAX_CONTAINS_SCAN_PAGES && underlyingTruncated && aggregatedObjects.length < effectiveMaxKeys) {
-      scanStoppedReason = 'scanCap';
-    } else if (aggregatedObjects.length >= effectiveMaxKeys) {
+    if (limitReached || aggregatedObjects.length >= effectiveMaxKeys) {
       scanStoppedReason = 'maxKeysReached';
+    } else if (underlyingTruncated) {
+      scanStoppedReason = 'scanCap';
     } else {
       scanStoppedReason = 'bucketExhausted';
     }
 
-    const morePossible =
-      underlyingTruncated && (aggregatedObjects.length >= effectiveMaxKeys || scanStoppedReason === 'scanCap');
+    const morePossible = underlyingTruncated;
     const responseToken = morePossible ? lastUnderlyingToken || null : null;
 
     return {
@@ -380,7 +404,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       return;
     }
 
-    const qLower = (q as string).toLowerCase();
+    const qLower = foldName(q as string);
 
     if (requestedMode === 'startsWith') {
       try {
@@ -886,6 +910,8 @@ export default async (fastify: FastifyInstance): Promise<void> => {
             error: 'AbortError',
             message: 'Upload aborted',
           });
+        } else if (isNameTooLong(e, key)) {
+          await reply.code(HttpStatus.BAD_REQUEST).send({ error: 'KeyTooLong', message: LONG_NAME_MESSAGE });
         } else if (e instanceof EarlierUploadPendingError) {
           await reply.code(HttpStatus.SERVICE_UNAVAILABLE).send({ error: e.name, message: e.message });
         } else {
@@ -1338,7 +1364,9 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         'huggingface',
         files,
         async (fileJob, onProgress, abortSignal) => {
-          await downloadHuggingFaceFile(fileJob, destinationType, hfToken, onProgress, abortSignal);
+          await downloadHuggingFaceFile(fileJob, destinationType, hfToken, onProgress, abortSignal).catch(
+            explainLongName(fileJob.destinationPath),
+          );
         },
         {
           modelId,

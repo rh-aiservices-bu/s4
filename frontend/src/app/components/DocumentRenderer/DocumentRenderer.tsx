@@ -51,6 +51,21 @@ const getLanguageFromExtension = (extension: string) => {
   }
 };
 
+/**
+ * The text of a file: UTF-8, or UTF-16 if it starts with its byte order mark. Bytes that are neither
+ * are taken for Windows-1252, the usual encoding of older Western files.
+ */
+const decodeText = (fileData: string): string => {
+  const bytes = Uint8Array.from(atob(fileData), (character) => character.charCodeAt(0));
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes);
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder('windows-1252').decode(bytes);
+  }
+};
+
 const DocumentRenderer: React.FC<DocumentRendererProps> = ({ fileData, fileName }) => {
   const imagesExtensions = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'svg', 'webp', 'ico'];
   const textFilesExtensions = [
@@ -73,6 +88,7 @@ const DocumentRenderer: React.FC<DocumentRendererProps> = ({ fileData, fileName 
     'php',
     'rb',
     'sh',
+    'bash',
     'bat',
     'ps1',
     'psm1',
@@ -123,7 +139,7 @@ const DocumentRenderer: React.FC<DocumentRendererProps> = ({ fileData, fileName 
       <CodeEditor
         isLineNumbersVisible={true}
         isReadOnly={true}
-        code={atob(fileData)}
+        code={decodeText(fileData)}
         isLanguageLabelVisible
         language={getLanguageFromExtension(fileName.split('.').pop() || '')}
         height="100%"

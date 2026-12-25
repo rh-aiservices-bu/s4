@@ -15,8 +15,7 @@
     "newFolder": {
       "title": "Créer un nouveau dossier",
       "label": "Nom du dossier",
-      "placeholder": "Entrez au moins 1 caractère",
-      "rulesTitle": "Règles de nommage des dossiers :"
+      "placeholder": "Entrez au moins 1 caractère"
     },
     "loadError": "Impossible de charger les répertoires",
     "notifications": {

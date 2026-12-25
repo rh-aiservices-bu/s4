@@ -15,8 +15,7 @@
     "newFolder": {
       "title": "새 폴더 생성",
       "label": "폴더 이름",
-      "placeholder": "1자 이상 입력하세요",
-      "rulesTitle": "폴더 이름 규칙:"
+      "placeholder": "1자 이상 입력하세요"
     },
     "loadError": "디렉터리를 로드하지 못했습니다",
     "notifications": {

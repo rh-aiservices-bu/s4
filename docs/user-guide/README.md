@@ -109,11 +109,13 @@ Cancelling, removing a file or closing the multiple upload dialog stops the uplo
 ### Creating Folders
 
 1. Click the **Create Folder** button in the toolbar
-2. Enter a folder name following these rules:
-   - Cannot be empty
-   - Cannot be `.` or `..`
-   - Cannot start with `../`
-   - Cannot contain null characters
+2. Enter a folder name. It can be in any language and hold spaces and special characters, and `a/b` makes a
+   folder inside a folder. These are refused:
+   - empty names, such as a leading or double `/`
+   - `.` and `..`
+   - backslashes, in local storage
+   - names that are too long (in the built-in S3 storage the whole path is limited to about 245 characters, and
+     spaces, most punctuation and non-Latin letters count several times)
 3. Click **Create** to create the folder
 
 ### Deleting Files and Folders
@@ -138,10 +140,18 @@ S4 provides powerful search capabilities:
 
 1. Enter your search term in the search box
 2. Select the search mode (Contains or Starts with)
-3. Click the search icon or press Enter
-4. Results are displayed in the file listing
+3. Results appear as you type
 
-> **Note**: Search is rate-limited to 5 searches per minute to prevent server overload.
+A search of fewer than three characters filters the files already loaded, and loads further pages while nothing
+matches. From three characters on, a search in a bucket is done by the server, one part of a large folder at a
+time: while the page says that not all files have been searched, use **Load more** to search on. Local storage
+has no search on the server, so only the loaded files are searched there, and **Load more** adds to them.
+
+Case is ignored, as is the way accents are encoded.
+
+> **Note**: "Contains" searches are limited to 5 requests a minute, and each "Load more" is one. When the limit is
+> reached the page says so and keeps what it has found. If a list cannot be loaded again after a change because of
+> the limit, the page says that it may be out of date and loads it once the limit allows.
 
 ### File Details and Preview
 
@@ -238,13 +248,13 @@ S4 can call a webhook (HTTP POST) when objects in a bucket are created or remove
 2. Click the bell icon of the bucket
 3. Click **Add Notification** to open the form, and fill it in:
 
-| Field                  | Description                                                                             |
-| ---------------------- | --------------------------------------------------------------------------------------- |
-| **Endpoint URL**       | HTTP or HTTPS URL, reachable from the S4 container. No user name or password.            |
-| **Verify certificate** | Shown for `https://`. On by default; turning it off is insecure.                         |
-| **Events**             | All creations and all removals (default), or single ones: put, copy, multipart, delete   |
-| **Key prefix filter**  | (Optional) Only object keys starting with this text                                      |
-| **Key suffix filter**  | (Optional) Only object keys ending with this text                                        |
+| Field                  | Description                                                                            |
+| ---------------------- | -------------------------------------------------------------------------------------- |
+| **Endpoint URL**       | HTTP or HTTPS URL, reachable from the S4 container. No user name or password.          |
+| **Verify certificate** | Shown for `https://`. On by default; turning it off is insecure.                       |
+| **Events**             | All creations and all removals (default), or single ones: put, copy, multipart, delete |
+| **Key prefix filter**  | (Optional) Only object keys starting with this text                                    |
+| **Key suffix filter**  | (Optional) Only object keys ending with this text                                      |
 
 4. Click the **Add Notification** button below the form
 

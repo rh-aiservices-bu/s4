@@ -15,8 +15,7 @@
     "newFolder": {
       "title": "Neuen Ordner erstellen",
       "label": "Ordnername",
-      "placeholder": "Mindestens 1 Zeichen eingeben",
-      "rulesTitle": "Regeln für Ordnernamen:"
+      "placeholder": "Mindestens 1 Zeichen eingeben"
     },
     "loadError": "Verzeichnisse konnten nicht geladen werden",
     "notifications": {

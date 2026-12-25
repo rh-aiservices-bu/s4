@@ -39,9 +39,18 @@
     "clear": "Cancella ricerca",
     "deepSearchActive": "Ricerca approfondita attiva... {{count}} pagina/e aggiuntiva/e analizzata/e...",
     "cancel": "Annulla",
-    "partialResults": "Risultati parziali visualizzati.",
-    "moreResultsAvailable": "Potrebbero essere disponibili altri risultati.",
-    "clientFiltering": "Filtro lato client attivo. I risultati potrebbero essere incompleti. La ricerca approfondita si attiverà automaticamente se non vengono trovate corrispondenze."
+    "outdated": {
+      "title": "Questo elenco potrebbe non essere aggiornato",
+      "message": "Non è stato possibile ricaricarlo per il limite delle ricerche. Avverrà automaticamente tra {{seconds}} secondi."
+    },
+    "moreToSearch": "Non tutti i file sono stati ancora esaminati. Potrebbero esserci altri risultati.",
+    "loadedOnly": "La ricerca riguarda solo i file caricati finora. Selezionare \"Carica altri\" per continuare.",
+    "limit": {
+      "title": "Limite di ricerche raggiunto",
+      "nextPage": "Sono mostrati i file trovati finora. Riprovare \"Carica altri\" tra {{seconds}} secondi.",
+      "firstPage": "La ricerca non è stata eseguita: sono mostrate solo le corrispondenze tra i file già caricati. Riprovare tra {{seconds}} secondi.",
+      "retry": "Cerca di nuovo"
+    }
   },
   "actions": {
     "upload": "Upload",
@@ -119,6 +128,12 @@
     "stopped": {
       "title": "Upload interrotti",
       "message": "Hai lasciato la cartella o la pagina. Upload non completati interrotti: {{count}}. Un file già inviato potrebbe comunque essere stato salvato."
+    },
+    "status": {
+      "queued": "in coda",
+      "uploading": "caricamento in corso",
+      "completed": "completato",
+      "failed": "non riuscito"
     }
   },
   "createFolder": {
@@ -129,12 +144,12 @@
     "success": "Cartella creata",
     "successMessage": "La cartella \"{{folderName}}\" è stata creata con successo.",
     "failed": "Creazione cartella non riuscita",
-    "rules": {
-      "header": "I nomi delle cartelle devono:",
-      "dots": "non essere \".\" o \"..\"",
-      "unique": "essere univoci",
-      "s3Chars": "contenere solo lettere (a-z, A-Z), numeri (0-9) e questi caratteri speciali: ! . - _ * ' ( ). Gli spazi non sono consentiti",
-      "localChars": "contenere solo lettere (a-z, A-Z), numeri (0-9), punti (.), underscore (_) e trattini (-). Gli spazi e i caratteri speciali non sono consentiti"
+    "problems": {
+      "relative": "\".\" e \"..\" non possono essere usati come nomi di cartella.",
+      "emptyPart": "Il nome di una cartella non può essere vuoto: rimuovere la \"/\" in più.",
+      "unsupported": "Il nome contiene un carattere che non può essere memorizzato.",
+      "backslash": "L’archiviazione locale non consente \"\\\" nei nomi.",
+      "tooLong": "Il nome è troppo lungo."
     }
   },
   "delete": {
@@ -240,10 +255,14 @@
     "errorObjectMessage": "Impossibile recuperare il contenuto dell'object."
   },
   "emptyState": {
+    "loadFailed": "Impossibile caricare questo elenco",
+    "loadFailedDescription": "I file potrebbero comunque esserci. Controlli la notifica e riprovi.",
+    "retry": "Riprova",
     "folderEmpty": "Questa cartella è vuota",
     "folderEmptyDescription": "Carica file o crea cartelle per iniziare.",
     "noSearchResults": "Nessun file corrisponde alla tua ricerca",
-    "noSearchResultsDescription": "Nessun file o cartella trovato corrispondente a \"{{searchText}}\"."
+    "noSearchResultsDescription": "Nessun file o cartella trovato corrispondente a \"{{searchText}}\".",
+    "noResultsSoFar": "Nessuna corrispondenza finora"
   },
   "tooltips": {
     "viewFile": "Visualizza questo file.",
@@ -255,8 +274,7 @@
   "pagination": {
     "loadMore": "Carica altri",
     "loading": "Caricamento…",
-    "moreAvailable": "altri disponibili",
-    "lastPage": "ultima pagina"
+    "moreAvailable": "altri disponibili"
   },
   "notes": {
     "fileViewerLimit": "Il visualizzatore di file è abilitato solo per file inferiori a 1 MB e tipi supportati.",

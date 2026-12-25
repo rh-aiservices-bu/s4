@@ -15,8 +15,7 @@
     "newFolder": {
       "title": "Crear una nueva carpeta",
       "label": "Nombre de la carpeta",
-      "placeholder": "Ingrese al menos 1 carácter",
-      "rulesTitle": "Reglas de nomenclatura de carpetas:"
+      "placeholder": "Ingrese al menos 1 carácter"
     },
     "loadError": "Error al cargar los directorios",
     "notifications": {

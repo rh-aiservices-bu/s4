@@ -351,18 +351,20 @@ const rules = getBucketNameRules();
 ### Object/Folder Name Validation
 
 ```tsx
-import { validateS3ObjectName, getObjectNameRules, getFolderNameRules } from '@app/utils/validation';
+import { validateS3ObjectName, getFolderNameProblem, getObjectNameRules } from '@app/utils/validation';
 
 // Validate S3 object name
 const isValid = validateS3ObjectName('models/llama/config.json');
 
-// Validate folder name (with storage-type-specific rules)
-const isValidLocal = validateS3ObjectName('my-folder', 'local'); // More permissive for local storage
-const isValidS3 = validateS3ObjectName('my-folder', 's3'); // Stricter for S3
+// Validate a folder name
+const isValidLocal = validateS3ObjectName('my-folder', 'local'); // No backslashes in local storage
+const isValidS3 = validateS3ObjectName('my-folder', 's3');
+
+// Why a folder name cannot be used (null if it can): t(`createFolder.problems.${problem}`)
+const problem = getFolderNameProblem('файл (1)', 's3', 'parent/');
 
 // Get validation rules to display
 const objectRules = getObjectNameRules();
-const folderRules = getFolderNameRules('s3'); // or 'local'
 ```
 
 **Common Validation Rules**:

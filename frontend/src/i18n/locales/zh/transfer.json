@@ -15,8 +15,7 @@
     "newFolder": {
       "title": "创建新文件夹",
       "label": "文件夹名称",
-      "placeholder": "至少输入 1 个字符",
-      "rulesTitle": "文件夹命名规则："
+      "placeholder": "至少输入 1 个字符"
     },
     "loadError": "无法加载目录",
     "notifications": {

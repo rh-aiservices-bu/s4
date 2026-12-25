@@ -249,8 +249,16 @@ The S3 API routes answer `RelativeObjectName` when an object key is exactly `.` 
 | Field           | Value                                                                                                  |
 | --------------- | ------------------------------------------------------------------------------------------------------ |
 | **HTTP Status** | 500 Internal Server Error                                                                              |
-| **Cause**       | A folder was deleted only in part. The message and `count` say how many objects were deleted          |
+| **Cause**       | A folder was deleted only in part. The message and `count` say how many objects were deleted           |
 | **Resolution**  | Check the error code in the message and the server log, then delete the folder again for the remainder |
+
+### KeyTooLong
+
+| Field           | Value                                                                                                         |
+| --------------- | ------------------------------------------------------------------------------------------------------------- |
+| **HTTP Status** | 400 Bad Request                                                                                               |
+| **Cause**       | The built-in storage could not store so long a key: percent-encoded, it must fit in one file name             |
+| **Resolution**  | Use shorter names or fewer folder levels. Letters a-z, digits and `- _ .` count once, other bytes three times |
 
 ### InvalidPrefix
 

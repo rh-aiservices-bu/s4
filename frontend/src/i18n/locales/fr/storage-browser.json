@@ -39,9 +39,18 @@
     "clear": "Effacer la recherche",
     "deepSearchActive": "Recherche approfondie en cours... {{count}} page(s) supplémentaire(s) analysée(s)...",
     "cancel": "Annuler",
-    "partialResults": "Résultats partiels affichés.",
-    "moreResultsAvailable": "D'autres résultats sont peut-être disponibles.",
-    "clientFiltering": "Filtrage côté client actif. Les résultats peuvent être incomplets. La recherche approfondie se déclenchera automatiquement si aucun résultat n'est trouvé."
+    "outdated": {
+      "title": "Cette liste n’est peut-être plus à jour",
+      "message": "Elle n’a pas pu être rechargée à cause de la limite de recherches. Ce sera fait automatiquement dans {{seconds}} secondes."
+    },
+    "moreToSearch": "Tous les fichiers n’ont pas encore été examinés. Il peut y avoir d’autres résultats.",
+    "loadedOnly": "Seuls les fichiers déjà chargés sont examinés. Sélectionnez « Charger plus » pour poursuivre la recherche.",
+    "limit": {
+      "title": "Limite de recherches atteinte",
+      "nextPage": "Les fichiers trouvés jusqu’ici sont affichés. Réessayez « Charger plus » dans {{seconds}} secondes.",
+      "firstPage": "La recherche n’a pas été effectuée : seules les correspondances parmi les fichiers déjà chargés sont affichées. Réessayez dans {{seconds}} secondes.",
+      "retry": "Relancer la recherche"
+    }
   },
   "actions": {
     "upload": "Upload",
@@ -119,6 +128,12 @@
     "stopped": {
       "title": "Envois arrêtés",
       "message": "Vous avez quitté le dossier ou la page. Envois inachevés arrêtés : {{count}}. Un fichier déjà transmis peut tout de même avoir été enregistré."
+    },
+    "status": {
+      "queued": "en attente",
+      "uploading": "envoi en cours",
+      "completed": "terminé",
+      "failed": "échec"
     }
   },
   "createFolder": {
@@ -129,12 +144,12 @@
     "success": "Dossier créé",
     "successMessage": "Le dossier « {{folderName}} » a été créé avec succès.",
     "failed": "Échec de la création du dossier",
-    "rules": {
-      "header": "Les noms de dossiers doivent :",
-      "dots": "ne pas être « . » ou « .. »",
-      "unique": "être uniques",
-      "s3Chars": "ne contenir que des lettres (a-z, A-Z), des chiffres (0-9) et ces caractères spéciaux : ! . - _ * ' ( ). Les espaces ne sont pas autorisés",
-      "localChars": "ne contenir que des lettres (a-z, A-Z), des chiffres (0-9), des points (.), des underscores (_) et des tirets (-). Les espaces et caractères spéciaux ne sont pas autorisés"
+    "problems": {
+      "relative": "« . » et « .. » ne peuvent pas être utilisés comme noms de dossier.",
+      "emptyPart": "Un nom de dossier ne peut pas être vide : supprimez le « / » en trop.",
+      "unsupported": "Le nom contient un caractère qui ne peut pas être enregistré.",
+      "backslash": "Le stockage local n’autorise pas « \\ » dans les noms.",
+      "tooLong": "Le nom est trop long."
     }
   },
   "delete": {
@@ -240,10 +255,14 @@
     "errorObjectMessage": "Impossible de récupérer le contenu de l'objet."
   },
   "emptyState": {
+    "loadFailed": "Impossible de charger cette liste",
+    "loadFailedDescription": "Les fichiers sont peut-être là malgré tout. Consultez la notification et réessayez.",
+    "retry": "Réessayer",
     "folderEmpty": "Ce dossier est vide",
     "folderEmptyDescription": "Uploadez des fichiers ou créez des dossiers pour commencer.",
     "noSearchResults": "Aucun fichier ne correspond à votre recherche",
-    "noSearchResultsDescription": "Aucun fichier ou dossier trouvé correspondant à « {{searchText}} »."
+    "noSearchResultsDescription": "Aucun fichier ou dossier trouvé correspondant à « {{searchText}} ».",
+    "noResultsSoFar": "Aucune correspondance pour l’instant"
   },
   "tooltips": {
     "viewFile": "Afficher ce fichier.",
@@ -255,8 +274,7 @@
   "pagination": {
     "loadMore": "Charger plus",
     "loading": "Chargement…",
-    "moreAvailable": "plus disponibles",
-    "lastPage": "dernière page"
+    "moreAvailable": "plus disponibles"
   },
   "notes": {
     "fileViewerLimit": "La visionneuse de fichiers est activée uniquement pour les fichiers de moins de 1 Mo et les types pris en charge.",

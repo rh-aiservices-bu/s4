@@ -64,12 +64,14 @@ export function validateBucketName(bucketName: string | undefined): string | nul
 /**
  * Validates search query parameter.
  *
- * Query validation rules:
+ * A query is compared with object names, as plain text: it is never part of a pattern, a header or
+ * a key sent to storage, and the logs escape it. So anything a name can hold may be searched for.
+ *
+ * Validation rules:
  * - Optional parameter (returns null if not provided)
  * - Must be a string
- * - Length between 1-256 characters
- * - Only allows: letters, numbers, dots, hyphens, underscores, spaces
- * - More restrictive than original QUERY_PATTERN to prevent injection
+ * - 1 to 1024 bytes of UTF-8, the longest a key can be
+ * - No null characters
  *
  * @param q - Query string to validate
  * @returns null if valid, error message string if invalid
@@ -83,13 +85,11 @@ export function validateQuery(q: string | undefined): string | null {
     return 'Query must be a string.';
   }
 
-  if (q.length === 0 || q.length > 256) {
-    return 'Query length must be between 1 and 256 characters.';
+  if (q.length === 0 || Buffer.byteLength(q) > 1024) {
+    return 'Query length must be between 1 and 1024 bytes.';
   }
 
-  // Restrictive pattern: alphanumeric, dot, dash, underscore, space only
-  // Explicitly excludes: ()+=/:@[] and other special characters
-  if (!/^[a-zA-Z0-9._\-\s]{1,256}$/.test(q)) {
+  if (q.includes('\0')) {
     return 'Query contains invalid characters.';
   }
 

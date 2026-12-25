@@ -15,8 +15,7 @@
     "newFolder": {
       "title": "Crea una nuova cartella",
       "label": "Nome cartella",
-      "placeholder": "Inserisci almeno 1 carattere",
-      "rulesTitle": "Regole per i nomi delle cartelle:"
+      "placeholder": "Inserisci almeno 1 carattere"
     },
     "loadError": "Impossibile caricare le directory",
     "notifications": {
