@@ -35,7 +35,7 @@ interface ImportProgressHandlers {
 
 /**
  * Follows an import job: over a progress stream while its dialog is open, and by asking for it now and then
- * while the dialog is closed, so that its end is still reported. Nothing is left running after the job's end,
+ * while the dialog is closed, so that its end is still reported. Nothing is asked after the job's end,
  * or once the dialog or the page is gone.
  */
 export function useImportProgress(
@@ -47,11 +47,13 @@ export function useImportProgress(
   const latest = React.useRef(handlers);
   latest.current = handlers;
   // Kept for the job, however often the dialog is opened and closed
-  const job = React.useRef({ id: '', wasClosed: false, attempts: 0 });
+  const job = React.useRef({ id: '', wasClosed: false, attempts: 0, ended: false });
 
   React.useEffect(() => {
     if (!jobId || isPaused) return;
-    if (job.current.id !== jobId) job.current = { id: jobId, wasClosed: false, attempts: 0 };
+    if (job.current.id !== jobId) job.current = { id: jobId, wasClosed: false, attempts: 0, ended: false };
+    // A cancelled job keeps its id: its end has been reported, and is not asked for again
+    if (job.current.ended) return;
 
     let stopped = false;
     let source: EventSource | null = null;
@@ -80,6 +82,7 @@ export function useImportProgress(
       const { status } = state;
       if (status === 'completed' || status === 'failed' || status === 'cancelled') {
         stop();
+        job.current.ended = true;
         latest.current.onEnd(status, endedUnseen);
       }
     };

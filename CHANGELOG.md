@@ -81,6 +81,7 @@ Upgrading from 0.4.x or 0.5.0: read
 
 ### Fixed
 
+A Hugging Face import that was cancelled from elsewhere is no longer asked for, or announced as cancelled, each time its dialog is closed.
 "Back" in the browser closes the "Copy to" dialog, with its folder dialog and questions, unless the copy has already been started; it no longer goes on with another folder and an empty selection, and closing it while the files are checked starts nothing.
 "Create Folder" no longer replaces an existing `.s3keep` object in S3 storage: it says that the folder already exists, as it now does for local storage too.
 - The names that screen readers hear for the storage browser's buttons, tables and fields, the "Folder" label of the

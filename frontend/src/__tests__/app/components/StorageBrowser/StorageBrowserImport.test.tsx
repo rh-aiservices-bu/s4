@@ -5,10 +5,11 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import StorageBrowser from '@app/components/StorageBrowser/StorageBrowser';
+import { AuthGate } from '@app/components/AuthGate/AuthGate';
 import { storageService } from '@app/services/storageService';
 import apiClient from '@app/utils/apiClient';
 import { createAuthenticatedEventSource } from '@app/utils/sseTickets';
-import { notifySuccess } from '@app/utils/notifications';
+import { notifyInfo, notifySuccess, notifyWarning } from '@app/utils/notifications';
 import german from '../../../../i18n/locales/de/storage-browser.json';
 
 jest.mock('@app/services/storageService', () => ({
@@ -21,6 +22,11 @@ jest.mock('@app/utils/apiClient', () => ({
 jest.mock('@app/utils/sseTickets', () => ({ createAuthenticatedEventSource: jest.fn() }));
 jest.mock('@app/components/Transfer', () => ({ TransferAction: () => null }));
 jest.mock('@app/components/DocumentRenderer/DocumentRenderer', () => ({ __esModule: true, default: () => null }));
+let signedIn = true;
+jest.mock('@app/components/AuthContext/AuthContext', () => ({
+  useAuth: () => ({ isLoading: false, isAuthenticated: signedIn, authMode: 'simple' }),
+}));
+jest.mock('@app/components/Login/Login', () => ({ __esModule: true, default: () => <p>login</p> }));
 jest.mock('@app/utils/notifications', () => ({
   notifyError: jest.fn(),
   notifyInfo: jest.fn(),
@@ -49,14 +55,18 @@ const closeDialog = () =>
   user().click(within(dialog()).getAllByRole('button', { name: 'Close' }).slice(-1)[0] as HTMLElement);
 const openDialog = () => user().click(screen.getByRole('button', { name: /Import HF Model/ }));
 
-const startImport = async () => {
-  const view = render(
+const app = () => (
+  <AuthGate>
     <MemoryRouter initialEntries={['/browse/aaa']}>
       <Routes>
         <Route path="/browse/:locationId?/:path?" element={<StorageBrowser />} />
       </Routes>
-    </MemoryRouter>,
-  );
+    </MemoryRouter>
+  </AuthGate>
+);
+
+const startImport = async () => {
+  const view = render(app());
   await screen.findByText('This folder is empty');
   await openDialog();
   await user().type(within(dialog()).getByRole('textbox', { name: /Model ID/ }), 'org/model');
@@ -65,10 +75,15 @@ const startImport = async () => {
   return view;
 };
 
+/** How often the job has been asked for */
+const asked = () => jest.mocked(apiClient.get).mock.calls.filter(([url]) => url === '/transfer/job').length;
+const running = () => jest.mocked(apiClient.get).mockResolvedValue({ data: { status: 'active' } });
+
 beforeEach(() => {
   jest.useFakeTimers();
   jest.clearAllMocks();
   streams = [];
+  signedIn = true;
   jest.mocked(storageService.getLocations).mockResolvedValue({
     locations: [{ id: 'aaa', name: 'aaa', type: 's3', available: true }],
     s3Status: { success: true },
@@ -157,4 +172,74 @@ it('does not reconnect after the job has ended', async () => {
   await act(async () => streams[0].onerror?.());
   await wait(60_000);
   expect(streams).toHaveLength(1);
+});
+
+it('asks once in three seconds, however often the dialog was opened and closed', async () => {
+  running();
+  await startImport();
+  for (let i = 0; i < 3; i++) {
+    await closeDialog();
+    await openDialog();
+  }
+  await closeDialog();
+  const before = asked();
+  await wait(30_000);
+  expect(asked() - before).toBe(10);
+});
+
+it.each([
+  ['fails', () => jest.mocked(apiClient.get).mockResolvedValue({ data: { status: 'failed' } })],
+  [
+    'is not known, as after a restart of the server',
+    () => jest.mocked(apiClient.get).mockRejectedValue({ response: { status: 404 } }),
+  ],
+])('stops asking when the job %s', async (_case, answer) => {
+  await startImport();
+  await closeDialog();
+  answer();
+  await wait(30_000);
+  expect(asked()).toBe(1);
+  expect(notifyWarning).toHaveBeenCalledTimes(1);
+  await openDialog();
+  await closeDialog();
+  await wait(30_000);
+  expect(asked()).toBe(1);
+});
+
+it('asks no more, and says so once, after a job cancelled elsewhere', async () => {
+  await startImport();
+  await closeDialog();
+  jest.mocked(apiClient.get).mockResolvedValue({ data: { status: 'cancelled' } });
+  await wait(30_000);
+  await openDialog();
+  await closeDialog();
+  await wait(30_000);
+  expect(asked()).toBe(1);
+  expect(streams).toHaveLength(1);
+  expect(notifyInfo).toHaveBeenCalledTimes(1);
+});
+
+it('stops asking on logout', async () => {
+  running();
+  const view = await startImport();
+  await closeDialog();
+  await wait(9_000);
+  const before = asked();
+  signedIn = false;
+  view.rerender(app());
+  expect(screen.getByText('login')).toBeInTheDocument();
+  await wait(30_000);
+  expect(asked()).toBe(before);
+});
+
+it('asks for nothing on a page that has been loaded again', async () => {
+  running();
+  const view = await startImport();
+  await closeDialog();
+  view.unmount();
+  jest.mocked(apiClient.get).mockClear();
+  render(app());
+  await screen.findByText('This folder is empty');
+  await wait(30_000);
+  expect(asked()).toBe(0);
 });
