@@ -20,6 +20,7 @@ import { checkRateLimit, getRateLimitResetTime } from '../../../../utils/rateLim
 // Mock config
 jest.mock('../../../../utils/config', () => ({
   getS3Config: jest.fn(),
+  getMaxFileSizeBytes: jest.fn().mockReturnValue(10 * 1024 * 1024),
   getHFConfig: jest.fn(),
   getMaxConcurrentTransfers: jest.fn().mockReturnValue(2), // Default value for transferQueue initialization
   getProxyConfig: jest.fn().mockReturnValue({ httpProxy: undefined, httpsProxy: undefined }),

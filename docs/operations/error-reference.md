@@ -209,12 +209,20 @@ Errors related to uploading, downloading, and managing files.
 | **Cause**       | Insufficient filesystem permissions to access the file |
 | **Resolution**  | Contact your administrator to verify file permissions. |
 
-### Disk full / Quota exceeded
+### Disk full
 
 | Field           | Value                                                                                             |
 | --------------- | ------------------------------------------------------------------------------------------------- |
 | **HTTP Status** | 507 Insufficient Storage                                                                          |
-| **Cause**       | Storage volume is full or quota has been exceeded                                                 |
+| **Cause**       | Storage volume is full                                                                            |
+| **Resolution**  | Delete unnecessary files to free up space, or request additional storage from your administrator. |
+
+### Quota exceeded
+
+| Field           | Value                                                                                             |
+| --------------- | ------------------------------------------------------------------------------------------------- |
+| **HTTP Status** | 413 Payload Too Large                                                                             |
+| **Cause**       | The storage quota of the location has been reached                                                |
 | **Resolution**  | Delete unnecessary files to free up space, or request additional storage from your administrator. |
 
 ### File size exceeds limit

@@ -355,11 +355,11 @@ Rate limits are hardcoded and stored in-memory. Exceeded limits return HTTP 429 
 - [Local Storage API](local.md)
   - `GET /local/locations` - List storage locations
   - `GET /local/files/:locationId/*` - List files
-  - `POST /local/upload/:locationId/*` - Upload file
+  - `POST /local/files/:locationId/*` - Upload file
   - `GET /local/download/:locationId/*` - Download file
-  - `DELETE /local/:locationId/*` - Delete file/directory
+  - `DELETE /local/files/:locationId/*` - Delete file/directory
   - `GET /local/view/:locationId/*` - View file metadata
-  - `POST /local/create-directory/:locationId/*` - Create directory
+  - `POST /local/directories/:locationId/*` - Create directory
 
 ## Code Examples
 

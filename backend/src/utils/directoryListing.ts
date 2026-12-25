@@ -2,6 +2,7 @@ import { S3Client, ListObjectsV2Command, S3ServiceException } from '@aws-sdk/cli
 import { promises as fs } from 'fs';
 import path from 'path';
 import pLimit from 'p-limit';
+import { isUploadTempFile } from './localStorage';
 
 /**
  * IMPORTANT: Path Separator Handling
@@ -224,6 +225,10 @@ export async function listLocalDirectoryRecursive(basePath: string, relativePath
 
     // ⭐ Process entries incrementally (memory efficient)
     for (const entry of entries) {
+      if (isUploadTempFile(entry.name)) {
+        continue;
+      }
+
       const entryFullPath = path.join(currentDir, entry.name);
       const entryRelativePath = path.join(relativeDir, entry.name);
 
