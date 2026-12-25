@@ -85,6 +85,38 @@ Upgrading from 0.4.x or 0.5.0: read
 
 ### Fixed
 
+- **Storage browser search**: clearing a search brings the whole list back; before, the page could say that the
+  folder was empty, or keep only the matches. A search of one or two characters now loads each further page of a
+  bucket once and can be cancelled; before, it asked for the same page over and over and listed it many times.
+  Searching in local storage keeps "Load more", which a search of three or more characters used to hide.
+- **File details and previews**: tags, metadata and previews that answer late are no longer shown for another file,
+  so tags can no longer be saved to the wrong file.
+- **Slow deletions**: a deletion that ends late no longer closes the dialog of the next one, or clears a selection
+  made in another folder. Choosing the storage location that is already shown no longer empties the list.
+- **Searching for non-Latin or special text**: a bucket search for three or more characters outside A-Z, digits,
+  `. _ -` and spaces failed with an error and an empty list. Any text can now be searched for, up to 1024 bytes,
+  whatever its case and however its accents are encoded. A short search now looks at names only, not at the folder
+  path.
+- **Large bucket searches**: results could be incomplete without saying so, and "contains" could drop matches when
+  there were more than 500. The page now says when there is more to search and offers "Load more" to the end. When
+  the limit of 5 searches a minute is reached it says so and keeps the rows. Local storage, where only the loaded
+  files are searched, says that too.
+- **New folder names** can be in any language and hold spaces and special characters; only ASCII names were
+  accepted. Creating several local folders at once (`a/b/c`) works, and creating a folder inside another one while
+  copying no longer puts a double `/` in the path. A name too long for the built-in storage is now reported as such.
+- **File preview**: the editor's background workers were blocked by the Content-Security-Policy, with errors in the
+  browser console.
+- The status words in the upload dialog (queued, uploading, completed, failed) are translated.
+- **After a deletion during a search**, deleted files and folders leave the list at once, also when the search
+  limit keeps it from being loaded again; the page then says that the list may be out of date and loads it by
+  itself. A bulk deletion that ends late takes only the deleted items out of the selection.
+- **Folders listed twice**: on the built-in storage, a folder at the end of a page appeared again after "Load more".
+- **A list that fails to load** says so, with "Try again", instead of "This folder is empty" or "No files match".
+- **Names too long for the built-in storage** are also reported for large files and for copies and imports. An
+  external S3 server's errors are passed on as they are.
+- **Search** also ignores case for the Greek final sigma, "İ" and "ß".
+- **New folder** in local storage: the dialog refuses the same percent-encoded names as the server.
+- **File preview** shows non-ASCII text correctly, and opens `.bash` files.
 - **Deleting a symbolic link on local storage deleted the file or folder it pointed to** and left the link behind
   (#190). Only the link is deleted now. New folders can also be created several levels deep.
 - **Symbolic links on local storage were missing from the file browser.** They are shown now: a link to a folder inside
@@ -147,28 +179,6 @@ Upgrading from 0.4.x or 0.5.0: read
 - Watching a transfer that the server no longer knows no longer breaks the page.
 - A folder made on S3 with "Create Folder" no longer shows its `.s3keep` marker as a file when opened. The API still
   lists it, and a `.s3keep` file with content is still shown.
-- **Storage browser search**: clearing a search brings the whole list back; before, the page could say that the
-  folder was empty, or keep only the matches. A search of one or two characters now loads each further page of a
-  bucket once and can be cancelled; before, it asked for the same page over and over and listed it many times.
-  Searching in local storage keeps "Load more", which a search of three or more characters used to hide.
-- **File details and previews**: tags, metadata and previews that answer late are no longer shown for another file,
-  so tags can no longer be saved to the wrong file.
-- **Slow deletions**: a deletion that ends late no longer closes the dialog of the next one, or clears a selection
-  made in another folder. Choosing the storage location that is already shown no longer empties the list.
-- **Searching for non-Latin or special text**: a bucket search for three or more characters outside A-Z, digits,
-  `. _ -` and spaces failed with an error and an empty list. Any text can now be searched for, up to 1024 bytes,
-  whatever its case and however its accents are encoded. A short search now looks at names only, not at the folder
-  path.
-- **Large bucket searches**: results could be incomplete without saying so, and "contains" could drop matches when
-  there were more than 500. The page now says when there is more to search and offers "Load more" to the end. When
-  the limit of 5 searches a minute is reached it says so and keeps the rows. Local storage, where only the loaded
-  files are searched, says that too.
-- **New folder names** can be in any language and hold spaces and special characters; only ASCII names were
-  accepted. Creating several local folders at once (`a/b/c`) works, and creating a folder inside another one while
-  copying no longer puts a double `/` in the path. A name too long for the built-in storage is now reported as such.
-- **File preview**: the editor's background workers were blocked by the Content-Security-Policy, with errors in the
-  browser console.
-- The status words in the upload dialog (queued, uploading, completed, failed) are translated.
 - **Files went missing from lists after many multipart uploads** (the way large files are sent), or with
   more than about 100 buckets: a bucket could list only some of its files or look empty, even one you had
   not uploaded to, so copying a folder could leave files out. The files were safe, and a restart brought

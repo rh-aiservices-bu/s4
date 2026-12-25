@@ -59,6 +59,7 @@ import { BucketParams, ObjectParams, ObjectPrefixParams, ObjectQueryParams, Obje
 import { handleS3Error } from '../../../utils/errorHandler';
 import { isInvalidObjectName, relativeNameError, unusableNameError } from '../../../utils/objectNames';
 import { putObjectTagsSchema } from '../../../schemas';
+import { explainLongName, isNameTooLong, LONG_NAME_MESSAGE } from '../../../utils/longName';
 
 const pipelineAsync = promisify(pipeline);
 
@@ -177,8 +178,18 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     reply.send(payload);
   };
 
-  // Names are compared whatever their case, and whether an accent is one character or two
-  const foldName = (name: string): string => name.toLowerCase().normalize('NFC');
+  // Names are compared whatever their case, and whether an accent is one character or two. Upper then
+  // lower case also matches "ß" with "SS"; the two Greek lower-case sigmas count as one, and the dot
+  // that lower-casing "İ" leaves on the "i" is dropped. The page filters the same way
+  const foldName = (name: string): string =>
+    name
+      .toLowerCase()
+      .toUpperCase()
+      .toLowerCase()
+      .replace(/ς/g, 'σ')
+      .normalize('NFD')
+      .replace(/i\u0307/g, 'i')
+      .normalize('NFC');
 
   const applyFilter = (
     Contents: any[] | undefined,
@@ -285,7 +296,10 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       }
       pagesScanned += 1;
       if (filteredObjects) aggregatedObjects.push(...filteredObjects);
-      if (filteredPrefixes) aggregatedPrefixes.push(...filteredPrefixes);
+      // The engine can send the last subfolder of a page again on the next one
+      for (const prefix of filteredPrefixes ?? []) {
+        if (!aggregatedPrefixes.some((known) => known.Prefix === prefix.Prefix)) aggregatedPrefixes.push(prefix);
+      }
       underlyingTruncated = !!page.IsTruncated;
       lastUnderlyingToken = page.NextContinuationToken || undefined;
 
@@ -846,6 +860,9 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       const status = error.$metadata?.httpStatusCode;
       // ConditionalRequestConflict: another request for the same key is being stored
       if (status === 412 || error.name === 'ConditionalRequestConflict') return exists();
+      if (isNameTooLong(error, marker.Key)) {
+        return reply.code(HttpStatus.BAD_REQUEST).send({ error: 'KeyTooLong', message: LONG_NAME_MESSAGE });
+      }
       await handleS3Error(error, reply, req.log);
       return reply;
     }
@@ -968,15 +985,8 @@ export default async (fastify: FastifyInstance): Promise<void> => {
             error: 'AbortError',
             message: 'Upload aborted',
           });
-        } else if (e?.$metadata?.httpStatusCode === 500 && encodeURIComponent(key).length > 240) {
-          // The built-in engine stores a key as one file name, percent-encoded, of at most 255
-          // bytes, and answers a longer one with an error that says nothing
-          await reply.code(HttpStatus.BAD_REQUEST).send({
-            error: 'KeyTooLong',
-            message:
-              'The storage could not store a name this long. Use shorter names or fewer folder levels. ' +
-              'Characters other than letters a-z, digits and - _ . count several times.',
-          });
+        } else if (isNameTooLong(e, key)) {
+          await reply.code(HttpStatus.BAD_REQUEST).send({ error: 'KeyTooLong', message: LONG_NAME_MESSAGE });
         } else if (e instanceof EarlierUploadPendingError) {
           await reply.code(HttpStatus.SERVICE_UNAVAILABLE).send({ error: e.name, message: e.message });
         } else {
@@ -1429,7 +1439,9 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         'huggingface',
         files,
         async (fileJob, onProgress, abortSignal) => {
-          await downloadHuggingFaceFile(fileJob, destinationType, hfToken, onProgress, abortSignal);
+          await downloadHuggingFaceFile(fileJob, destinationType, hfToken, onProgress, abortSignal).catch(
+            explainLongName(fileJob.destinationPath),
+          );
         },
         {
           modelId,

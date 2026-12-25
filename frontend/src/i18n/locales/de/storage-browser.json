@@ -39,11 +39,15 @@
     "clear": "Suche löschen",
     "deepSearchActive": "Tiefensuche aktiv... {{count}} zusätzliche Seite(n) durchsucht...",
     "cancel": "Abbrechen",
+    "outdated": {
+      "title": "Diese Liste ist möglicherweise veraltet",
+      "message": "Sie konnte wegen der Suchbegrenzung nicht neu geladen werden. Das geschieht in {{seconds}} Sekunden automatisch."
+    },
     "moreToSearch": "Noch wurden nicht alle Dateien durchsucht. Es kann weitere Ergebnisse geben.",
-    "loadedOnly": "Nur die bisher geladenen Dateien werden durchsucht. Wählen Sie „Mehr laden\", um weiter zu suchen.",
+    "loadedOnly": "Nur die bisher geladenen Dateien werden durchsucht. Wählen Sie „Mehr laden“, um weiter zu suchen.",
     "limit": {
       "title": "Suchlimit erreicht",
-      "nextPage": "Die bisher gefundenen Dateien werden angezeigt. Versuchen Sie „Mehr laden\" in {{seconds}} Sekunden erneut.",
+      "nextPage": "Die bisher gefundenen Dateien werden angezeigt. Versuchen Sie „Mehr laden“ in {{seconds}} Sekunden erneut.",
       "firstPage": "Die Suche wurde nicht ausgeführt: Angezeigt werden nur Treffer unter den bereits geladenen Dateien. Versuchen Sie es in {{seconds}} Sekunden erneut.",
       "retry": "Erneut suchen"
     }
@@ -144,10 +148,10 @@
     "failed": "Ordnererstellung fehlgeschlagen",
     "exists": "„{{folderName}}“ ist bereits vorhanden.",
     "problems": {
-      "relative": "„.\" und „..\" können nicht als Ordnernamen verwendet werden.",
-      "emptyPart": "Ein Ordnername darf nicht leer sein: Entfernen Sie den überzähligen „/\".",
+      "relative": "„.“ und „..“ können nicht als Ordnernamen verwendet werden.",
+      "emptyPart": "Ein Ordnername darf nicht leer sein: Entfernen Sie den überzähligen „/“.",
       "unsupported": "Der Name enthält ein Zeichen, das nicht gespeichert werden kann.",
-      "backslash": "Der lokale Speicher erlaubt kein „\\\" in Namen.",
+      "backslash": "Der lokale Speicher erlaubt kein „\\“ in Namen.",
       "tooLong": "Der Name ist zu lang."
     }
   },
@@ -254,6 +258,9 @@
     "errorObjectMessage": "Der Object-Inhalt konnte nicht abgerufen werden."
   },
   "emptyState": {
+    "loadFailed": "Diese Liste konnte nicht geladen werden",
+    "loadFailedDescription": "Die Dateien können trotzdem vorhanden sein. Sehen Sie sich die Benachrichtigung an und versuchen Sie es erneut.",
+    "retry": "Erneut versuchen",
     "folderEmpty": "Dieser Ordner ist leer",
     "folderEmptyDescription": "Laden Sie Dateien hoch oder erstellen Sie Ordner, um zu beginnen.",
     "noSearchResults": "Keine Dateien entsprechen Ihrer Suche",

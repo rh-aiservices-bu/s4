@@ -935,3 +935,133 @@ describe('the status of an upload', () => {
     i18n.addResource('en', 'storage-browser', 'upload.status.completed', 'completed');
   });
 });
+
+describe('deleting during a search when the search limit is reached', () => {
+  const limited = () => Object.assign(new Error('429'), { response: { status: 429, data: { retryAfter: 1 } } });
+
+  const search_ = async () => {
+    await open({ names: ['same.txt'] });
+    await serverSearch('sam');
+    await latest('aaa/').answer(['same.txt', 'sample.txt', 'sam/']);
+    service.deleteFile.mockResolvedValue(undefined);
+    service.listFiles.mockRejectedValueOnce(limited());
+  };
+  const has = (name: string) => screen.queryAllByRole('button', { name }).length > 0;
+
+  it.each([
+    ['a file', 'Delete file same.txt', 'same.txt', 'Delete file'],
+    ['a folder', 'Delete folder sam', 'sam', 'Delete folder'],
+  ])('takes %s off the list at once, and loads the list again later', async (_label, button, typed, confirm) => {
+    await search_();
+
+    await press(button);
+    await userEvent.type(within(await dialog()).getByRole('textbox'), typed);
+    await inDialog(confirm);
+
+    expect(await screen.findByText('This list may be out of date')).toBeInTheDocument();
+    expect(has(button)).toBe(false);
+    expect(has('Delete file sample.txt')).toBe(true);
+    const before = requests.length;
+    await asked(before + 1);
+    expect(latest('aaa/').query).toBe('sam');
+    await latest('aaa/').answer(['sample.txt', 'sam-new.txt']);
+    expect(has('Delete file sam-new.txt')).toBe(true);
+    expect(screen.queryByText('This list may be out of date')).not.toBeInTheDocument();
+  });
+
+  it('takes the deleted selection off the list at once', async () => {
+    await search_();
+
+    await userEvent.click(screen.getAllByRole('checkbox', { name: 'Select row 1' })[0]);
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await userEvent.click(within(await dialog()).getByRole('checkbox'));
+    await inDialog(/^delete/i);
+
+    expect(await screen.findByText('This list may be out of date')).toBeInTheDocument();
+    const deleted = service.deleteFile.mock.calls[0][1];
+    const kept = deleted === 'same.txt' ? 'sample.txt' : 'same.txt';
+    expect(has(`Delete file ${deleted}`)).toBe(false);
+    expect(has(`Delete file ${kept}`)).toBe(true);
+  });
+});
+
+describe('a bulk deletion that ends late', () => {
+  it('takes only what it deleted out of the selection', async () => {
+    await open({ names: ['one.txt', 'two.txt'] });
+    const finish = held(service.deleteFile as never);
+    await userEvent.click(screen.getAllByRole('checkbox', { name: 'Select row 0' })[0]);
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await userEvent.click(within(await dialog()).getByRole('checkbox'));
+    await inDialog(/^delete/i);
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(screen.getAllByRole('checkbox', { name: 'Select row 1' })[0]);
+
+    await finish();
+    await latest('aaa/').answer(['two.txt']);
+
+    expect(screen.getAllByRole('checkbox', { name: 'Select row 0' })[0]).toBeChecked();
+  });
+});
+
+describe('a list with a subfolder sent twice', () => {
+  it('shows it once', async () => {
+    await open({ names: ['sub/'], next: 'sub/' });
+
+    await userEvent.click(loadMore() as HTMLElement);
+    await latest('aaa/').answer(['sub/', 'next.txt']);
+
+    // Once in the table and once in the cards
+    expect(screen.getAllByRole('button', { name: 'Delete folder sub' })).toHaveLength(2);
+  });
+});
+
+describe('a list that cannot be loaded', () => {
+  it('is not said to be empty, and can be tried again', async () => {
+    await open();
+    await go(sub);
+
+    await latest('aaa/sub/').fail();
+
+    expect(screen.getByText('Could not load this list')).toBeInTheDocument();
+    expect(screen.queryByText('This folder is empty')).not.toBeInTheDocument();
+    await press('Try again');
+    await latest('aaa/sub/').answer([]);
+    expect(screen.getByText('This folder is empty')).toBeInTheDocument();
+  });
+
+  it('is not said to have no match, for a search', async () => {
+    await open();
+    await serverSearch('qqq');
+
+    await latest('aaa/').fail();
+
+    expect(screen.getByText('Could not load this list')).toBeInTheDocument();
+    expect(screen.queryByText('No files match your search')).not.toBeInTheDocument();
+  });
+});
+
+describe('the description of the new folder field', () => {
+  it('is only referred to when there is one', async () => {
+    await open();
+    await press('Create Folder');
+    const field = within(await dialog()).getByRole('textbox');
+    expect(field).not.toHaveAttribute('aria-describedby');
+
+    await userEvent.type(field, '..');
+
+    expect(field).toHaveAccessibleDescription(/cannot be used as folder names/);
+  });
+});
+
+describe('a folder and a file of the same name', () => {
+  it('are both shown, also across pages', async () => {
+    await open({ names: ['twin/'], next: 'page-2' });
+
+    await userEvent.click(loadMore() as HTMLElement);
+    await latest('aaa/').answer(['twin']);
+
+    // Once each in the table and once in the cards
+    expect(screen.getAllByRole('button', { name: 'Delete folder twin' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: 'Delete file twin' })).toHaveLength(2);
+  });
+});

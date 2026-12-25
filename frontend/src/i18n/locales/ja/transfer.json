@@ -15,8 +15,7 @@
     "newFolder": {
       "title": "新しいフォルダを作成",
       "label": "フォルダ名",
-      "placeholder": "1 文字以上入力してください",
-      "rulesTitle": "フォルダの命名規則:"
+      "placeholder": "1 文字以上入力してください"
     },
     "loadError": "ディレクトリの読み込みに失敗しました",
     "notifications": {

@@ -42,8 +42,8 @@ List objects in a bucket with optional prefix filtering and pagination.
 - `maxKeys` - Maximum objects to return (default: 500, max: 2000)
 - `continuationToken` - Token for pagination
 - `q` - Search query, up to 1024 bytes of any text. It is compared with the names in the listed folder (not with
-  paths, so text with `/` matches nothing), ignoring case and whether an accent is composed or decomposed. Match
-  positions in `filter.matches` count in the composed (NFC) form of a name.
+  paths, so text with `/` matches nothing), ignoring case and whether an accent is composed or decomposed (`ß` matches `SS`, and `ς` matches `σ`). Match
+  positions in `filter.matches` count in the name as it is compared: lower case, composed (NFC), with `ß` as `ss`.
 - `mode` - Search mode: `startsWith` or `contains` (default: `contains`)
 - `autoBroaden` - Auto-switch to contains if startsWith returns no results (default: `false`)
 

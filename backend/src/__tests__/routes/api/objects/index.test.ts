@@ -24,6 +24,7 @@ jest.mock('../../../../utils/config', () => ({
   getHFConfig: jest.fn(),
   getMaxConcurrentTransfers: jest.fn().mockReturnValue(2), // Default value for transferQueue initialization
   getProxyConfig: jest.fn().mockReturnValue({ httpProxy: undefined, httpsProxy: undefined }),
+  isLocalRgwEndpoint: (url: string) => url === 'http://localhost:7480',
 }));
 
 // Mock logAccess
@@ -690,10 +691,15 @@ describe('Object Routes', () => {
       expect(resPayload.message).toBe('Upload access denied.');
     });
 
+    const builtIn = 'http://localhost:7480';
+
     it.each([
-      ['says that a name too long for the storage is the reason', 'я'.repeat(60), 400, 'KeyTooLong'],
-      ['passes on the failure for any other name', 'short.txt', 500, 'UnknownError'],
-    ])('%s', async (_label, name, status, code) => {
+      ['says that a name too long for the storage is the reason', builtIn, 'я'.repeat(60), 400, 'KeyTooLong'],
+      ['says so also at the length where only an upload in parts fails', builtIn, 'm'.repeat(212), 400, 'KeyTooLong'],
+      ['passes on the failure for any other name', builtIn, 'short.txt', 500, 'UnknownError'],
+      ['passes on the failure of an external S3', 'https://s3.example.com', 'я'.repeat(60), 500, 'UnknownError'],
+    ])('%s', async (_label, endpoint, name, status, code) => {
+      (getS3Config as jest.Mock).mockReturnValue({ s3Client: new S3Client({ region: 'us-east-1' }), endpoint });
       mockUploadDone.mockRejectedValueOnce(
         new S3ServiceException({
           name: 'UnknownError',

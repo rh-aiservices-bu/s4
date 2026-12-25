@@ -115,7 +115,7 @@ Cancelling, removing a file or closing the multiple upload dialog stops the uplo
    - `.` and `..`
    - backslashes, in local storage
    - names that are too long (in the built-in S3 storage the whole path is limited to about 245 characters, and
-     non-Latin letters and spaces count several times)
+     spaces, most punctuation and non-Latin letters count several times)
 3. Click **Create** to create the folder
 
 On S3, the new folder holds an empty object named `.s3keep`, which keeps it in place while it has no files. The
@@ -144,10 +144,18 @@ S4 provides powerful search capabilities:
 
 1. Enter your search term in the search box
 2. Select the search mode (Contains or Starts with)
-3. Click the search icon or press Enter
-4. Results are displayed in the file listing
+3. Results appear as you type
 
-> **Note**: Search is rate-limited to 5 searches per minute to prevent server overload.
+A search of fewer than three characters filters the files already loaded, and loads further pages while nothing
+matches. From three characters on, a search in a bucket is done by the server, one part of a large folder at a
+time: while the page says that not all files have been searched, use **Load more** to search on. Local storage
+has no search on the server, so only the loaded files are searched there, and **Load more** adds to them.
+
+Case is ignored, as is the way accents are encoded.
+
+> **Note**: "Contains" searches are limited to 5 requests a minute, and each "Load more" is one. When the limit is
+> reached the page says so and keeps what it has found. If a list cannot be loaded again after a change because of
+> the limit, the page says that it may be out of date and loads it once the limit allows.
 
 ### File Details and Preview
 

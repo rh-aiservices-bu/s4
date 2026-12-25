@@ -22,7 +22,7 @@ beforeAll(async () => {
   localRoot = await fsp.mkdtemp(path.join(os.tmpdir(), 's4-folder-'));
   process.env.LOCAL_STORAGE_PATHS = localRoot;
   const { initializeApp } = await import('../../app');
-  app = createFastify();
+  app = createFastify({ routerOptions: { maxParamLength: 2000 } });
   await app.register(fastifyCookie, { secret: 'test-secret' });
   await app.register(fastifyMultipart);
   await app.register(initializeApp);
@@ -83,6 +83,15 @@ describe('creating a folder in a bucket', () => {
 
     expect((await create()).statusCode).toBe(200);
     expect(stored()[1]).not.toHaveProperty('IfNoneMatch');
+  });
+
+  it('says that a name too long for the built-in storage is the reason', async () => {
+    s3Mock.on(PutObjectCommand).rejects(s3Error('UnknownError', 500));
+
+    const response = await app.inject({ method: 'POST', url: `/api/objects/folder/bucket/${encode('n'.repeat(300))}` });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toMatchObject({ error: 'KeyTooLong', message: expect.stringContaining('name this long') });
   });
 
   it('passes on other errors', async () => {

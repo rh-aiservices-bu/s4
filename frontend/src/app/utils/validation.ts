@@ -65,7 +65,7 @@ export const folderPath = (parent: string, name: string): string => {
   return parent ? `${parent.replace(/\/$/, '')}/${folder}` : folder;
 };
 
-/** Local storage refuses a path that leads out of it once URL-decoded */
+/** Local storage refuses a path that leads out of it, or is absolute, once URL-decoded */
 const decodesToTraversal = (path: string): boolean => {
   let decoded: string;
   try {
@@ -107,7 +107,9 @@ export const getFolderNameProblem = (
   const path = folderPath(parent, name);
   if (storageType === 'local') {
     if (name.includes('\\')) return 'backslash';
-    if (decodesToTraversal(path)) return 'relative';
+    // Folders are made one level at a time, and the server checks each path on the way
+    const levels = path.split('/').filter(Boolean);
+    if (levels.some((_, depth) => decodesToTraversal(levels.slice(0, depth + 1).join('/')))) return 'relative';
     // The longest file name of the usual file systems
     if (parts.some((part) => byteLength(part) > 255)) return 'tooLong';
   } else if (byteLength(`${path}/.s3keep`) > 1024) {

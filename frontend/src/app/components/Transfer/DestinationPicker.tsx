@@ -287,7 +287,7 @@ export const DestinationPicker: React.FC<DestinationPickerProps> = ({
                 type="text"
                 id="folder-name"
                 name="folder-name"
-                aria-describedby="folder-name-helper"
+                aria-describedby={newFolderProblem ? 'folder-name-helper' : undefined}
                 placeholder={t('destination.newFolder.placeholder')}
                 value={newFolderName}
                 onChange={(_event, newFolderName) => setNewFolderName(newFolderName)}
