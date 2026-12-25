@@ -1,5 +1,4 @@
-import apiClient, { getAuthToken } from '@app/utils/apiClient';
-import config from '@app/config';
+import apiClient from '@app/utils/apiClient';
 import { base64Encode } from '@app/utils/encoding';
 import { AxiosProgressEvent, AxiosRequestConfig } from 'axios';
 
@@ -484,28 +483,6 @@ class StorageService {
       console.error(`Failed to upload file to ${locationId}/${path}:`, error);
       throw error;
     }
-  }
-
-  /**
-   * Download file
-   * Uses full URL and includes auth token as query parameter for browser redirect
-   */
-  async downloadFile(locationId: string, path: string): Promise<void> {
-    const location = await this.getLocation(locationId);
-
-    const relativePath =
-      location.type === 's3'
-        ? `/objects/download/${locationId}/${base64Encode(path)}`
-        : `/local/download/${locationId}/${base64Encode(path)}`;
-
-    // Build full URL with optional auth token for direct browser download
-    const token = getAuthToken();
-    const url = token
-      ? `${config.backend_api_url}${relativePath}?token=${encodeURIComponent(token)}`
-      : `${config.backend_api_url}${relativePath}`;
-
-    // Trigger browser download
-    window.location.href = url;
   }
 
   /**

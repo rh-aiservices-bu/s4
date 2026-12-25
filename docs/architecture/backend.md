@@ -124,7 +124,7 @@ try {
 **Credential Protection**:
 
 - `sanitizeErrorForLogging()` masks credentials in logs
-- `sanitizeFileName()` prevents header injection
+- `attachmentDisposition()` and `sanitizeFileName()` prevent header injection in download names
 - Rate limiting on authentication and expensive operations
 
 **Authentication**:
@@ -294,7 +294,7 @@ See [Bucket Notifications](#bucket-notifications).
 
 **CORS**:
 
-- `ALLOWED_ORIGINS` - Comma-separated allowed origins (default: localhost)
+- `ALLOWED_ORIGINS` - Comma-separated allowed origins (default: any origin)
 
 **Local Storage**:
 

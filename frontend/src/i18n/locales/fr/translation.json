@@ -117,7 +117,7 @@
   },
   "disclaimer": {
     "title": "Avertissement",
-    "message": "Cette application est fournie « en l'état » sous licence MIT, sans aucune garantie d'aucune sorte.",
+    "message": "Cette application est fournie « en l'état » sous licence Apache 2.0, sans aucune garantie d'aucune sorte.",
     "licenseLink": "fichier de licence",
     "moreDetails": "Veuillez consulter le {link} pour plus de détails",
     "accept": "Accepter"

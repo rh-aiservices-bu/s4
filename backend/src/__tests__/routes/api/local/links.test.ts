@@ -189,7 +189,7 @@ describe('symbolic links in local storage', () => {
 
     it('removes a folder with links, not what they point to', async () => {
       const before = tree();
-      updateQuota('local-0', 1000, 100);
+      await upload('holder/new.txt', 'four');
       const used = getQuotaStatus('local-0');
       const bytes = used.currentStorageBytes;
       const count = used.currentFileCount;
@@ -197,11 +197,11 @@ describe('symbolic links in local storage', () => {
       const response = await remove('holder');
 
       expect(response.statusCode).toBe(200);
-      expect(response.json().itemCount).toBe(7);
+      expect(response.json().itemCount).toBe(8);
       expect(tree()).toEqual(without(before, 'data/holder'));
-      // Its one file and the folder itself: links free nothing
-      expect(getQuotaStatus('local-0').currentStorageBytes).toBe(bytes - 3);
-      expect(getQuotaStatus('local-0').currentFileCount).toBe(count - 2);
+      // The uploaded file: links free nothing
+      expect(getQuotaStatus('local-0').currentStorageBytes).toBe(bytes - 4);
+      expect(getQuotaStatus('local-0').currentFileCount).toBe(count - 1);
     });
 
     it('removes several links one after the other', async () => {

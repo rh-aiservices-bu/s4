@@ -117,7 +117,7 @@
   },
   "disclaimer": {
     "title": "免责声明",
-    "message": "本应用程序基于 MIT 许可证以「原样」提供，不附带任何形式的担保。",
+    "message": "本应用程序基于 Apache 2.0 许可证以「原样」提供，不附带任何形式的担保。",
     "licenseLink": "许可证文件",
     "moreDetails": "更多详情请参阅{link}",
     "accept": "接受"

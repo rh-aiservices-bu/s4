@@ -5,13 +5,23 @@ import net from 'net';
  * Uploads a file the way a client does that looks at the answer only after it has sent
  * everything: it pauses the socket until the last byte is written.
  *
+ * @param extraFileSize - Size of a second file in the same request, if there is to be one
  * @returns The status code, or 0 if the server never took the whole body or never answered
  */
-export const sendThenRead = (port: number, url: string, size: number): Promise<number> => {
-  const head =
-    '--b\r\nContent-Disposition: form-data; name="file"; filename="big.bin"\r\n' +
-    'Content-Type: application/octet-stream\r\n\r\n';
-  const body = Buffer.concat([Buffer.from(head), randomBytes(size), Buffer.from('\r\n--b--\r\n')]);
+export const sendThenRead = (port: number, url: string, size: number, extraFileSize?: number): Promise<number> => {
+  const part = (name: string, bytes: number) => [
+    Buffer.from(
+      `--b\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\n` +
+        'Content-Type: application/octet-stream\r\n\r\n',
+    ),
+    randomBytes(bytes),
+    Buffer.from('\r\n'),
+  ];
+  const body = Buffer.concat([
+    ...part('big.bin', size),
+    ...(extraFileSize === undefined ? [] : part('extra.bin', extraFileSize)),
+    Buffer.from('--b--\r\n'),
+  ]);
 
   return new Promise((resolve) => {
     const socket = net.connect(port, '127.0.0.1');

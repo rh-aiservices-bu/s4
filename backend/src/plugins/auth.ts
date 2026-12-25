@@ -83,9 +83,12 @@ function createMockUser(): User {
 
 /**
  * Authenticate user from JWT token
- * Accepts token from:
- * 1. Authorization header (Bearer <token>)
- * 2. Query parameter (?token=<token>) - for browser downloads
+ * Accepts, in this order:
+ * 1. The signed auth cookie (set at login; browser downloads rely on it)
+ * 2. Authorization header (Bearer <token>)
+ * 3. A one-time ticket (?ticket=<ticket>), on the SSE endpoints only
+ *
+ * A token in the query string is not accepted.
  *
  * If DISABLE_AUTH=true, bypasses JWT validation and creates a mock admin user
  * Throws 401 if token is invalid or missing (when auth is enabled)

@@ -246,7 +246,7 @@ spec:
 # ✅ GOOD - Specific origins
 ALLOWED_ORIGINS=https://s4.example.com,https://app.example.com
 
-# ❌ BAD - Wildcard (allows any origin)
+# ❌ BAD - Wildcard, the same as not setting it (allows any origin)
 ALLOWED_ORIGINS=*
 ```
 

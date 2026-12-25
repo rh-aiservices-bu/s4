@@ -10,7 +10,6 @@ import {
   createParentDirectories,
   planNewFile,
   nameOnDisk,
-  listEntriesBelow,
   getStorageLocations,
   listDirectory,
   deleteFileOrDirectory,
@@ -33,13 +32,14 @@ import { logAccess } from '../../../utils/logAccess';
 import { authenticateUser, authorizeLocation } from '../../../plugins/auth';
 import { auditLog } from '../../../utils/auditLog';
 import { validateFileType } from '../../../utils/fileValidation';
-import { checkQuota, updateQuota } from '../../../utils/quotaManager';
+import { checkQuota, updateQuota, rememberCounted, releaseCounted } from '../../../utils/quotaManager';
 import { checkRateLimit, getRateLimitResetTime } from '../../../utils/rateLimit';
 import { HttpStatus } from '../../../utils/httpStatus';
 import { asConfigured } from '../../../utils/locationPaths';
 import { attachmentDisposition } from '../../../utils/sanitization';
 import { formatBytes } from '../../../utils/formatting';
 import { discardBody } from '../../../utils/streamHelpers';
+import { findLocationIn } from '../../../utils/nestedLocations';
 import { LocalStorageParams, LocalQueryParams } from '../../../types';
 
 /**
@@ -306,8 +306,10 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       return;
     }
     const route = req.routeOptions.url ?? '';
+    // HEAD runs the GET route, so it takes the same paths
     const rootAllowed =
-      (req.method === 'GET' && route.includes('/files/')) || (req.method === 'POST' && route.includes('/directories/'));
+      (['GET', 'HEAD'].includes(req.method) && route.includes('/files/')) ||
+      (req.method === 'POST' && route.includes('/directories/'));
     if (decodeName(encodedPath) === null && !(encodedPath === '' && rootAllowed)) {
       return reply
         .code(HttpStatus.BAD_REQUEST)
@@ -477,7 +479,9 @@ export default async (fastify: FastifyInstance): Promise<void> => {
               updateQuota(locationId, -size, -1);
             }
           }
-          if (!published) {
+          if (published) {
+            rememberCounted(locationId, filePath, size);
+          } else {
             rejection = { statusCode: HttpStatus.CONFLICT, error: 'Conflict', message: 'File already exists' };
           }
         }
@@ -485,9 +489,13 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         await fs.rm(tempPath, { force: true });
       }
 
+      // Only the first file of a request is stored. Any further one has to be read, or a client
+      // that is still sending it never sees the answer
+      discardBody(req.raw);
+
       if (rejection) {
         const { statusCode, ...body } = rejection;
-        return reject(statusCode, body);
+        return reply.code(statusCode).send(body);
       }
 
       return { uploaded: true, path: relativePath };
@@ -584,35 +592,25 @@ export default async (fastify: FastifyInstance): Promise<void> => {
           .send({ error: 'Bad Request', message: 'A storage location cannot be deleted.' });
       }
 
-      // Get file/directory size before deletion for quota update
-      let totalSize = 0;
-      let fileCount = 0;
-
-      // Links count nothing: what they point to stays
+      // The entry itself, as deleteFileOrDirectory sees it. Folders and links can be on the way to
+      // another location, which must stay reachable
       const stats = await fs.lstat(absolutePath);
-      if (stats.isDirectory()) {
-        // Calculate total size of directory contents
-        for (const entry of await listEntriesBelow(absolutePath)) {
-          if (!entry.isFile) {
-            continue;
-          }
-          try {
-            totalSize += (await fs.lstat(entry.path)).size;
-            fileCount++;
-          } catch {
-            // Skip inaccessible files
-          }
+      if (stats.isDirectory() || stats.isSymbolicLink()) {
+        const locations = getLocalStoragePaths();
+        const held = await findLocationIn(absolutePath, locations);
+        if (held !== -1) {
+          const what = stats.isDirectory()
+            ? 'This folder cannot be deleted: it is, or contains, the storage location'
+            : 'This link cannot be deleted: it is on the way to the storage location';
+          return reply.code(HttpStatus.BAD_REQUEST).send({
+            error: 'Bad Request',
+            message: `${what} local-${held} (${locations[held]}).`,
+          });
         }
-        fileCount++; // Count the directory itself
-      } else if (stats.isFile()) {
-        totalSize = stats.size;
-        fileCount = 1;
       }
 
       const itemCount = await deleteFileOrDirectory(absolutePath);
-
-      // Update quota after successful deletion (negative values)
-      updateQuota(locationId, -totalSize, -fileCount);
+      releaseCounted(absolutePath);
 
       return { deleted: true, itemCount };
     } catch (error: any) {

@@ -126,13 +126,14 @@ curl -X POST "http://localhost:5000/api/objects/upload/my-bucket/$key" \
   -F "file=@config.json"
 ```
 
+A request stores one file: the first one. Any further file in the same request is read and discarded, so send one
+request per file.
+
 **Response** (200 OK):
 
 ```json
 {
-  "message": "Upload successful",
-  "key": "models/config.json",
-  "bucket": "my-bucket"
+  "message": "Object uploaded successfully"
 }
 ```
 

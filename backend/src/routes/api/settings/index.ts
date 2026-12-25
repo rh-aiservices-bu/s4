@@ -23,7 +23,9 @@ import { proxiesFor, shouldBypassProxy } from '../../../utils/proxy';
 import { REDACTED_SECRET, maskProxyUrl, resolveProxyUrl, resolveSecret } from '../../../utils/secretRedaction';
 import { HttpProxyAgent } from 'http-proxy-agent';
 import { HttpsProxyAgent } from 'https-proxy-agent';
-import { NodeHttpHandler } from '@aws-sdk/node-http-handler';
+import { S3RequestHandler } from '../../../utils/requestHandler';
+import { TunnelAgent } from '../../../utils/httpsProxyAgent';
+import { describeCertificateError } from '../../../utils/certificateError';
 import { logAccess } from '../../../utils/logAccess';
 import {
   updateS3ConfigSchema,
@@ -174,7 +176,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
 
       if (httpsProxy) {
         try {
-          agentConfig.httpsAgent = new HttpsProxyAgent<string>(httpsProxy);
+          agentConfig.httpsAgent = new TunnelAgent(httpsProxy);
         } catch (e: any) {
           // Log only error message, not full error object which may contain agent config
           req.log.error({ error: e?.message || String(e) }, 'Failed to create HttpsProxyAgent');
@@ -182,7 +184,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       }
 
       if (agentConfig.httpAgent || agentConfig.httpsAgent) {
-        s3ClientOptions.requestHandler = new NodeHttpHandler({
+        s3ClientOptions.requestHandler = new S3RequestHandler({
           ...(agentConfig.httpAgent && { httpAgent: agentConfig.httpAgent }),
           ...(agentConfig.httpsAgent && {
             httpsAgent: agentConfig.httpsAgent,
@@ -193,6 +195,11 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       await s3ClientTest.send(new ListBucketsCommand({}));
       reply.send({ message: 'Connection successful' });
     } catch (error) {
+      const refused = describeCertificateError(error);
+      if (refused) {
+        req.log.error(sanitizeErrorForLogging(error), 'S3 connection test failed');
+        return reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send(refused);
+      }
       await handleS3Error(error, reply);
     }
   });
@@ -277,6 +284,10 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       }
     } catch (error: any) {
       req.log.error(sanitizeErrorForLogging(error), 'HuggingFace connection test failed');
+      const refused = describeCertificateError(error);
+      if (refused) {
+        return reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send(refused);
+      }
       reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send({
         error: error.response?.data?.error || 'Hugging Face API error',
         message: error.response?.data?.error || 'Error testing Hugging Face connection',
@@ -442,7 +453,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     try {
       if (url.protocol === 'https:') {
         if (httpsProxy) {
-          httpsAgentInstance = new HttpsProxyAgent(httpsProxy);
+          httpsAgentInstance = new TunnelAgent(httpsProxy);
         }
       } else if (url.protocol === 'http:') {
         if (httpProxy) {
@@ -470,6 +481,11 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     } catch (error: any) {
       req.log.error(sanitizeErrorForLogging(error), 'Error testing proxy connection');
       const err = error as Error;
+
+      const refused = describeCertificateError(error);
+      if (refused) {
+        return reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send(refused);
+      }
 
       // Check for response field first (more specific)
       if (error && typeof error === 'object' && 'response' in error && error.response) {
