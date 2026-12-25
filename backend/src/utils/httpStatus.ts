@@ -38,6 +38,7 @@ export const HttpStatus = {
   // 5xx Server Errors
   BAD_GATEWAY: 502,
   INTERNAL_SERVER_ERROR: 500,
+  NOT_IMPLEMENTED: 501,
   INSUFFICIENT_STORAGE: 507,
 } as const;
 

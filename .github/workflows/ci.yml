@@ -45,6 +45,28 @@ jobs:
         working-directory: frontend
         run: npm run ci-checks
 
+  # Starts the real RGW base image (the one docker/Dockerfile builds on) and
+  # checks the webhook bodies it delivers.
+  integration:
+    name: RGW integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Integration tests
+        run: make test-integration CONTAINER_RUNTIME=docker
+
   helm-lint:
     name: Helm lint
     runs-on: ubuntu-latest

@@ -93,11 +93,23 @@
       "testButton": "Tester le point de terminaison",
       "editTitle": "Modifier la notification",
       "saveButton": "Enregistrer les modifications",
-      "cancelButton": "Annuler la modification"
+      "cancelButton": "Annuler la modification",
+      "allCreated": "Toutes les créations d'objets",
+      "allRemoved": "Toutes les suppressions d'objets",
+      "put": "Put (envoi simple)",
+      "copy": "Copie",
+      "multipart": "Envoi en plusieurs parties terminé",
+      "delete": "Delete (suppression)",
+      "multipartHint": "Les gros fichiers sont envoyés en plusieurs parties : ils déclenchent l'événement d'envoi en plusieurs parties, pas Put.",
+      "otherEvents": "Autres événements, conservés tels quels :",
+      "verifyLabel": "Vérifier le certificat",
+      "unverifiedTitle": "La vérification du certificat est désactivée",
+      "unverifiedWarning": "Toute personne capable d'intercepter la connexion peut se faire passer pour le point de terminaison et lire ou modifier les événements."
     },
     "deleteConfirm": {
       "title": "Supprimer la notification ?",
-      "message": "Cela arrêtera l'envoi d'événements à ce point de terminaison."
+      "message": "Cela arrêtera l'envoi d'événements à ce point de terminaison.",
+      "readOnly": "S4 ne peut pas recréer cette règle."
     },
     "success": {
       "created": "Notification ajoutée",
@@ -114,13 +126,102 @@
       "saveFailed": "Échec de l'enregistrement de la notification",
       "deleteFailed": "Échec de la suppression de la notification",
       "testFailed": "Point de terminaison inaccessible",
-      "testFailedMessage": "Impossible d'atteindre le point de terminaison : {{message}}",
-      "endpointRequired": "L'URL du point de terminaison est requise",
       "endpointInvalid": "Le point de terminaison doit commencer par http:// ou https://",
-      "eventsRequired": "Au moins un type d'événement doit être sélectionné"
+      "eventsRequired": "Au moins un type d'événement doit être sélectionné",
+      "inBucket": "Bucket {{bucket}} : {{message}}"
     },
     "actions": {
       "notifications": "Notifications"
+    },
+    "retry": "Réessayer",
+    "info": "Les envois et les suppressions dans ce bucket attendent la réponse du webhook : son temps de réponse s'y ajoute. Ces règles sont conservées par le moteur de stockage et partagées avec les outils S3 standard tels que l'AWS CLI.",
+    "rule": {
+      "id": "ID de la règle :",
+      "cannotDelete": "S4 ne peut pas supprimer une règle avec cet ID. Utilisez des outils S3.",
+      "topic": "ARN de topic :",
+      "readOnly": "Lecture seule",
+      "unverified": "Certificat non vérifié",
+      "endpointUnknown": "Point de terminaison inconnu",
+      "mayDeliver": "La règle peut encore envoyer des événements.",
+      "prefix": "Préfixe : {{value}}",
+      "suffix": "Suffixe : {{value}}",
+      "otherFilters": "Autres filtres que S4 ne peut pas afficher",
+      "editLabel": "Modifier la notification {{id}}",
+      "deleteLabel": "Supprimer la notification {{id}}",
+      "noEndpoint": "Aucun point de terminaison défini"
+    },
+    "readOnly": {
+      "filter": "Elle comporte un filtre de clé, de métadonnées ou de tags que S4 ne peut pas modifier. Modifiez-la avec des outils S3.",
+      "endpoint": "Sa destination n'est ni HTTP ni HTTPS.",
+      "topicSettings": "Son topic a des réglages que S4 perdrait.",
+      "topicUnavailable": "Son topic est illisible.",
+      "event": "Elle contient un événement que le moteur de stockage ne peut pas réenregistrer.",
+      "duplicateId": "Plusieurs règles partagent cet ID : S4 ne peut ni la modifier ni la supprimer. Utilisez des outils S3."
+    },
+    "eventNames": {
+      "allCreated": "Création : toutes",
+      "put": "Création : put",
+      "copy": "Création : copie",
+      "multipart": "Création : envoi en plusieurs parties",
+      "allRemoved": "Suppression : toutes",
+      "delete": "Suppression : delete"
+    },
+    "test": {
+      "note": "Le test est envoyé par le serveur S4 et non par le moteur de stockage : ils peuvent faire confiance à des certificats différents.",
+      "responseTime": "Temps de réponse : {{ms}} ms.",
+      "slow": "Ce point de terminaison est lent. Chaque envoi et suppression concerné attendra aussi longtemps.",
+      "errorStatus": "Le point de terminaison a répondu avec un statut d'erreur",
+      "refused": "Le test n'a pas été envoyé",
+      "timedOut": "Pas de réponse à temps",
+      "noResult": "Le test n’a pas pu être exécuté",
+      "reasons": {
+        "timeout": "Aucune réponse complète n’est arrivée en 10 secondes. Les envois et suppressions peuvent attendre au moins aussi longtemps.",
+        "notFound": "Le nom d’hôte est introuvable.",
+        "refused": "La connexion a été refusée. Vérifiez l’hôte, le port et que le destinataire est démarré.",
+        "certificate": "Le certificat du point de terminaison n’a pas été accepté.",
+        "reset": "La connexion a été fermée avant l’arrivée d’une réponse.",
+        "other": "La requête a échoué."
+      },
+      "detail": "Détails : {{detail}}"
+    },
+    "external": {
+      "title": "Les notifications ne sont pas disponibles",
+      "description": "S4 est connecté à un serveur S3 externe. Les notifications ne peuvent être gérées qu'avec le moteur de stockage intégré de S4 (http://localhost:7480 dans les paramètres). Pour les autres serveurs, utilisez leurs propres outils."
+    },
+    "conflict": {
+      "title": "Les règles ont changé entre-temps",
+      "kept": "Votre saisie est conservée et la liste montre ce qui est enregistré actuellement. Vérifiez-la avant d'enregistrer à nouveau.",
+      "alreadyStored": "Une règle avec ces réglages figure déjà dans la liste. Enregistrer à nouveau peut en ajouter une seconde.",
+      "changedTitle": "Cette règle a été modifiée ailleurs",
+      "changed": "Enregistrer à nouveau remplace la règle stockée par tout le contenu de ce formulaire, y compris les champs que vous n'avez pas modifiés.",
+      "useCurrent": "Abandonner ma saisie et charger les valeurs actuelles",
+      "goneTitle": "La règle en cours de modification ne peut plus être modifiée ici",
+      "gone": "Elle a été supprimée. Enregistrer ajoutera votre saisie comme nouvelle règle.",
+      "nowReadOnly": "Elle est désormais en lecture seule. Enregistrer ajoutera votre saisie comme nouvelle règle, sans toucher à l'ancienne.",
+      "keptStale": "Votre saisie est conservée, mais la liste n’a pas pu être rechargée et n’est peut-être plus à jour."
+    },
+    "errors": {
+      "NotificationsNotSupported": "Les notifications ne sont pas prises en charge sur les serveurs S3 externes.",
+      "NotificationsChanged": "Quelqu'un d'autre, par exemple un outil S3, a modifié les règles de ce bucket.",
+      "ReadOnlyNotification": "L'une des règles ne peut désormais être modifiée qu'avec des outils S3.",
+      "AmbiguousNotificationId": "Plusieurs règles partagent cet ID : S4 ne sait pas laquelle supprimer. Utilisez des outils S3.",
+      "DuplicateNotificationId": "Deux règles auraient le même ID. Rouvrez la fenêtre et réessayez.",
+      "NotificationLimitReached": "Ce bucket n'a plus de place : le moteur de stockage conserve toutes ses règles dans un petit espace. Supprimez des règles ou utilisez des URL plus courtes.",
+      "UnsupportedEvent": "Le moteur de stockage ne peut pas enregistrer l'un des événements de ces règles.",
+      "EndpointTooLong": "L'URL du point de terminaison est trop longue. 512 octets au maximum sont pris en charge.",
+      "EndpointCredentialsNotSupported": "Un nom d'utilisateur ou un mot de passe dans l'URL n'est pas pris en charge. Placez plutôt un jeton secret dans le chemin de l'URL.",
+      "NotFound": "La règle n'existe plus.",
+      "NoSuchBucket": "Le bucket n'existe plus.",
+      "network": "Impossible de joindre le serveur S4.",
+      "rejected": "La demande n'a pas été acceptée : {{message}}",
+      "refused": "Refusé par le moteur de stockage ({{code}}). {{message}}",
+      "engineFailed": "Le moteur de stockage n'a pas pu effectuer l'opération ({{code}}). Si vous ajoutiez ou allongiez des règles, le bucket n'a peut-être plus de place. {{message}}"
+    },
+    "discard": {
+      "title": "Abandonner les modifications non enregistrées ?",
+      "message": "Votre saisie n’a pas été enregistrée.",
+      "confirm": "Abandonner",
+      "keep": "Continuer la saisie"
     }
   },
   "tooltips": {

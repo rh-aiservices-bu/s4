@@ -18,7 +18,7 @@ NAMESPACE ?= default
 RELEASE_NAME ?= s4
 CHART_PATH ?= charts/s4
 
-.PHONY: help build push deploy undeploy dev test clean login helm-lint helm-template deploy-raw
+.PHONY: help build push deploy undeploy dev test test-integration clean login helm-lint helm-template deploy-raw
 
 help: ## Show this help message
 	@echo "S4 - Super Simple Storage Service"
@@ -105,6 +105,10 @@ dev-install: ## Install development dependencies
 test: ## Run tests
 	@echo "Running tests..."
 	npm run test
+
+test-integration: ## Run integration tests against the real RGW image (needs port 7480 free)
+	@echo "Running integration tests..."
+	cd backend && CONTAINER_RUNTIME=$(CONTAINER_RUNTIME) npm run test:integration
 
 clean: ## Clean build artifacts
 	@echo "Cleaning build artifacts..."

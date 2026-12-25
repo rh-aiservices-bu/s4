@@ -11,6 +11,7 @@ import { getCorsConfig } from './config/cors';
 import { isHealthCheckRequest } from './utils/healthCheck';
 import { getLocalStoragePaths } from './utils/config';
 import { getStorageLocations } from './utils/localStorage';
+import { migrateNotifications } from './utils/notificationMigration';
 
 const app = fastify({
   logger: {
@@ -201,6 +202,9 @@ app.listen({ port: PORT, host: IP }, (err) => {
     .filter((ca) => ca !== undefined);
 
   https.globalAgent.options.ca = caPaths as Buffer[];
+
+  // Not awaited: it waits for RGW, which may start after this server. Never rejects
+  migrateNotifications({ logger: app.log });
 
   const address: AddressInfo = app.server.address() as AddressInfo;
   console.log('Fastify Connected...');

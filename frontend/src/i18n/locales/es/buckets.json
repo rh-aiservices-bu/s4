@@ -93,11 +93,23 @@
       "testButton": "Probar endpoint",
       "editTitle": "Editar notificación",
       "saveButton": "Guardar cambios",
-      "cancelButton": "Cancelar edición"
+      "cancelButton": "Cancelar edición",
+      "allCreated": "Todas las creaciones de objetos",
+      "allRemoved": "Todas las eliminaciones de objetos",
+      "put": "Put (subida única)",
+      "copy": "Copia",
+      "multipart": "Subida multiparte completada",
+      "delete": "Delete (eliminación)",
+      "multipartHint": "Los archivos grandes se suben por partes: generan el evento multiparte, no Put.",
+      "otherEvents": "Otros eventos, que se conservan tal cual:",
+      "verifyLabel": "Verificar el certificado",
+      "unverifiedTitle": "La verificación del certificado está desactivada",
+      "unverifiedWarning": "Cualquiera que pueda interceptar la conexión puede hacerse pasar por el endpoint y leer o alterar los eventos."
     },
     "deleteConfirm": {
       "title": "¿Eliminar notificación?",
-      "message": "Esto dejará de enviar eventos a este endpoint."
+      "message": "Esto dejará de enviar eventos a este endpoint.",
+      "readOnly": "S4 no puede volver a crear esta regla."
     },
     "success": {
       "created": "Notificación agregada",
@@ -114,13 +126,102 @@
       "saveFailed": "Error al guardar la notificación",
       "deleteFailed": "Error al eliminar la notificación",
       "testFailed": "Endpoint inaccesible",
-      "testFailedMessage": "No se pudo alcanzar el endpoint: {{message}}",
-      "endpointRequired": "La URL del endpoint es obligatoria",
       "endpointInvalid": "El endpoint debe comenzar con http:// o https://",
-      "eventsRequired": "Se debe seleccionar al menos un tipo de evento"
+      "eventsRequired": "Se debe seleccionar al menos un tipo de evento",
+      "inBucket": "Bucket {{bucket}}: {{message}}"
     },
     "actions": {
       "notifications": "Notificaciones"
+    },
+    "retry": "Reintentar",
+    "info": "Las subidas y eliminaciones en este bucket esperan a que el webhook responda, por lo que su tiempo de respuesta se les suma. El motor de almacenamiento guarda estas reglas y las comparte con las herramientas S3 estándar, como la AWS CLI.",
+    "rule": {
+      "id": "ID de regla:",
+      "cannotDelete": "S4 no puede eliminar una regla con este ID. Use herramientas S3.",
+      "topic": "ARN del tema:",
+      "readOnly": "Solo lectura",
+      "unverified": "Certificado sin verificar",
+      "endpointUnknown": "Endpoint desconocido",
+      "mayDeliver": "La regla puede seguir enviando eventos.",
+      "prefix": "Prefijo: {{value}}",
+      "suffix": "Sufijo: {{value}}",
+      "otherFilters": "Otros filtros que S4 no puede mostrar",
+      "editLabel": "Editar la notificación {{id}}",
+      "deleteLabel": "Eliminar la notificación {{id}}",
+      "noEndpoint": "Sin endpoint configurado"
+    },
+    "readOnly": {
+      "filter": "Tiene un filtro de clave, metadatos o etiquetas que S4 no puede editar. Cámbiela con herramientas S3.",
+      "endpoint": "Su destino no es HTTP ni HTTPS.",
+      "topicSettings": "Su tema tiene ajustes que S4 perdería.",
+      "topicUnavailable": "No se puede leer su tema.",
+      "event": "Contiene un evento que el motor de almacenamiento no puede volver a guardar.",
+      "duplicateId": "Varias reglas comparten este ID, así que S4 no puede cambiarla ni eliminarla. Use herramientas S3."
+    },
+    "eventNames": {
+      "allCreated": "Creación: todas",
+      "put": "Creación: put",
+      "copy": "Creación: copia",
+      "multipart": "Creación: subida multiparte",
+      "allRemoved": "Eliminación: todas",
+      "delete": "Eliminación: delete"
+    },
+    "test": {
+      "note": "La prueba la envía el servidor S4, no el motor de almacenamiento, por lo que pueden confiar en certificados distintos.",
+      "responseTime": "Tiempo de respuesta: {{ms}} ms.",
+      "slow": "Este endpoint es lento. Cada subida y eliminación afectada esperará ese tiempo.",
+      "errorStatus": "El endpoint respondió con un estado de error",
+      "refused": "La prueba no se envió",
+      "timedOut": "Sin respuesta a tiempo",
+      "noResult": "No se pudo ejecutar la prueba",
+      "reasons": {
+        "timeout": "No llegó una respuesta completa en 10 segundos. Las subidas y eliminaciones pueden esperar al menos ese tiempo.",
+        "notFound": "No se encontró el nombre del host.",
+        "refused": "Se rechazó la conexión. Compruebe el host, el puerto y que el receptor esté en marcha.",
+        "certificate": "No se aceptó el certificado del endpoint.",
+        "reset": "La conexión se cerró antes de recibir una respuesta.",
+        "other": "La solicitud falló."
+      },
+      "detail": "Detalles: {{detail}}"
+    },
+    "external": {
+      "title": "Las notificaciones no están disponibles",
+      "description": "S4 está conectado a un servidor S3 externo. Las notificaciones solo se pueden gestionar con el motor de almacenamiento integrado de S4 (http://localhost:7480 en Ajustes). Para otros servidores, use sus propias herramientas."
+    },
+    "conflict": {
+      "title": "Las reglas cambiaron mientras tanto",
+      "kept": "Lo que escribió sigue aquí y la lista muestra lo que hay guardado ahora. Revísela antes de volver a guardar.",
+      "alreadyStored": "Ya hay en la lista una regla con estos ajustes. Si vuelve a guardar, puede agregarse una segunda.",
+      "changedTitle": "Esta regla se cambió desde otro sitio",
+      "changed": "Si vuelve a guardar, la regla almacenada se sustituye por todo lo que hay en este formulario, incluidos los campos que no ha cambiado.",
+      "useCurrent": "Descartar lo escrito y cargar los valores actuales",
+      "goneTitle": "La regla que editaba ya no se puede cambiar aquí",
+      "gone": "Se ha eliminado. Al guardar, lo que escribió se agrega como una regla nueva.",
+      "nowReadOnly": "Ahora es de solo lectura. Al guardar, lo que escribió se agrega como una regla nueva y la anterior no cambia.",
+      "keptStale": "Lo que escribió sigue aquí, pero la lista no se pudo volver a cargar y puede estar desactualizada."
+    },
+    "errors": {
+      "NotificationsNotSupported": "Las notificaciones no son compatibles con servidores S3 externos.",
+      "NotificationsChanged": "Alguien más, por ejemplo una herramienta S3, cambió las reglas de este bucket.",
+      "ReadOnlyNotification": "Una de las reglas ahora solo se puede cambiar con herramientas S3.",
+      "AmbiguousNotificationId": "Varias reglas comparten este ID, así que S4 no sabe cuál eliminar. Use herramientas S3.",
+      "DuplicateNotificationId": "Dos reglas tendrían el mismo ID. Vuelva a abrir la ventana e inténtelo de nuevo.",
+      "NotificationLimitReached": "Este bucket no tiene espacio para más: el motor de almacenamiento guarda todas sus reglas en un espacio reducido. Elimine reglas o use URL más cortas.",
+      "UnsupportedEvent": "El motor de almacenamiento no puede guardar uno de los eventos de estas reglas.",
+      "EndpointTooLong": "La URL del endpoint es demasiado larga. Se admiten 512 bytes como máximo.",
+      "EndpointCredentialsNotSupported": "No se admite un usuario o contraseña en la URL. Ponga en su lugar un token secreto en la ruta de la URL.",
+      "NotFound": "La regla ya no existe.",
+      "NoSuchBucket": "El bucket ya no existe.",
+      "network": "No se pudo contactar con el servidor S4.",
+      "rejected": "La solicitud no se aceptó: {{message}}",
+      "refused": "Rechazado por el motor de almacenamiento ({{code}}). {{message}}",
+      "engineFailed": "El motor de almacenamiento no pudo hacerlo ({{code}}). Si estaba agregando o alargando reglas, puede que el bucket no tenga espacio para más. {{message}}"
+    },
+    "discard": {
+      "title": "¿Descartar los cambios sin guardar?",
+      "message": "Lo que escribió no se ha guardado.",
+      "confirm": "Descartar",
+      "keep": "Seguir editando"
     }
   },
   "tooltips": {

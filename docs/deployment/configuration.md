@@ -48,8 +48,7 @@ AWS_S3_ENDPOINT=https://rgw.example.com
 | `JWT_SECRET`             | (auto-generated) | No       | JWT signing secret (auto-generated if not provided)                    |
 | `JWT_EXPIRATION_HOURS`   | `8`              | No       | JWT token expiration time in hours                                     |
 | `SSE_TICKET_TTL_SECONDS` | `60`             | No       | Server-Sent Events one-time ticket TTL in seconds                      |
-| `NOTIFICATION_STORE_PATH`| `/var/lib/ceph/radosgw/db/notifications.json` | No | Path to JSON file storing notification configs |
-| `BUCKET_DATA_PATH`       | `/var/lib/ceph/radosgw/buckets` | No | Path to Ceph POSIX backend bucket data directory |
+| `NOTIFICATION_STORE_PATH`| `/var/lib/ceph/radosgw/db/notifications.json` | No | Notification file of S4 0.5.0 and earlier. Only read at startup, to [import it](../operations/migration-notifications.md) |
 
 #### Authentication Modes
 
@@ -139,6 +138,8 @@ HF_TOKEN=hf_xxxxxxxxxxxxxxxxxxxx
 | `HTTP_PROXY`  | (none)  | No       | HTTP proxy URL                                         |
 | `HTTPS_PROXY` | (none)  | No       | HTTPS proxy URL                                        |
 | `NO_PROXY`    | (none)  | No       | Comma-separated list of hosts to exclude from proxying |
+
+Webhook deliveries read these variables differently, see [notification proxies](../api/notifications.md#proxies).
 
 ```bash
 # Corporate proxy configuration

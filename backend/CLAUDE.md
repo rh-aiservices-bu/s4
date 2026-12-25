@@ -128,7 +128,7 @@ fastify.get('/:bucketName/:encodedKey', async (req: TypedRequest<ObjectParams, O
 - **Local filesystem storage** - `/api/local/*` routes provide file operations on configured local paths (`LOCAL_STORAGE_PATHS`)
 - **File type validation** - Configurable allowed/blocked extensions (`utils/fileValidation.ts`)
 - **Audit logging** - Structured audit events for auth, storage, transfer, and notification operations (`utils/auditLog.ts`)
-- **Bucket notifications** - Webhook-based event notifications via filesystem watching (`routes/api/notifications/`, `utils/notificationStore.ts`, `utils/bucketWatcher.ts`, `utils/webhookDispatcher.ts`)
+- **Bucket notifications** - Native RGW notifications (`routes/api/notifications/`, `utils/rgwNotifications.ts`, `utils/notificationMigration.ts`). RGW is the only source of truth. Traps: PUT merges by (ID, topic), an empty configuration or an empty DELETE ID clears every rule, rules hold a copy of their topic's settings, concurrent writes to a bucket are lost, the SDK drops metadata and tag filters. See [docs/architecture/backend.md](../docs/architecture/backend.md#bucket-notifications)
 - **Transfer queue** - Managed concurrent cross-storage transfers with progress tracking (`utils/transferQueue.ts`)
 - **Path prefix routing** - `NB_PREFIX` support for gateway/ingress deployments
 
@@ -357,6 +357,7 @@ npm run build          # Clean + TypeScript production build
 npm test               # Lint + type-check + jest
 npm run test:lint      # ESLint check
 npm run test:jest      # Jest tests with coverage
+npm run test:integration  # Notifications against the real RGW image (port 7480 free)
 
 # Code quality
 npm run format         # Prettier format
@@ -376,7 +377,7 @@ API routes are organized under `/api/*` and auto-loaded from `src/routes/api/`:
 - `/api/objects` - S3 object operations (upload, download, list, delete, tags, metadata)
 - `/api/settings` - Configuration management (S3, HuggingFace, proxy, concurrency, pagination)
 - `/api/disclaimer` - Application metadata
-- `/api/notifications` - Bucket notification management (webhooks via filesystem watching)
+- `/api/notifications` - Bucket notification rules (RGW's native notifications)
 - `/api/transfer` - Cross-storage transfer operations and SSE progress
 - `/api/local/*` - Local filesystem storage operations (list, upload, download, mkdir, delete)
 
@@ -507,8 +508,7 @@ Key configuration for backend development (see [Configuration Reference](../docs
 
 **Notifications**:
 
-- `NOTIFICATION_STORE_PATH` (default: `/var/lib/ceph/radosgw/db/notifications.json`) - Path to JSON file storing notification configs
-- `BUCKET_DATA_PATH` (default: `/var/lib/ceph/radosgw/buckets`) - Path to Ceph POSIX backend bucket data directory
+- `NOTIFICATION_STORE_PATH` (default: `/var/lib/ceph/radosgw/db/notifications.json`) - Former notification file, only read to import it into RGW at startup
 
 **Routing**:
 

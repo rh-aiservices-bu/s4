@@ -317,9 +317,9 @@ Rate limits are hardcoded and stored in-memory. Exceeded limits return HTTP 429 
 ### Notifications
 
 - [Notifications API](notifications.md)
-  - `GET /notifications/:bucketName` - Get bucket notification configurations
-  - `PUT /notifications/:bucketName` - Set bucket notification configurations
-  - `DELETE /notifications/:bucketName/:notificationId` - Remove a notification
+  - `GET /notifications/:bucketName` - Get the notification rules of a bucket
+  - `PUT /notifications/:bucketName` - Replace the editable rules of a bucket
+  - `DELETE /notifications/:bucketName/:notificationId` - Remove a rule
   - `POST /notifications/test-endpoint` - Test a webhook endpoint
 
 ### Transfers

@@ -600,101 +600,52 @@ kubectl edit pvc s4-data
 
 ## Notification / Webhook Issues
 
+See the [Notifications API](../api/notifications.md) for how delivery works and for [error codes](../api/notifications.md#errors).
+
 ### Webhooks Not Firing
-
-**Symptoms**:
-
-- Webhook endpoint not receiving any requests
-- No notification-related entries in logs
 
 **Diagnosis**:
 
 ```bash
-# Check notification configuration exists
+# The rules the storage engine has for the bucket
 curl http://localhost:5000/api/notifications/my-bucket \
   -H "Authorization: Bearer $TOKEN"
 
-# Test endpoint reachability from S4
-curl -X POST http://localhost:5000/api/notifications/test-endpoint \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"endpoint": "https://example.com/webhook"}'
+# Failed deliveries
+kubectl logs <s4-pod> | grep "notification endpoint send failed"
 
-# Check S4 logs for webhook dispatch errors
-kubectl logs <s4-pod> | grep -i webhook
-kubectl logs <s4-pod> | grep -i notification
-
-# Verify bucket directory exists on disk
-kubectl exec <s4-pod> -- ls -la /var/lib/ceph/radosgw/buckets/my-bucket
+# Import of notifications from an older version
+kubectl logs <s4-pod> | grep "Notification migration"
 ```
 
 **Common Causes**:
 
-1. **Bucket directory does not exist** - The filesystem watcher requires the bucket data directory to exist at `BUCKET_DATA_PATH/<bucketName>`. If the bucket was created on an external S3 or the path is misconfigured, the watcher cannot start.
+1. **The endpoint cannot be reached** from the S4 container, or answers with an error or a redirect. The write succeeds and the event is not sent again.
+2. **The certificate is not trusted.** Add your CA [to the system bundle](../api/notifications.md#private-ca).
+3. **A proxy is in the way.** Check `HTTPS_PROXY`, `http_proxy` and `NO_PROXY` ([proxies](../api/notifications.md#proxies)).
+4. **The rule does not match.** Large files raise `s3:ObjectCreated:CompleteMultipartUpload`, not `Put`. Check prefix and suffix.
+5. **S4 just started after an upgrade** and the [import](migration-notifications.md) has not finished, or it refused the entry.
 
-2. **Endpoint unreachable from S4** - The webhook URL must be reachable from the S4 container. Use the test endpoint feature to verify.
+The log line of a failed delivery contains the full webhook URL, including any token. Remove it before sharing logs.
 
-3. **Restrictive filters** - Prefix and suffix filters may be too narrow. Check that your object keys match the configured filters.
+### Uploads or Deletes Are Slow or Time Out
 
-4. **Debounce delay** - Events are debounced with a 200ms delay. Very rapid changes may be collapsed into a single event.
+The write waits for the webhook, up to about 5 minutes if it never answers. Run the endpoint test to see the response time, and make the receiver answer before it does its work. To stop the delay at once, delete the rule.
 
-5. **Dotfiles ignored** - Files starting with `.` (hidden files, editor temp files) are intentionally filtered out and do not trigger notifications.
+### Events Arrive Twice
 
-### Webhook Receiving Unexpected Events
+- Two rules match: the storage engine merges configurations instead of replacing them. List the rules and remove the extra one.
+- The client gave up waiting for a slow webhook and retried the upload.
+- You went back to an older S4 version without [removing the native rules](migration-notifications.md#going-back-to-the-old-version).
 
-**Symptoms**:
+### A Rule Cannot Be Saved
 
-- Receiving more events than expected
-- Duplicate or unexpected event types
+- `NotificationLimitReached` (or `UnknownError` on XFS): the bucket has no room for more rules. See [Limits](../api/notifications.md#limits).
+- `NotificationsNotSupported`: S4 is connected to an [external S3 server](../api/notifications.md#external-s3-servers).
 
-**Solutions**:
+### Test Endpoint and Delivery Disagree
 
-1. **Add filters** - Use prefix and suffix filters to narrow which objects trigger notifications
-
-2. **Editor temp files** - Some editors create temporary files during save operations (e.g., `file.txt~`, `file.txt.swp`). While dotfiles are filtered, non-dot temp files may trigger events. Use suffix filters to target specific file types.
-
-3. **Debounce** - A single save operation may generate multiple filesystem events (create + modify). The 200ms debounce handles most cases, but some edge cases may slip through.
-
-### Notifications Lost After Restart
-
-**Symptoms**:
-
-- Notification configurations disappear after S4 restarts
-- Webhooks stop firing after restart
-
-**Diagnosis**:
-
-```bash
-# Check if notification store file exists and has content
-kubectl exec <s4-pod> -- cat /var/lib/ceph/radosgw/db/notifications.json
-
-# Check file permissions
-kubectl exec <s4-pod> -- ls -la /var/lib/ceph/radosgw/db/notifications.json
-
-# Check if the storage path is on a persistent volume
-kubectl describe pod <s4-pod> | grep -A 5 "Mounts"
-```
-
-**Solutions**:
-
-1. **Mount persistent storage** - Ensure `/var/lib/ceph/radosgw/db/` is backed by a PersistentVolumeClaim. Without persistent storage, the notification configuration file is lost on restart.
-
-2. **Check file permissions** - The S4 process must have read/write access to the `NOTIFICATION_STORE_PATH` directory.
-
-### Test Endpoint Fails but Webhook Works (or Vice Versa)
-
-**Symptoms**:
-
-- Test endpoint returns failure but actual webhooks are delivered successfully
-- Test endpoint succeeds but real events are not received
-
-**Solutions**:
-
-1. **Event type filtering** - The test endpoint sends `s3:TestEvent`, which is a special event type. Your webhook receiver may filter or handle it differently than production events like `s3:ObjectCreated:Put`.
-
-2. **Network intermittency** - The test and production webhooks use the same 5-second timeout. Network conditions may vary between test time and event time.
-
-3. **Endpoint routing** - Some webhook receivers route based on the `eventName` field. Ensure your receiver accepts both `s3:TestEvent` and the production event types you configured.
+The test is sent by the S4 backend and deliveries by the storage engine, so certificate trust and proxy use can differ. The test event is named `s3:TestEvent`; receivers that route on `eventName` may treat it differently.
 
 ## Performance Issues
 

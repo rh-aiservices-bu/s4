@@ -315,6 +315,12 @@ When files already exist at the destination:
 
 ---
 
+## Bucket Notification Errors
+
+See [Errors](../api/notifications.md#errors) in the Notifications API.
+
+---
+
 ## Connection and Configuration Errors
 
 Errors related to S3 connections, proxies, and configuration.

@@ -93,11 +93,23 @@
       "testButton": "Endpunkt testen",
       "editTitle": "Benachrichtigung bearbeiten",
       "saveButton": "Änderungen speichern",
-      "cancelButton": "Bearbeitung abbrechen"
+      "cancelButton": "Bearbeitung abbrechen",
+      "allCreated": "Alle Objekterstellungen",
+      "allRemoved": "Alle Objektlöschungen",
+      "put": "Put (einfacher Upload)",
+      "copy": "Kopieren",
+      "multipart": "Multipart-Upload abgeschlossen",
+      "delete": "Delete (Löschen)",
+      "multipartHint": "Große Dateien werden in Teilen hochgeladen: Sie lösen das Multipart-Ereignis aus, nicht Put.",
+      "otherEvents": "Weitere Ereignisse, die unverändert bleiben:",
+      "verifyLabel": "Zertifikat prüfen",
+      "unverifiedTitle": "Zertifikatsprüfung ist deaktiviert",
+      "unverifiedWarning": "Wer die Verbindung abfangen kann, kann sich als Endpunkt ausgeben und die Ereignisse lesen oder verändern."
     },
     "deleteConfirm": {
       "title": "Benachrichtigung entfernen?",
-      "message": "Dadurch werden keine Ereignisse mehr an diesen Endpunkt gesendet."
+      "message": "Dadurch werden keine Ereignisse mehr an diesen Endpunkt gesendet.",
+      "readOnly": "S4 kann diese Regel nicht neu anlegen."
     },
     "success": {
       "created": "Benachrichtigung hinzugefügt",
@@ -114,13 +126,102 @@
       "saveFailed": "Benachrichtigung konnte nicht gespeichert werden",
       "deleteFailed": "Benachrichtigung konnte nicht entfernt werden",
       "testFailed": "Endpunkt nicht erreichbar",
-      "testFailedMessage": "Der Endpunkt konnte nicht erreicht werden: {{message}}",
-      "endpointRequired": "Endpunkt-URL ist erforderlich",
       "endpointInvalid": "Endpunkt muss mit http:// oder https:// beginnen",
-      "eventsRequired": "Mindestens ein Ereignistyp muss ausgewählt werden"
+      "eventsRequired": "Mindestens ein Ereignistyp muss ausgewählt werden",
+      "inBucket": "Bucket {{bucket}}: {{message}}"
     },
     "actions": {
       "notifications": "Benachrichtigungen"
+    },
+    "retry": "Erneut versuchen",
+    "info": "Uploads und Löschvorgänge in diesem Bucket warten, bis der Webhook geantwortet hat; seine Antwortzeit kommt also hinzu. Diese Regeln werden von der Speicher-Engine verwaltet und mit Standard-S3-Werkzeugen wie der AWS CLI geteilt.",
+    "rule": {
+      "id": "Regel-ID:",
+      "cannotDelete": "S4 kann eine Regel mit dieser ID nicht löschen. Verwenden Sie S3-Werkzeuge.",
+      "topic": "Topic-ARN:",
+      "readOnly": "Schreibgeschützt",
+      "unverified": "Zertifikat wird nicht geprüft",
+      "endpointUnknown": "Endpunkt unbekannt",
+      "mayDeliver": "Die Regel stellt möglicherweise weiterhin Ereignisse zu.",
+      "prefix": "Präfix: {{value}}",
+      "suffix": "Suffix: {{value}}",
+      "otherFilters": "Weitere Filter, die S4 nicht anzeigen kann",
+      "editLabel": "Benachrichtigung {{id}} bearbeiten",
+      "deleteLabel": "Benachrichtigung {{id}} löschen",
+      "noEndpoint": "Kein Endpunkt festgelegt"
+    },
+    "readOnly": {
+      "filter": "Sie hat einen Schlüssel-, Metadaten- oder Tag-Filter, den S4 nicht bearbeiten kann. Ändern Sie sie mit S3-Werkzeugen.",
+      "endpoint": "Das Ziel ist weder HTTP noch HTTPS.",
+      "topicSettings": "Das Topic hat Einstellungen, die bei einer Änderung durch S4 verloren gingen.",
+      "topicUnavailable": "Das Topic kann nicht gelesen werden.",
+      "event": "Sie enthält ein Ereignis, das die Speicher-Engine nicht erneut speichern kann.",
+      "duplicateId": "Mehrere Regeln haben diese ID, daher kann S4 sie weder ändern noch löschen. Verwenden Sie S3-Werkzeuge."
+    },
+    "eventNames": {
+      "allCreated": "Erstellt: alle",
+      "put": "Erstellt: Put",
+      "copy": "Erstellt: Kopieren",
+      "multipart": "Erstellt: Multipart-Upload",
+      "allRemoved": "Gelöscht: alle",
+      "delete": "Gelöscht: Delete"
+    },
+    "test": {
+      "note": "Den Test sendet der S4-Server, nicht die Speicher-Engine; beide vertrauen möglicherweise unterschiedlichen Zertifikaten.",
+      "responseTime": "Antwortzeit: {{ms}} ms.",
+      "slow": "Dieser Endpunkt ist langsam. Jeder passende Upload und Löschvorgang wartet so lange.",
+      "errorStatus": "Endpunkt hat mit einem Fehlerstatus geantwortet",
+      "refused": "Der Test wurde nicht gesendet",
+      "timedOut": "Keine rechtzeitige Antwort",
+      "noResult": "Der Test konnte nicht ausgeführt werden",
+      "reasons": {
+        "timeout": "Innerhalb von 10 Sekunden kam keine vollständige Antwort. Uploads und Löschvorgänge warten möglicherweise mindestens so lange.",
+        "notFound": "Der Hostname wurde nicht gefunden.",
+        "refused": "Die Verbindung wurde abgelehnt. Prüfen Sie Host, Port und ob der Empfänger läuft.",
+        "certificate": "Das Zertifikat des Endpunkts wurde nicht akzeptiert.",
+        "reset": "Die Verbindung wurde geschlossen, bevor eine Antwort ankam.",
+        "other": "Die Anfrage ist fehlgeschlagen."
+      },
+      "detail": "Details: {{detail}}"
+    },
+    "external": {
+      "title": "Benachrichtigungen sind nicht verfügbar",
+      "description": "S4 ist mit einem externen S3-Server verbunden. Benachrichtigungen lassen sich nur mit der integrierten S4-Speicher-Engine verwalten (http://localhost:7480 in den Einstellungen). Verwenden Sie für andere Server deren eigene Werkzeuge."
+    },
+    "conflict": {
+      "title": "Die Regeln wurden inzwischen geändert",
+      "kept": "Ihre Eingaben sind erhalten, und die Liste zeigt den aktuell gespeicherten Stand. Prüfen Sie ihn, bevor Sie erneut speichern.",
+      "alreadyStored": "Eine Regel mit diesen Einstellungen steht bereits in der Liste. Erneutes Speichern fügt möglicherweise eine zweite hinzu.",
+      "changedTitle": "Diese Regel wurde anderswo geändert",
+      "changed": "Erneutes Speichern ersetzt die gespeicherte Regel durch alles in diesem Formular, auch durch Felder, die Sie nicht geändert haben.",
+      "useCurrent": "Meine Eingaben verwerfen und aktuelle Werte laden",
+      "goneTitle": "Die bearbeitete Regel kann hier nicht mehr geändert werden",
+      "gone": "Sie wurde entfernt. Beim Speichern werden Ihre Eingaben als neue Regel hinzugefügt.",
+      "nowReadOnly": "Sie ist jetzt schreibgeschützt. Beim Speichern werden Ihre Eingaben als neue Regel hinzugefügt; die alte bleibt unverändert.",
+      "keptStale": "Ihre Eingaben sind erhalten, aber die Liste konnte nicht neu geladen werden und ist möglicherweise veraltet."
+    },
+    "errors": {
+      "NotificationsNotSupported": "Benachrichtigungen werden auf externen S3-Servern nicht unterstützt.",
+      "NotificationsChanged": "Jemand anderes, zum Beispiel ein S3-Werkzeug, hat die Regeln dieses Buckets geändert.",
+      "ReadOnlyNotification": "Eine der Regeln kann jetzt nur noch mit S3-Werkzeugen geändert werden.",
+      "AmbiguousNotificationId": "Mehrere Regeln haben diese ID, daher ist unklar, welche entfernt werden soll. Verwenden Sie S3-Werkzeuge.",
+      "DuplicateNotificationId": "Zwei Regeln würden dieselbe ID erhalten. Öffnen Sie das Fenster neu und versuchen Sie es noch einmal.",
+      "NotificationLimitReached": "Dieser Bucket hat keinen Platz mehr: Die Speicher-Engine legt alle seine Regeln in einem kleinen Bereich ab. Entfernen Sie Regeln oder verwenden Sie kürzere URLs.",
+      "UnsupportedEvent": "Die Speicher-Engine kann eines der Ereignisse dieser Regeln nicht speichern.",
+      "EndpointTooLong": "Die Endpunkt-URL ist zu lang. Unterstützt werden höchstens 512 Byte.",
+      "EndpointCredentialsNotSupported": "Benutzername oder Passwort in der URL werden nicht unterstützt. Verwenden Sie stattdessen ein geheimes Token im URL-Pfad.",
+      "NotFound": "Die Regel ist nicht mehr vorhanden.",
+      "NoSuchBucket": "Der Bucket ist nicht mehr vorhanden.",
+      "network": "Der S4-Server ist nicht erreichbar.",
+      "rejected": "Die Anfrage wurde nicht angenommen: {{message}}",
+      "refused": "Von der Speicher-Engine abgelehnt ({{code}}). {{message}}",
+      "engineFailed": "Die Speicher-Engine konnte dies nicht ausführen ({{code}}). Falls Sie Regeln hinzugefügt oder längere Regeln gespeichert haben, ist im Bucket möglicherweise kein Platz mehr. {{message}}"
+    },
+    "discard": {
+      "title": "Nicht gespeicherte Änderungen verwerfen?",
+      "message": "Ihre Eingaben wurden nicht gespeichert.",
+      "confirm": "Verwerfen",
+      "keep": "Weiter bearbeiten"
     }
   },
   "tooltips": {

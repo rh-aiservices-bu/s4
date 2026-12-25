@@ -34,7 +34,7 @@ Complete REST API documentation with examples.
 - **[API Overview](api/README.md)** - Authentication and common patterns
 - **[Buckets API](api/buckets.md)** - S3 bucket operations
 - **[Objects API](api/objects.md)** - S3 object operations
-- **[Notifications API](api/notifications.md)** - Bucket notification webhooks
+- **[Notifications API](api/notifications.md)** - Bucket notifications (webhooks)
 - **[Transfer API](api/transfer.md)** - Cross-storage file transfers
 - **[Settings API](api/settings.md)** - Configuration management
 - **[Local Storage API](api/local.md)** - Local filesystem operations
@@ -81,6 +81,7 @@ Monitoring, troubleshooting, and operational guides.
 - **[Troubleshooting](operations/troubleshooting.md)** - Common issues and solutions
 - **[Error Reference](operations/error-reference.md)** - Complete error message reference
 - **[Upgrading to 0.4](operations/migration-0.4.md)** - Breaking-change migration (base image, data reset)
+- **[Upgrading to native notifications](operations/migration-notifications.md)** - From 0.4.x or 0.5.0
 - **[FAQ](operations/faq.md)** - Frequently asked questions
 
 ## 🚀 Quick Links
