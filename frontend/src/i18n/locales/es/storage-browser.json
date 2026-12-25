@@ -98,8 +98,7 @@
       "browseFiles": "Examinar",
       "uploading": "Subiendo...",
       "progress": {
-        "toBackend": "Progreso de subida al servidor",
-        "toS3": "Progreso de subida al almacenamiento"
+        "toBackend": "Progreso de subida al servidor"
       }
     },
     "multiple": {
@@ -112,8 +111,10 @@
     "success": "Archivo subido",
     "successMessage": "El archivo \"{{fileName}}\" se ha subido correctamente.",
     "failed": "Error al subir el archivo",
-    "abortError": "Error al cancelar la subida",
-    "abortErrorMessage": "No se pudo cancelar el proceso de subida."
+    "cancelledLate": {
+      "title": "Subida cancelada tarde",
+      "message": "«{{fileName}}» ya se había enviado, así que puede haberse guardado. Compruebe la lista de archivos."
+    }
   },
   "createFolder": {
     "title": "Crear una nueva carpeta",

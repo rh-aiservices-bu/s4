@@ -98,8 +98,7 @@
       "browseFiles": "Browse",
       "uploading": "Uploading...",
       "progress": {
-        "toBackend": "Upload to backend progress",
-        "toS3": "Upload to storage progress"
+        "toBackend": "Upload to backend progress"
       }
     },
     "multiple": {
@@ -112,8 +111,10 @@
     "success": "File uploaded",
     "successMessage": "File \"{{fileName}}\" has been successfully uploaded.",
     "failed": "File Upload Failed",
-    "abortError": "Error Aborting Upload",
-    "abortErrorMessage": "Failed to abort the upload process."
+    "cancelledLate": {
+      "title": "Upload cancelled late",
+      "message": "\"{{fileName}}\" had already been sent, so it may have been stored. Check the file list."
+    }
   },
   "createFolder": {
     "title": "Create a new folder",

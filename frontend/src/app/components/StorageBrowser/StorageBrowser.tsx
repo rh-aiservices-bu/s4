@@ -88,32 +88,17 @@ const StorageBrowser: React.FC = () => {
   const _location = useLocation();
   const abortUploadController = React.useRef<AbortController | null>(null);
 
-  // EventSource refs for proper cleanup
-  const singleFileEventSource = React.useRef<EventSource | null>(null);
+  // EventSource ref for proper cleanup
   const modelImportEventSource = React.useRef<EventSource | null>(null);
-  const multiFileEventSources = React.useRef<Map<string, EventSource>>(new Map());
 
   // Cleanup EventSources on component unmount
   React.useEffect(() => {
-    // Capture ref values for cleanup (React requires this pattern to avoid stale refs in cleanup)
-    const currentMultiFileSources = multiFileEventSources.current;
-
     return () => {
-      // Close single file upload EventSource if open
-      if (singleFileEventSource.current) {
-        singleFileEventSource.current.close();
-        singleFileEventSource.current = null;
-      }
       // Close model import EventSource if open
       if (modelImportEventSource.current) {
         modelImportEventSource.current.close();
         modelImportEventSource.current = null;
       }
-      // Close all multi-file EventSources
-      currentMultiFileSources.forEach((eventSource) => {
-        eventSource.close();
-      });
-      currentMultiFileSources.clear();
     };
   }, []);
 
@@ -1079,6 +1064,7 @@ const StorageBrowser: React.FC = () => {
   const [singleFileUploadValue, setSingleFileUploadValue] = React.useState<File | undefined>(undefined); // File reference
   const [singleFilename, setSingleFilename] = React.useState(''); // Filename
   const [isUploadSingleFileModalOpen, setIsUploadSingleFileModalOpen] = React.useState(false);
+  const [isUploadingSingleFile, setIsUploadingSingleFile] = React.useState(false);
   const handleUploadSingleFileModalToggle = (_event: KeyboardEvent | React.MouseEvent) => {
     setIsUploadSingleFileModalOpen(!isUploadSingleFileModalOpen);
   };
@@ -1089,6 +1075,7 @@ const StorageBrowser: React.FC = () => {
     setUploadToS3Percentages({});
     setUploadPercentages({});
     setIsUploadSingleFileModalOpen(false);
+    setIsUploadingSingleFile(false);
     abortUploadController.current = null;
   };
 
@@ -1097,30 +1084,39 @@ const StorageBrowser: React.FC = () => {
     setSingleFileUploadValue(file);
   };
 
+  // Once a file has been sent whole, cancelling cannot undo what the server may already be storing
+  const lateReload = React.useRef<number>(undefined);
+  React.useEffect(() => () => window.clearTimeout(lateReload.current), [locationId, currentPath]);
+
   const handleUploadFileCancel = (_event: React.MouseEvent) => {
-    if (abortUploadController.current) {
-      abortUploadController.current.abort(); // Abort the current request if controller exists
-    }
-    apiClient
-      .get(`/objects/abort-upload`, {})
-      .then(() => {
-        // Upload aborted successfully
-      })
-      .catch((error) => {
-        console.error('Error aborting upload', error);
-        notifyWarning(
-          error.response?.data?.error || t('upload.abortError'),
-          error.response?.data?.message || t('upload.abortErrorMessage'),
-        );
-      });
+    const controller = abortUploadController.current;
+    const sentWhole = uploadPercentages[singleFilename]?.loaded === 100;
+    // Dropping the request makes the server give up the upload, unless it has begun to store the file
+    controller?.abort();
     resetSingleFileUploadPanel();
+    if (!controller || !selectedLocation) return;
+
+    // Show what is there
+    const reload = () =>
+      refreshFiles(
+        selectedLocation,
+        currentPath,
+        paginationToken,
+        false,
+        undefined,
+        abortControllerRef.current || undefined,
+      );
+    reload();
+    if (sentWhole) {
+      notifyInfo(t('upload.cancelledLate.title'), t('upload.cancelledLate.message', { fileName: singleFilename }));
+      lateReload.current = window.setTimeout(reload, 3000);
+    }
   };
 
   const handleUploadFileConfirm = (_event: React.MouseEvent) => {
     if (!singleFileUploadValue || !selectedLocation || !locationId) {
       return;
     }
-    const fileSize = singleFileUploadValue.size;
     // Ensure proper path joining with separator
     const fullPath = currentPath
       ? currentPath.endsWith('/')
@@ -1132,43 +1128,16 @@ const StorageBrowser: React.FC = () => {
     setUploadPercentages(() => ({
       [singleFilename]: { loaded: 0 },
     }));
-    setUploadToS3Percentages(() => ({
-      [singleFilename]: { loaded: 0 },
-    }));
 
-    // Upload to storage progress feedback (backend-side progress)
-    // Use one-time ticket for SSE authentication
-    const encodedKey = base64Encode(fullPath);
-    createAuthenticatedEventSource(encodedKey, 'upload')
-      .then((eventSource) => {
-        singleFileEventSource.current = eventSource;
-
-        eventSource.onmessage = (event) => {
-          const data = JSON.parse(event.data);
-          if (data.loaded !== 0 && data.status === 'uploading') {
-            updateS3Progress(singleFilename, Math.round((data.loaded / fileSize) * 100));
-          }
-          if (data.status === 'completed') {
-            eventSource.close();
-            singleFileEventSource.current = null;
-            delete uploadToS3Percentages[singleFilename];
-          }
-        };
-
-        eventSource.onerror = () => {
-          eventSource.close();
-          singleFileEventSource.current = null;
-        };
-      })
-      .catch((error) => {
-        console.error('[StorageBrowser] Failed to create upload progress SSE:', error);
-        // Continue with upload even if SSE fails
-      });
+    const controller = new AbortController();
+    abortUploadController.current = controller;
+    setIsUploadingSingleFile(true);
 
     // Upload using storageService with progress callback
     // Note: storageService handles base64 encoding internally for local storage
     storageService
       .uploadFile(locationId, fullPath, singleFileUploadValue, {
+        signal: controller.signal,
         onProgress: (percentCompleted) => {
           updateProgress(singleFilename, percentCompleted);
         },
@@ -1189,6 +1158,8 @@ const StorageBrowser: React.FC = () => {
         }
       })
       .catch((error) => {
+        // A cancelled upload is not an error, and the panel may already hold the next one
+        if (controller.signal.aborted) return;
         console.error('Error uploading file', error);
         notifyWarning(
           error.response?.data?.error || t('upload.failed'),
@@ -1385,20 +1356,6 @@ const StorageBrowser: React.FC = () => {
       return newPercentages;
     });
 
-    setUploadToS3Percentages((prevPercentages) => {
-      const newPercentages = { ...prevPercentages };
-      for (const file of fullDroppedFiles) {
-        const filePath = file.path.replace(/^\//, '');
-        const fullPath = currentPath
-          ? currentPath.endsWith('/')
-            ? currentPath + filePath
-            : currentPath + '/' + filePath
-          : filePath;
-        newPercentages[fullPath] = { loaded: 0, status: 'queued' };
-      }
-      return newPercentages;
-    });
-
     // Start the upload process, using limit to control the number of concurrent uploads
     const limit = pLimit(maxConcurrentTransfers);
 
@@ -1428,48 +1385,6 @@ const StorageBrowser: React.FC = () => {
       return;
     }
 
-    const fileSize = fullFile.size;
-
-    // Upload to storage progress feedback (backend-side progress)
-    // Use one-time ticket for SSE authentication
-    const encodedKey = base64Encode(fullPath);
-    createAuthenticatedEventSource(encodedKey, 'upload')
-      .then((eventSource) => {
-        multiFileEventSources.current.set(fullPath, eventSource);
-
-        eventSource.onmessage = (event) => {
-          const data = JSON.parse(event.data);
-          if (data.loaded !== 0 && data.status === 'uploading') {
-            updateS3Progress(fullPath, Math.round((data.loaded / fileSize) * 100), data.status);
-          }
-          if (data.status === 'completed') {
-            updateS3Progress(fullPath, 100, data.status);
-            // Close and remove this specific EventSource
-            eventSource.close();
-            multiFileEventSources.current.delete(fullPath);
-            setUploadedFiles((prevUploadedFiles) => {
-              const fileExists = prevUploadedFiles.some(
-                (file) => file.path === fullFile.path && file.loadResult === 'success',
-              );
-              if (!fileExists) {
-                return [...prevUploadedFiles, { fileName: fullFile.name, loadResult: 'success', path: fullFile.path }];
-              }
-              return prevUploadedFiles;
-            });
-            // Note: File list will be refreshed after all uploads complete
-          }
-        };
-
-        eventSource.onerror = () => {
-          eventSource.close();
-          multiFileEventSources.current.delete(fullPath);
-        };
-      })
-      .catch((error) => {
-        console.error('[StorageBrowser] Failed to create upload progress SSE:', error);
-        // Continue with upload even if SSE fails
-      });
-
     // Upload using storageService with progress callback
     // Note: storageService handles base64 encoding internally for local storage
     await storageService
@@ -1479,18 +1394,14 @@ const StorageBrowser: React.FC = () => {
         },
       })
       .then(() => {
-        // Track success for local/PVC uploads (EventSource doesn't fire completion for local storage)
-        if (selectedLocation?.type === 'local') {
-          setUploadedFiles((prevUploadedFiles) => {
-            const fileExists = prevUploadedFiles.some((f) => f.path === fullFile.path && f.loadResult === 'success');
-            if (!fileExists) {
-              return [...prevUploadedFiles, { fileName: fullFile.name, loadResult: 'success', path: fullFile.path }];
-            }
-            return prevUploadedFiles;
-          });
-
-          // Note: File list will be refreshed after all uploads complete
-        }
+        setUploadedFiles((prevUploadedFiles) => {
+          const fileExists = prevUploadedFiles.some((f) => f.path === fullFile.path && f.loadResult === 'success');
+          if (!fileExists) {
+            return [...prevUploadedFiles, { fileName: fullFile.name, loadResult: 'success', path: fullFile.path }];
+          }
+          return prevUploadedFiles;
+        });
+        // Note: File list will be refreshed after all uploads complete
       })
       .catch((error) => {
         console.error('Error uploading file', error);
@@ -3373,19 +3284,15 @@ const StorageBrowser: React.FC = () => {
                 size={ProgressSize.sm}
               />
             </FlexItem>
-            <FlexItem
-              hidden={!(uploadToS3Percentages[singleFilename] && uploadToS3Percentages[singleFilename].loaded !== 0)}
-            >
-              <Progress
-                value={uploadToS3Percentages[singleFilename]?.loaded ?? 0}
-                title={t('upload.single.progress.toS3')}
-                size={ProgressSize.sm}
-              />
-            </FlexItem>
           </Flex>
         </ModalBody>
         <ModalFooter>
-          <Button key="confirm" variant="primary" onClick={handleUploadFileConfirm} isDisabled={singleFilename === ''}>
+          <Button
+            key="confirm"
+            variant="primary"
+            onClick={handleUploadFileConfirm}
+            isDisabled={singleFilename === '' || isUploadingSingleFile}
+          >
             {tCommon('common.actions.upload')}
           </Button>
           <Button key="cancel" variant="link" onClick={handleUploadFileCancel}>
@@ -3421,29 +3328,18 @@ const StorageBrowser: React.FC = () => {
                       : currentPath + '/' + filePath
                     : filePath;
 
-                  // For local/PVC storage, use axios progress (uploadPercentages)
-                  // For S3 storage, use SSE progress (uploadToS3Percentages)
-                  const isLocalStorage = selectedLocation?.type === 'local';
-                  const progressData = isLocalStorage
-                    ? uploadPercentages[progressKey]
-                    : uploadToS3Percentages[progressKey];
+                  const progressValue = uploadPercentages[progressKey]?.loaded ?? 0;
 
-                  const progressValue = progressData?.loaded ?? 0;
-
-                  // Determine status: use S3 status if available, or infer from uploadedFiles
-                  const s3Status = uploadToS3Percentages[progressKey]?.status;
+                  // A file is done when its request is answered: at 100% the server may still be storing it
                   const uploadedFile = uploadedFiles.find((f) => f.path === file.path);
-                  const inferredStatus =
+                  const status =
                     uploadedFile?.loadResult === 'success'
                       ? 'completed'
                       : uploadedFile?.loadResult === 'danger'
                         ? 'failed'
-                        : progressValue === 100
-                          ? 'completed'
-                          : progressValue > 0
-                            ? 'uploading'
-                            : 'queued';
-                  const status = s3Status || inferredStatus;
+                        : progressValue > 0
+                          ? 'uploading'
+                          : 'queued';
 
                   return (
                     <MultipleFileUploadStatusItem

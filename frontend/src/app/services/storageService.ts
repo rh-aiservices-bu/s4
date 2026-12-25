@@ -438,6 +438,7 @@ class StorageService {
     file: File,
     options?: {
       onProgress?: (percentCompleted: number) => void;
+      signal?: AbortSignal;
     },
   ): Promise<void> {
     const location = await this.getLocation(locationId);
@@ -449,6 +450,7 @@ class StorageService {
         headers: {
           'Content-Type': 'multipart/form-data',
         },
+        signal: options?.signal,
       };
 
       // Add progress tracking if callback provided

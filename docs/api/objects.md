@@ -136,31 +136,8 @@ curl -X POST "http://localhost:5000/api/objects/upload/my-bucket/$key" \
 }
 ```
 
-**Upload Progress (SSE)**:
-
-```javascript
-// 1. Get SSE ticket
-const ticketResponse = await fetch('/api/auth/sse-ticket', {
-  method: 'POST',
-  headers: {
-    Authorization: `Bearer ${token}`,
-    'Content-Type': 'application/json',
-  },
-  body: JSON.stringify({
-    resource: encodedKey,
-    resourceType: 'upload',
-  }),
-});
-const { ticket } = await ticketResponse.json();
-
-// 2. Create EventSource with ticket
-const eventSource = new EventSource(`/api/objects/upload-progress/${encodedKey}?ticket=${ticket}`);
-
-eventSource.onmessage = (event) => {
-  const data = JSON.parse(event.data);
-  console.log(`Uploaded: ${data.loaded} / ${data.total} bytes`);
-};
-```
+**Upload Progress and Abort**: see [Upload Progress (SSE)](#upload-progress-sse) and
+[Abort an Upload](#abort-an-upload).
 
 **Error Responses**:
 
@@ -348,17 +325,17 @@ Import a model from HuggingFace Hub to S3 or local storage, optionally selecting
 
 **Request Body**:
 
-| Field             | Type                 | Required            | Description                                                                  |
-| ----------------- | -------------------- | ------------------- | ---------------------------------------------------------------------------- |
-| `modelId`         | string               | yes                 | HuggingFace repository ID (e.g. `meta-llama/Llama-2-7b-hf`)                  |
-| `destinationType` | `s3` \| `local`      | no (default `s3`)   | Where the files are written                                                  |
-| `bucketName`      | string               | for `s3`            | Destination bucket                                                            |
-| `prefix`          | string               | no (`s3` only)      | Key prefix inside the bucket                                                 |
-| `localLocationId` | string               | for `local`         | Local storage location ID                                                    |
-| `localPath`       | string               | for `local`         | Path inside the local location                                               |
-| `hfToken`         | string               | no                  | Token for private/gated models. Omit it to use the saved HuggingFace token |
-| `include`         | string[]             | no                  | Up to 100 glob patterns; only matching files are downloaded                  |
-| `exclude`         | string[]             | no                  | Up to 100 glob patterns; matching files are dropped (wins over `include`)     |
+| Field             | Type            | Required          | Description                                                                |
+| ----------------- | --------------- | ----------------- | -------------------------------------------------------------------------- |
+| `modelId`         | string          | yes               | HuggingFace repository ID (e.g. `meta-llama/Llama-2-7b-hf`)                |
+| `destinationType` | `s3` \| `local` | no (default `s3`) | Where the files are written                                                |
+| `bucketName`      | string          | for `s3`          | Destination bucket                                                         |
+| `prefix`          | string          | no (`s3` only)    | Key prefix inside the bucket                                               |
+| `localLocationId` | string          | for `local`       | Local storage location ID                                                  |
+| `localPath`       | string          | for `local`       | Path inside the local location                                             |
+| `hfToken`         | string          | no                | Token for private/gated models. Omit it to use the saved HuggingFace token |
+| `include`         | string[]        | no                | Up to 100 glob patterns; only matching files are downloaded                |
+| `exclude`         | string[]        | no                | Up to 100 glob patterns; matching files are dropped (wins over `include`)  |
 
 `***REDACTED***`, which the [Settings API](settings.md) returns in place of a saved token, also
 stands for that token here. With none saved it fails with `400 InvalidHfToken`.
@@ -367,11 +344,11 @@ stands for that token here. With none saved it fails with `400 InvalidHfToken`.
 
 Patterns are matched against each file's full repository-relative path (the HuggingFace `rfilename`), case-sensitively, with dotfiles matched.
 
-| Pattern              | Meaning                                                 |
-| -------------------- | ------------------------------------------------------- |
-| `*.safetensors`      | Files in the repository root only — `*` stops at `/`    |
-| `**/*.safetensors`   | Files at any depth, including the root                  |
-| `?`                  | Exactly one character                                   |
+| Pattern            | Meaning                                              |
+| ------------------ | ---------------------------------------------------- |
+| `*.safetensors`    | Files in the repository root only — `*` stops at `/` |
+| `**/*.safetensors` | Files at any depth, including the root               |
+| `?`                | Exactly one character                                |
 
 - An absent or empty `include` list selects every file; otherwise a file is kept when **any** include pattern matches.
 - A file is dropped when **any** exclude pattern matches, regardless of `include`.
@@ -442,7 +419,10 @@ const eventSource = new EventSource(`/api/objects/upload-progress/${encodedKey}?
 
 eventSource.onmessage = (event) => {
   const data = JSON.parse(event.data);
-  // { loaded: 512000, total: 1048576, status: 'uploading' }
+  // { loaded: 5242880, status: 'uploading' }
+  if (data.status !== 'uploading') {
+    eventSource.close();
+  }
 };
 ```
 
@@ -450,11 +430,13 @@ eventSource.onmessage = (event) => {
 
 ```json
 {
-  "loaded": 512000,
-  "total": 1048576,
+  "loaded": 5242880,
   "status": "uploading"
 }
 ```
+
+`loaded` counts the bytes passed to storage in steps of at least 1 MiB, and is 0 in the final event. No total is
+sent: take it from the file.
 
 **Status Values**:
 
@@ -462,6 +444,41 @@ eventSource.onmessage = (event) => {
 - `queued` - Waiting for slot
 - `uploading` - In progress
 - `completed` - Upload finished
+- `failed` - Upload failed or was aborted
+- `unknown` - Nothing to report: no upload under this key started within 60 seconds, its outcome was already
+  reported, or the storage did not confirm whether the file was stored
+
+The server ends the stream after `completed`, `failed` or `unknown`. Close the `EventSource` on any of them,
+or the browser reconnects. An outcome is kept for 60 seconds. Progress is tracked by key alone, so uploads of
+the same key to different buckets share it.
+
+---
+
+## Abort an Upload
+
+**Endpoint**: `GET /api/objects/abort-upload/:encodedKey`
+
+Aborts the uploads in progress under this key and answers once it knows what became of them. The key is encoded
+as for the upload, in either Base64 form.
+
+| Response                     | Meaning                                               |
+| ---------------------------- | ----------------------------------------------------- |
+| `200` `Upload aborted`       | Nothing was stored                                    |
+| `200` `No upload to abort`   | No upload is in progress under this key               |
+| `409` `UploadCompleted`      | Too late: the object was stored                       |
+| `502` `UploadOutcomeUnknown` | The storage did not say whether the object was stored |
+
+Limits:
+
+- The key alone identifies an upload, not the bucket: uploads of the same key to different buckets are all aborted.
+- Once the server has sent the storage the request that creates the object, it can no longer be stopped. The abort
+  then waits for its answer, and the upload request answers as if nothing had happened.
+- Closing the upload request's connection aborts it in the same way, without telling you the outcome.
+- The abort waits at most 10 seconds. If the storage has not answered the request that creates the object by
+  then, it answers `502`, and the object may still be stored later.
+- Uploads of one object (bucket and key) are stored one after another. An upload waits at most 30 seconds for an
+  earlier one that the storage has not answered, then fails with `503` `EarlierUploadPending` and is not stored.
+  Aborting it, or closing its connection, ends the wait at once.
 
 ---
 
@@ -498,11 +515,10 @@ const uploadPromise = fetch(`/api/objects/upload/my-bucket/${encodedKey}`, {
 const eventSource = new EventSource(`/api/objects/upload-progress/${encodedKey}?ticket=${ticket}`);
 
 eventSource.onmessage = (event) => {
-  const { loaded, total, status } = JSON.parse(event.data);
-  const percent = ((loaded / total) * 100).toFixed(2);
-  console.log(`Upload progress: ${percent}% (${status})`);
-
-  if (status === 'completed') {
+  const { loaded, status } = JSON.parse(event.data);
+  if (status === 'uploading') {
+    console.log(`Upload progress: ${((loaded / file.size) * 100).toFixed(2)}%`);
+  } else {
     eventSource.close();
   }
 };

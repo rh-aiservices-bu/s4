@@ -542,9 +542,6 @@ eventSource.onmessage = (event) => {
   const data = JSON.parse(event.data);
   // Handle progress updates
 };
-
-// For upload progress
-const eventSource = await createAuthenticatedEventSource(encodedKey, 'upload');
 ```
 
 **Why tickets instead of JWT in URLs?**

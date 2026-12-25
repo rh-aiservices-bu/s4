@@ -98,8 +98,7 @@
       "browseFiles": "浏览",
       "uploading": "上传中...",
       "progress": {
-        "toBackend": "上传到服务器进度",
-        "toS3": "上传到存储进度"
+        "toBackend": "上传到服务器进度"
       }
     },
     "multiple": {
@@ -112,8 +111,10 @@
     "success": "文件已上传",
     "successMessage": "文件 \"{{fileName}}\" 已成功上传。",
     "failed": "文件上传失败",
-    "abortError": "中止上传时出错",
-    "abortErrorMessage": "无法中止上传过程。"
+    "cancelledLate": {
+      "title": "取消上传过晚",
+      "message": "“{{fileName}}”已发送完毕，可能已经保存。请检查文件列表。"
+    }
   },
   "createFolder": {
     "title": "创建新文件夹",

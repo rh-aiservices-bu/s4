@@ -158,6 +158,14 @@ Upgrading from 0.4.x or 0.5.0: read
   send standard Base64 must encode `/` as `%2F`, or use URL-safe Base64.
 - Object keys up to the S3 limit of 1024 bytes fit in an address. The built-in storage engine itself
   refuses much shorter keys: 230 ASCII characters worked and 250 failed, and other scripts fit fewer.
+- **Uploading several files could freeze the web page or leave files shown as queued**, and cancelling a single
+  file upload did not stop it. The page now takes progress and result from the upload itself, and Cancel stops the
+  upload. A file already sent whole may still be stored: the page then says so and reloads the list.
+- Upload progress streams now always end, with the new statuses `failed` and `unknown`. Aborting an upload through
+  the API stops only the uploads under the given key, removes their parts, and answers `409` if the object was
+  stored all the same, or `502` if that is not known.
+  Uploads of one object are stored one after another: while the storage does not answer for one, the next waits
+  up to 30 seconds and then fails with `503`.
 
 ## [0.5.0] - 2026-12-20
 

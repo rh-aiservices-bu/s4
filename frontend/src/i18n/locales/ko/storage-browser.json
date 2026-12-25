@@ -98,8 +98,7 @@
       "browseFiles": "찾아보기",
       "uploading": "업로드 중...",
       "progress": {
-        "toBackend": "서버 업로드 진행률",
-        "toS3": "스토리지 업로드 진행률"
+        "toBackend": "서버 업로드 진행률"
       }
     },
     "multiple": {
@@ -112,8 +111,10 @@
     "success": "파일 업로드 완료",
     "successMessage": "파일 \"{{fileName}}\"이(가) 성공적으로 업로드되었습니다.",
     "failed": "파일 업로드 실패",
-    "abortError": "업로드 중단 오류",
-    "abortErrorMessage": "업로드 프로세스를 중단하지 못했습니다."
+    "cancelledLate": {
+      "title": "업로드 취소가 늦었습니다",
+      "message": "\"{{fileName}}\"은(는) 이미 전송되어 저장되었을 수 있습니다. 파일 목록을 확인하세요."
+    }
   },
   "createFolder": {
     "title": "새 폴더 생성",

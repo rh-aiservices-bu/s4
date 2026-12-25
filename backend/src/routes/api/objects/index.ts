@@ -37,6 +37,7 @@ import {
   multipartSettings,
   discardBody,
 } from '../../../utils/streamHelpers';
+import { cancellableUpload, UploadOutcome, EarlierUploadPendingError } from '../../../utils/cancellableUpload';
 import { sanitizeErrorForLogging } from '../../../utils/errorLogging';
 import { destroyOnAbort, recordS3Write, s3ObjectExists, writeLocalFile } from '../../../utils/transferWrites';
 import {
@@ -59,12 +60,8 @@ const pipelineAsync = promisify(pipeline);
 
 interface UploadProgress {
   loaded: number;
-  status: 'idle' | 'queued' | 'uploading' | 'completed';
+  status: 'idle' | 'queued' | 'uploading' | 'completed' | 'failed' | 'unknown';
   total?: number;
-}
-
-interface UploadProgresses {
-  [key: string]: UploadProgress;
 }
 
 type Sibling = {
@@ -73,13 +70,23 @@ type Sibling = {
 
 type Siblings = Sibling[];
 
-const createRef = (initialValue: any) => {
-  return {
-    current: initialValue,
-  };
-};
+// How long the outcome of an upload is kept for a stream that has yet to read it, and how
+// long a stream waits for an upload that it knows nothing about
+const PROGRESS_TTL_MS = 60_000;
 
-const abortUploadController = createRef(null);
+interface ActiveUpload {
+  /** Whether the request that stores the object has been sent */
+  commitSent: () => boolean;
+  cancel: () => void;
+  outcome: Promise<UploadOutcome>;
+}
+
+// The uploads in progress under each key, so that an abort stops only those. Keys are held
+// decoded here and in the progress list: a client may encode them either way
+const activeUploads = new Map<string, Set<ActiveUpload>>();
+
+/** How long the abort route waits to learn what became of an upload */
+const ABORT_WAIT_MS = 10_000;
 
 export default async (fastify: FastifyInstance): Promise<void> => {
   /**
@@ -661,7 +668,8 @@ export default async (fastify: FastifyInstance): Promise<void> => {
   });
 
   // Progress tracking for uploads
-  const uploadProgresses: UploadProgresses = {};
+  // A Map, since a key may be any name, such as "constructor"
+  const uploadProgresses = new Map<string, UploadProgress>();
 
   /**
    * GET /upload-progress/:encodedKey
@@ -678,6 +686,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
    */
   fastify.get<{ Params: { encodedKey: string } }>('/upload-progress/:encodedKey', (req, reply) => {
     const { encodedKey } = req.params;
+    const key = base64Decode(encodedKey);
 
     // Set CORS headers for EventSource
     reply.raw.setHeader('Access-Control-Allow-Origin', '*');
@@ -692,38 +701,72 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       reply.raw.write(`data: ${JSON.stringify(data)}\n\n`);
     };
 
+    let waited = 0;
+    let seen = false;
+
+    // Every stream ends: with the upload's outcome, or as unknown when there is none to report
     const interval = setInterval(() => {
-      if (uploadProgresses[encodedKey]) {
-        sendEvent({
-          loaded: uploadProgresses[encodedKey].loaded,
-          status: uploadProgresses[encodedKey].status,
-        });
-        if (uploadProgresses[encodedKey].status === 'completed') {
-          req.log.info({ key: encodedKey }, 'Upload completed');
-          clearInterval(interval);
-          delete uploadProgresses[encodedKey];
-          reply.raw.end();
-        }
+      const progress = uploadProgresses.get(key);
+      if (progress) {
+        seen = true;
+        sendEvent({ loaded: progress.loaded, status: progress.status });
+        if (progress.status === 'uploading') return;
+        req.log.info({ key: encodedKey, status: progress.status }, 'Upload ended');
+        uploadProgresses.delete(key);
+      } else {
+        waited += 1000;
+        if (!seen && waited < PROGRESS_TTL_MS) return;
+        sendEvent({ loaded: 0, status: 'unknown' });
       }
+      clearInterval(interval);
+      reply.raw.end();
     }, 1000);
 
     // Handle client disconnect
-    req.raw.on('close', () => {
-      delete uploadProgresses[encodedKey];
-      clearInterval(interval);
-    });
+    reply.raw.on('close', () => clearInterval(interval));
   });
 
-  // Abort an ongoing upload
-  fastify.get<{ Params: { encodedKey: string } }>('/abort-upload/:encodedKey', (req, reply) => {
-    const { encodedKey } = req.params;
-    if (abortUploadController.current) {
-      (abortUploadController.current as AbortController).abort();
-      delete uploadProgresses[encodedKey];
-      reply.send({ message: 'Upload aborted' });
-    } else {
-      reply.send({ message: 'No upload to abort' });
+  // Keeps an upload's outcome for a while, then forgets it whether or not anyone asked
+  const finishProgress = (key: string, status: 'completed' | 'failed' | 'unknown') => {
+    const outcome: UploadProgress = { loaded: 0, status };
+    uploadProgresses.set(key, outcome);
+    setTimeout(() => {
+      if (uploadProgresses.get(key) === outcome) uploadProgresses.delete(key);
+    }, PROGRESS_TTL_MS).unref();
+  };
+
+  // Abort an ongoing upload, and answer once it is known what became of it
+  fastify.get<{ Params: { encodedKey: string } }>('/abort-upload/:encodedKey', async (req, reply) => {
+    const uploads = [...(activeUploads.get(base64Decode(req.params.encodedKey)) ?? [])];
+    if (uploads.length === 0) {
+      return reply.send({ message: 'No upload to abort' });
     }
+
+    uploads.forEach((upload) => upload.cancel());
+    // A storing request can hang for as long as the client's retries last
+    const outcomes = await Promise.all(
+      uploads.map((upload) => {
+        let timer: NodeJS.Timeout | undefined;
+        const tooLong = new Promise<UploadOutcome>((resolve) => {
+          // Cancelled before its storing request was sent, an upload can no longer send it
+          timer = setTimeout(() => resolve(upload.commitSent() ? 'unknown' : 'not stored'), ABORT_WAIT_MS);
+        });
+        return Promise.race([upload.outcome, tooLong]).finally(() => clearTimeout(timer));
+      }),
+    );
+    if (outcomes.includes('stored')) {
+      return reply.code(HttpStatus.CONFLICT).send({
+        error: 'UploadCompleted',
+        message: 'Too late to abort: the object has been stored',
+      });
+    }
+    if (outcomes.includes('unknown')) {
+      return reply.code(HttpStatus.BAD_GATEWAY).send({
+        error: 'UploadOutcomeUnknown',
+        message: 'The storage has not confirmed either way: the object may or may not be stored',
+      });
+    }
+    return reply.send({ message: 'Upload aborted' });
   });
 
   // Upload an object to a bucket
@@ -733,85 +776,124 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     const { s3Client } = getS3Config();
     const key = base64Decode(encodedKey);
 
-    const maxSize = getMaxFileSizeBytes();
-    const data = await req.file({ limits: { fileSize: maxSize } });
-
-    if (!data) {
-      reply.status(400).send({
-        error: 'File not found',
-        message: 'File not found in request',
-      });
-      req.log.warn('File not found in request');
-      return;
-    }
-
-    // At the limit the plugin ends the stream as if the file were complete, so that S3 would
-    // store the cut file. Fail the stream instead, which makes the upload abort.
-    const sizeGuard = new Transform({
-      transform(chunk, _encoding, callback) {
-        callback(null, chunk);
+    // Listed from the start, so that an abort finds the upload before its file arrives
+    const cancellation = new AbortController();
+    const { client, commitSent, outcomeOfFailure } = cancellableUpload(s3Client, cancellation.signal);
+    let receiving = false;
+    let settle: (outcome: UploadOutcome) => void = () => undefined;
+    const active: ActiveUpload = {
+      cancel: () => {
+        cancellation.abort();
+        // With no file yet there is nothing that could still be stored
+        if (!receiving) settle('not stored');
       },
-      flush(callback) {
-        callback(data.file.truncated ? new Error('File too large') : null);
-      },
-    });
-    // Errors reach the upload through the returned stream
-    const fileStream = pipeline(data.file, sizeGuard, () => undefined);
-
-    abortUploadController.current = new AbortController();
-
-    uploadProgresses[encodedKey] = { loaded: 0, status: 'uploading' };
-
-    const target = {
-      Bucket: bucketName,
-      Key: key,
-      Body: fileStream,
+      commitSent,
+      outcome: new Promise((resolve) => (settle = resolve)),
     };
+    const uploads = activeUploads.get(key) ?? new Set<ActiveUpload>();
+    activeUploads.set(key, uploads.add(active));
+
+    // A client that leaves before the answer has cancelled
+    const abortIfUnanswered = () => {
+      if (!reply.raw.writableEnded) cancellation.abort();
+    };
+    reply.raw.on('close', abortIfUnanswered);
 
     try {
-      const upload = new Upload({
-        client: s3Client,
-        ...multipartSettings(maxSize),
-        leavePartsOnError: false, // optional manually handle dropped parts
-        params: target,
-        abortController: abortUploadController.current as AbortController,
+      const maxSize = getMaxFileSizeBytes();
+      const data = await req.file({ limits: { fileSize: maxSize } });
+      receiving = true;
+
+      if (!data) {
+        reply.status(400).send({
+          error: 'File not found',
+          message: 'File not found in request',
+        });
+        req.log.warn('File not found in request');
+        return;
+      }
+
+      // At the limit the plugin ends the stream as if the file were complete, so that S3 would
+      // store the cut file. Fail the stream instead, which makes the upload abort.
+      const sizeGuard = new Transform({
+        transform(chunk, _encoding, callback) {
+          callback(null, chunk);
+        },
+        flush(callback) {
+          callback(data.file.truncated ? new Error('File too large') : null);
+        },
       });
+      // Errors reach the upload through the returned stream
+      const fileStream = pipeline(data.file, sizeGuard, () => undefined);
 
-      // Throttled progress tracking to prevent memory leaks
-      const PROGRESS_THRESHOLD = 1024 * 1024; // 1MB
-      let lastReported = 0;
+      // End the file, or a cancelled upload waits for the rest of it forever and its parts are
+      // never removed
+      const endFile = () => fileStream.destroy(new Error('Upload aborted'));
+      cancellation.signal.addEventListener('abort', endFile);
+      if (cancellation.signal.aborted) endFile();
 
-      const throttledProgress = (loaded: number) => {
-        // Only update progress every 1MB
-        if (loaded - lastReported >= PROGRESS_THRESHOLD) {
-          uploadProgresses[encodedKey] = { loaded, status: 'uploading' };
-          lastReported = loaded;
-        }
+      uploadProgresses.set(key, { loaded: 0, status: 'uploading' });
+
+      const target = {
+        Bucket: bucketName,
+        Key: key,
+        Body: fileStream,
       };
 
-      // Use uploadWithCleanup to ensure event listeners are removed
-      await uploadWithCleanup(upload, throttledProgress);
-      uploadProgresses[encodedKey] = { loaded: 0, status: 'completed' };
-      abortUploadController.current = null;
-      reply.send({ message: 'Object uploaded successfully' });
-    } catch (e: any) {
-      req.log.error({ error: sanitizeErrorForLogging(e) }, 'Upload failed');
-      abortUploadController.current = null;
-      delete uploadProgresses[encodedKey];
-      discardBody(req.raw);
-      if (data.file.truncated) {
-        await reply.code(HttpStatus.PAYLOAD_TOO_LARGE).send({
-          error: 'PayloadTooLarge',
-          message: `File too large. Maximum size is ${formatBytes(maxSize)}`,
+      try {
+        const upload = new Upload({
+          client,
+          ...multipartSettings(maxSize),
+          leavePartsOnError: false, // optional manually handle dropped parts
+          params: target,
         });
-      } else if (e.name === 'AbortError') {
-        await reply.code(HttpStatus.CLIENT_CLOSED_REQUEST).send({
-          error: e.name || 'AbortError',
-          message: e.message || 'Upload aborted by client',
-        });
-      } else {
-        await handleS3Error(e, reply, req.log);
+
+        // Throttled progress tracking to prevent memory leaks
+        const PROGRESS_THRESHOLD = 1024 * 1024; // 1MB
+        let lastReported = 0;
+
+        const throttledProgress = (loaded: number) => {
+          // Only update progress every 1MB
+          if (loaded - lastReported >= PROGRESS_THRESHOLD) {
+            uploadProgresses.set(key, { loaded, status: 'uploading' });
+            lastReported = loaded;
+          }
+        };
+
+        // Use uploadWithCleanup to ensure event listeners are removed
+        await uploadWithCleanup(upload, throttledProgress);
+        settle('stored');
+        finishProgress(key, 'completed');
+        reply.send({ message: 'Object uploaded successfully' });
+      } catch (e: any) {
+        req.log.error({ error: sanitizeErrorForLogging(e) }, 'Upload failed');
+        const outcome = outcomeOfFailure(e);
+        settle(outcome);
+        finishProgress(key, outcome === 'unknown' ? 'unknown' : 'failed');
+        discardBody(req.raw);
+        if (data.file.truncated) {
+          await reply.code(HttpStatus.PAYLOAD_TOO_LARGE).send({
+            error: 'PayloadTooLarge',
+            message: `File too large. Maximum size is ${formatBytes(maxSize)}`,
+          });
+        } else if (cancellation.signal.aborted && !commitSent()) {
+          // Whatever the failure looks like, a cancel is what caused it
+          await reply.code(HttpStatus.CLIENT_CLOSED_REQUEST).send({
+            error: 'AbortError',
+            message: 'Upload aborted',
+          });
+        } else if (e instanceof EarlierUploadPendingError) {
+          await reply.code(HttpStatus.SERVICE_UNAVAILABLE).send({ error: e.name, message: e.message });
+        } else {
+          await handleS3Error(e, reply, req.log);
+        }
       }
+    } finally {
+      // No effect if the upload has already said what became of it
+      settle('not stored');
+      reply.raw.off('close', abortIfUnanswered);
+      uploads.delete(active);
+      if (uploads.size === 0) activeUploads.delete(key);
     }
   });
 

@@ -268,21 +268,19 @@ Emitter.on('notification', ({ variant, title, description }) => {
 - Delete (single file, folder with confirmation)
 - Transfer between S3 and local storage
 - Search and filtering
-- Real-time upload progress via SSE
+- Upload progress from the upload request itself, with cancellation of single file uploads
 
 **Key Interactions**:
 
 ```typescript
-// Upload with progress tracking
+// Upload with progress tracking. The request reports its own progress and outcome: a browser
+// allows only 6 connections per host over HTTP/1.1, so no progress stream is opened per file
 const handleUpload = async (files) => {
   for (const file of files) {
-    const eventSource = await createAuthenticatedEventSource(encodedKey, 'upload');
-    eventSource.onmessage = (event) => {
-      const data = JSON.parse(event.data);
-      updateProgress(data.loaded, data.total);
-    };
-
-    await apiClient.post(`/objects/upload/${bucketName}/${encodedKey}`, formData);
+    await storageService.uploadFile(locationId, path, file, {
+      onProgress: (percent) => updateProgress(path, percent),
+      signal: abortController.signal,
+    });
   }
 };
 ```

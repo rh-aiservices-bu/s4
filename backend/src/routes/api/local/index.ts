@@ -456,6 +456,10 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         }
 
         const { size } = await fs.stat(tempPath);
+        // A client that left before the answer has cancelled the upload
+        if (req.raw.socket.destroyed) {
+          throw new StorageError('Upload cancelled');
+        }
         const sizeCheck = checkQuota(locationId, size, 1);
         if (!sizeCheck.allowed) {
           rejection = { statusCode: HttpStatus.PAYLOAD_TOO_LARGE, error: 'QuotaExceeded', message: sizeCheck.reason };
