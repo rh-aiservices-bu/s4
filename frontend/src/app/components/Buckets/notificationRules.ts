@@ -72,7 +72,7 @@ export const eventName = (t: TFunction, event: string): string =>
   isFormEvent(event) ? t(`notifications.eventNames.${EVENT_NAMES[event]}`) : event;
 
 /** The longest ID the delete route takes: `maxParamLength` of the server */
-const MAX_DELETABLE_ID_LENGTH = 1000;
+const MAX_DELETABLE_ID_LENGTH = 2048;
 
 /**
  * Whether S4 can remove the rule with this ID. The ID is part of the URL: "." and

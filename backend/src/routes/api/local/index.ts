@@ -311,7 +311,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       // Decode base64-encoded path from frontend (consistent with other routes)
       const relativePath = encodedPath ? base64Decode(encodedPath) : '';
 
-      const absolutePath = await validatePath(locationId, relativePath);
+      const absolutePath = await validatePath(locationId, relativePath, true);
       const { files, totalCount } = await listDirectory(absolutePath, limit, offset);
 
       let parentPath = null;
@@ -505,7 +505,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       // Decode base64-encoded path from frontend
       const relativePath = encodedPath ? base64Decode(encodedPath) : '';
 
-      const absolutePath = await validatePath(locationId, relativePath);
+      const absolutePath = await validatePath(locationId, relativePath, true);
       await checkFileSize(absolutePath);
 
       const stream = await streamFile(absolutePath);
@@ -531,7 +531,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       // Decode base64-encoded path from frontend
       const relativePath = encodedPath ? base64Decode(encodedPath) : '';
 
-      const absolutePath = await validatePath(locationId, relativePath);
+      const absolutePath = await validatePath(locationId, relativePath, true);
       await checkFileSize(absolutePath);
 
       const metadata = await getFileMetadata(absolutePath);

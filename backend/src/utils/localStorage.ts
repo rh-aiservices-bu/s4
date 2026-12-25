@@ -103,21 +103,20 @@ export async function publishNewFile(tempPath: string, filePath: string): Promis
 }
 
 /**
- * The parts of a path as they are spelled on disk. macOS writes decomposed Unicode, so a part
- * that names an existing entry is kept as it is; any other part is put in NFC.
- *
- * @param basePath - Directory the path is relative to
- * @param relativePath - Normalized path, already checked not to leave basePath
+ * For reading what may have been stored under the NFC form of a name: a part of the path
+ * that does not exist as spelled, but does in NFC, is taken in NFC.
  */
-async function nameOnDisk(basePath: string, relativePath: string): Promise<string> {
+async function existingSpelling(basePath: string, relativePath: string): Promise<string> {
+  const exists = (parts: string[]) =>
+    fs.lstat(path.join(basePath, ...parts)).then(
+      () => true,
+      () => false,
+    );
   const parts = relativePath.split(path.sep);
   for (let i = 0; i < parts.length; i++) {
-    const composed = parts[i].normalize('NFC');
-    if (composed === parts[i]) continue;
-    try {
-      await fs.lstat(path.join(basePath, ...parts.slice(0, i + 1)));
-    } catch (_error) {
-      parts[i] = composed;
+    const composed = [...parts.slice(0, i), parts[i].normalize('NFC')];
+    if (composed[i] !== parts[i] && !(await exists(parts.slice(0, i + 1))) && (await exists(composed))) {
+      parts[i] = composed[i];
     }
   }
   return parts.join(path.sep);
@@ -131,11 +130,12 @@ async function nameOnDisk(basePath: string, relativePath: string): Promise<strin
  *
  * @param locationId - Storage location ID (e.g., "local-0")
  * @param relativePath - Relative path within location
+ * @param forReading - Accept the NFC form of a name that does not exist as spelled
  * @returns Validated absolute filesystem path
  * @throws SecurityError if path escapes bounds
  * @throws NotFoundError if location is invalid
  */
-export async function validatePath(locationId: string, relativePath = ''): Promise<string> {
+export async function validatePath(locationId: string, relativePath = '', forReading = false): Promise<string> {
   // 1. Parse location index from ID
   const match = locationId.match(/^local-(\d+)$/);
   if (!match) {
@@ -160,28 +160,26 @@ export async function validatePath(locationId: string, relativePath = ''): Promi
   } catch (_error) {
     // Not valid percent-encoding: nothing to unmask
   }
-  const unmasked = path.normalize(decodedPath.normalize('NFC'));
+  const unmasked = path.normalize(decodedPath);
   if (decodedPath !== relativePath && (path.isAbsolute(unmasked) || unmasked.split(path.sep)[0] === '..')) {
     throw new SecurityError(`Path escapes allowed directory: ${relativePath}`);
   }
 
-  // 4. Security: Normalize Unicode to prevent Unicode normalization attacks
-  // Convert Unicode characters like \u002e (.) and \u002f (/) to their canonical form
-  const normalizedUnicode = relativePath.normalize('NFC');
+  // 4. No Unicode normalization: NFC and NFD spellings are different files
 
   // 5. Security: Reject backslashes (Windows-style paths on Linux)
-  if (normalizedUnicode.includes('\\')) {
+  if (relativePath.includes('\\')) {
     throw new SecurityError('Backslash characters not allowed in paths');
   }
 
   // 6. Security: Reject null bytes
-  if (normalizedUnicode.includes('\0')) {
+  if (relativePath.includes('\0')) {
     throw new SecurityError('Null bytes not allowed in paths');
   }
 
   // 7. Normalize and join paths
   const normalizedBase = path.normalize(basePath);
-  const normalizedRelative = path.normalize(normalizedUnicode || '.');
+  const normalizedRelative = path.normalize(relativePath || '.');
 
   // 7. Security check: reject absolute paths in relativePath
   if (path.isAbsolute(normalizedRelative)) {
@@ -197,8 +195,10 @@ export async function validatePath(locationId: string, relativePath = ''): Promi
     throw new SecurityError(`Path escapes allowed directory: ${relativePath}`);
   }
 
-  // 10. An existing entry with exactly this name comes before its NFC form
-  const targetPath = path.join(normalizedBase, await nameOnDisk(normalizedBase, path.normalize(relativePath || '.')));
+  // 10. Only reads may look for another spelling: a write or delete must not reach a twin
+  const targetPath = forReading
+    ? path.join(normalizedBase, await existingSpelling(normalizedBase, normalizedRelative))
+    : joinedPath;
 
   // 11. Resolve symlinks
   let resolvedPath: string;

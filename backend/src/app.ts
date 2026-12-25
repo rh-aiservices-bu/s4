@@ -12,6 +12,7 @@ import type { FastifyReply } from 'fastify';
 import { authenticateUser } from './plugins/auth';
 import { isProtectedRoute, isPublicRoute } from './utils/authConfig';
 import { transferQueue } from './utils/transferQueue';
+import { apiNotFound } from './utils/apiNotFound';
 import { attachTransferHistoryRecorder } from './utils/transferHistoryStore';
 import 'dotenv/config';
 
@@ -184,12 +185,7 @@ export const initializeApp = async (fastify: FastifyInstance, opts: any): Promis
   // Everything else gets the templated index.html for client-side routing
   fastify.setNotFoundHandler((req, res) => {
     if (isApiPath(req.url)) {
-      return res.code(404).send({
-        error: 'NotFound',
-        message:
-          'No API route matches this method and address. Object keys and paths in URLs must be ' +
-          "URL-safe base64, or standard base64 with '/' sent as %2F.",
-      });
+      return apiNotFound(res);
     }
     res.type('text/html').send(templatedIndexHtml);
   });

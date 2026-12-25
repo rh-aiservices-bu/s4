@@ -129,12 +129,15 @@ Upgrading from 0.4.x or 0.5.0: read
 - **Local storage read `%` followed by two hex digits in a name as an encoded character**: `a%20b.txt`
   was not found, or viewing, downloading or deleting it reached `a b.txt` instead. Names are now taken
   as they are.
-- Local files and folders whose names use decomposed Unicode (as made by macOS) are found under that
-  name, and folders with such names can be uploaded.
-- Unknown addresses under `/api` answer `404` with a JSON error, for every method, instead of the web
-  page with status `200`. API clients that send standard Base64 must encode `/` as `%2F`, or use URL-safe
-  Base64.
-- Object keys up to the S3 limit of 1024 bytes fit in an address.
+- Local storage converted names in decomposed Unicode (as made by macOS) to the composed form, so two
+  files differing only in that form became one, and existing files with decomposed names were not found.
+  Names are now kept as spelled.
+- Folders with two dots in their name, such as `v1..2`, can be opened.
+- Unknown addresses under `/api` answer `404` with a JSON error that says how to encode names, for every
+  method. `GET` already answered `404`; other methods got the web page with status `200`. API clients that
+  send standard Base64 must encode `/` as `%2F`, or use URL-safe Base64.
+- Object keys up to the S3 limit of 1024 bytes fit in an address. The built-in storage engine itself
+  refuses much shorter keys: 230 ASCII characters worked and 250 failed, and other scripts fit fewer.
 
 ## [0.5.0] - 2026-12-20
 
