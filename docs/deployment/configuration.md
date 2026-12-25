@@ -23,6 +23,45 @@ S4 is configured entirely through environment variables. Configuration can be pr
 | `AWS_DEFAULT_REGION`    | `us-east-1`             | No       | AWS region for S3 operations                  |
 | `AWS_S3_BUCKET`         | (none)                  | No       | Default S3 bucket (if needed)                 |
 
+#### Changing the S3 Key of an Existing Volume
+
+With the built-in engine, the S3 user is created on the first start and stored on the data volume. Changing
+`AWS_ACCESS_KEY_ID` or `AWS_SECRET_ACCESS_KEY` afterwards changes what the web UI signs its requests with, not the
+keys the engine accepts: the old secret keeps working on port 7480 and the UI gets `403` errors.
+
+To change the secret key (the container is named `s4` here):
+
+1. Recreate the container on the same volume with the new `AWS_SECRET_ACCESS_KEY`. A key typed as
+   `-e AWS_SECRET_ACCESS_KEY=...` ends up in your shell history. To avoid that, read it into the environment first,
+   and pass the name alone to `docker run` as `-e AWS_SECRET_ACCESS_KEY`:
+
+   ```bash
+   read -rs AWS_SECRET_ACCESS_KEY && export AWS_SECRET_ACCESS_KEY
+   ```
+
+2. Store the new key in the engine and, if that worked, restart the container. The command reads the key from the
+   environment of the container, and discards the output of the tool, which includes the keys:
+
+   ```bash
+   docker exec s4 sh -c 'rgw-standalone-admin -c /etc/ceph/ceph.conf user modify --uid s4admin \
+     --access-key "$AWS_ACCESS_KEY_ID" --secret-key "$AWS_SECRET_ACCESS_KEY" >/dev/null 2>&1 && echo changed' &&
+     docker restart s4
+   ```
+
+   If `changed` is not printed, the key was not changed and the container is not restarted. To see the error, run the
+   command again with `2>&1` removed. The running engine accepts the old key until the restart.
+
+If you also changed `AWS_ACCESS_KEY_ID`, step 2 adds a second key and the old one stays valid. Add the new key first,
+as above, and only when it works remove the old one, with its ID in place of `OLD_ACCESS_KEY_ID`:
+
+```bash
+docker exec s4 sh -c 'rgw-standalone-admin -c /etc/ceph/ceph.conf key rm --uid s4admin \
+  --key-type s3 --access-key OLD_ACCESS_KEY_ID >/dev/null 2>&1 && echo removed' &&
+  docker restart s4
+```
+
+On Kubernetes and OpenShift, follow [Update Credentials](kubernetes.md#update-credentials).
+
 #### S3 Endpoint Examples
 
 ```bash

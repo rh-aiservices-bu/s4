@@ -138,13 +138,9 @@ mkdir -p /var/lib/ceph/radosgw/buckets \
          /var/lib/ceph/radosgw/db/rgw_posix_lmdbs \
          /var/run/ceph
 
-# Create initial RGW user (idempotent)
-rgw-standalone-admin -c /etc/ceph/ceph.conf user create \
-  --uid s4admin \
-  --display-name "S4 Admin" \
-  --access-key "${AWS_ACCESS_KEY_ID:-s4admin}" \
-  --secret-key "${AWS_SECRET_ACCESS_KEY:-s4secret}" \
-  2>/dev/null || true
+# Create the initial RGW user. The tool's output includes the keys, so it is not
+# forwarded to the log: one line reports the outcome
+create_s3_user
 
 # Supervise both services in-process (see the full script for the loop)
 supervise rgw / /usr/bin/rgw-standalone ... --rgw-frontends "beast port=7480" &
@@ -163,6 +159,7 @@ supervise nodejs /opt/app-root/bin/s4/backend /opt/node/bin/node dist/server.js 
 
    - Creates S3 admin user on first run
    - Uses environment variables for credentials
+   - Reports whether the user was created, already existed or could not be created, without printing keys
    - Idempotent (fails gracefully if user exists)
 
 3. **Process Supervision**:

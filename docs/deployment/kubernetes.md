@@ -609,18 +609,67 @@ kubectl apply -f kubernetes/s4-ingress-s3.yaml
 
 ### Update Credentials
 
-```bash
-# Helm: Update and upgrade
-helm upgrade s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 -n s4 \
-  --set s3.accessKeyId=newkey \
-  --set s3.secretAccessKey=newsecret
+With the built-in engine, a new Secret does not change the S3 key of an existing data volume: the engine keeps the
+old one and the web UI gets `403` errors. The new key has to reach the pod first, and then be stored in the engine.
 
-# Raw manifests: Update secret and restart
-kubectl create secret generic s4-credentials \
-  --from-literal=AWS_ACCESS_KEY_ID=newadmin \
-  --from-literal=AWS_SECRET_ACCESS_KEY=newsecret \
-  --dry-run=client -o yaml | kubectl apply -f -
-kubectl rollout restart deployment/s4
+The commands assume the namespace `s4` and, for Helm, a release named `s4`: the Deployment is `s4`, and the Secret
+that the chart or the raw manifests create is `s4-credentials`.
+
+1. Read the new secret key into a variable, which keeps it out of your shell history:
+
+   ```bash
+   read -rs NEW_SECRET
+   ```
+
+2. Update the Secret and roll out a new pod. Use the variant that matches your installation.
+
+   Helm, with the Secret managed by the chart. The pod is rolled by the upgrade itself, because the Deployment has a
+   checksum of the Secret. Keep `--reuse-values`: without it, `--set` options drop the values of earlier installs,
+   such as the UI login. Set `--version` to the chart version you have installed:
+
+   ```bash
+   helm upgrade s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 -n s4 \
+     --reuse-values --set-literal s3.secretAccessKey="$NEW_SECRET"
+   ```
+
+   Raw manifests, or Helm with `s3.existingSecret` (use the name of your Secret). The patch leaves the other entries
+   of the Secret as they are. The chart does not roll the pod for a Secret that it does not manage, so restart it:
+
+   ```bash
+   kubectl patch secret s4-credentials -n s4 --type merge \
+     -p "{\"data\":{\"AWS_SECRET_ACCESS_KEY\":\"$(printf %s "$NEW_SECRET" | base64 | tr -d '\n')\"}}"
+   kubectl rollout restart deployment/s4 -n s4
+   ```
+
+3. Wait for the new pod:
+
+   ```bash
+   kubectl rollout status deployment/s4 -n s4
+   ```
+
+4. Store the key in the engine and, if that worked, restart once more. The command first compares the key of the pod
+   with the one you typed, without printing either: in a pod that still has the old key, it would store that again.
+
+   ```bash
+   printf '%s\n' "$NEW_SECRET" | kubectl exec -i -n s4 deploy/s4 -c s4 -- sh -c '
+     IFS= read -r new
+     [ "$new" = "$AWS_SECRET_ACCESS_KEY" ] || { echo "this pod does not have the new key" >&2; exit 1; }
+     rgw-standalone-admin -c /etc/ceph/ceph.conf user modify --uid s4admin \
+       --access-key "$AWS_ACCESS_KEY_ID" --secret-key "$AWS_SECRET_ACCESS_KEY" >/dev/null 2>&1 && echo changed' &&
+     kubectl rollout restart deployment/s4 -n s4
+   ```
+
+   If `changed` is not printed, the key was not changed. The running engine accepts the old key until the restart.
+
+5. Forget the variable: `unset NEW_SECRET`.
+
+To change the access key ID as well, set it in step 2 (`--set-literal s3.accessKeyId=...`, or an
+`AWS_ACCESS_KEY_ID` entry in the patch). Step 4 then adds a second key. When the new one works, remove the old one:
+
+```bash
+kubectl exec -n s4 deploy/s4 -c s4 -- sh -c 'rgw-standalone-admin -c /etc/ceph/ceph.conf key rm --uid s4admin \
+  --key-type s3 --access-key OLD_ACCESS_KEY_ID >/dev/null 2>&1 && echo removed' &&
+  kubectl rollout restart deployment/s4 -n s4
 ```
 
 ### Update Configuration
