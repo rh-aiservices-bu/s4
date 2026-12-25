@@ -1,0 +1,115 @@
+/** "Back" in the browser closes the dialogs that would otherwise act on, or cover, another folder */
+import React from 'react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, NavigateFunction, Route, Routes, useNavigate } from 'react-router-dom';
+import StorageBrowser from '@app/components/StorageBrowser/StorageBrowser';
+import { storageService } from '@app/services/storageService';
+import { base64Encode } from '@app/utils/encoding';
+
+jest.mock('@app/services/storageService', () => ({
+  storageService: { getLocations: jest.fn(), listFiles: jest.fn(), uploadFile: jest.fn(), createDirectory: jest.fn() },
+}));
+jest.mock('@app/utils/apiClient', () => ({
+  __esModule: true,
+  default: { get: jest.fn(() => Promise.resolve({ data: {} })), post: jest.fn() },
+}));
+jest.mock('@app/utils/sseTickets', () => ({ createAuthenticatedEventSource: jest.fn() }));
+jest.mock('@app/components/Transfer', () => ({ TransferAction: () => null }));
+jest.mock('@app/components/DocumentRenderer/DocumentRenderer', () => ({ __esModule: true, default: () => null }));
+jest.mock('@app/utils/notifications', () => ({
+  notifyError: jest.fn(),
+  notifyInfo: jest.fn(),
+  notifySuccess: jest.fn(),
+  notifyWarning: jest.fn(),
+}));
+
+const service = jest.mocked(storageService);
+
+let navigate: NavigateFunction;
+const Navigator = () => {
+  navigate = useNavigate();
+  return null;
+};
+const back = () => act(async () => void navigate(-1));
+
+const open = async () => {
+  render(
+    <MemoryRouter initialEntries={['/browse/aaa']}>
+      <Navigator />
+      <Routes>
+        <Route path="/browse/:locationId?/:path?" element={<StorageBrowser />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  await screen.findByText('This folder is empty');
+  await act(async () => void navigate(`/browse/aaa/${base64Encode('sub/')}`));
+  await screen.findByText('This folder is empty');
+};
+
+const press = (name: string | RegExp) => userEvent.click(screen.getAllByRole('button', { name })[0]);
+const dialog = () => screen.getByRole('dialog');
+const inDialog = (name: string | RegExp) => userEvent.click(within(dialog()).getByRole('button', { name }));
+const chooseFile = (name: string) =>
+  userEvent.upload(dialog().querySelector('input[type="file"]') as HTMLInputElement, new File(['content'], name));
+const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  service.getLocations.mockResolvedValue({
+    locations: [{ id: 'aaa', name: 'aaa', type: 's3', available: true }],
+    s3Status: { success: true },
+    localStatus: { success: true },
+  });
+  service.listFiles.mockResolvedValue({ files: [], totalCount: 0 });
+});
+
+it('closes the "create folder" dialog and forgets the name', async () => {
+  await open();
+  await press('Create Folder');
+  await userEvent.type(within(dialog()).getByRole('textbox'), 'new');
+  await back();
+  await closed();
+  await press('Create Folder');
+  expect(within(dialog()).getByRole('textbox')).toHaveValue('');
+});
+
+it('closes the upload dialog and forgets a file that was not sent', async () => {
+  await open();
+  await press('Upload Single File');
+  await chooseFile('one.txt');
+  await back();
+  await closed();
+  await press('Upload Single File');
+  expect(within(dialog()).getByRole('button', { name: 'Upload' })).toBeDisabled();
+});
+
+it('closes the upload dialog while a file is sent, which goes to the folder it was chosen for', async () => {
+  let signal: AbortSignal | undefined;
+  service.uploadFile.mockImplementation((_location, _path, _file, options) => {
+    signal = options?.signal;
+    return new Promise(() => undefined);
+  });
+  await open();
+  await press('Upload Single File');
+  await chooseFile('one.txt');
+  await inDialog('Upload');
+  await back();
+  await closed();
+  expect(signal?.aborted).toBe(false);
+  expect(service.uploadFile).toHaveBeenCalledWith('aaa', 'sub/one.txt', expect.anything(), expect.anything());
+  // Still there to be watched or cancelled
+  await press('Upload Single File');
+  await inDialog('Cancel');
+  expect(signal?.aborted).toBe(true);
+});
+
+it('closes the Hugging Face dialog', async () => {
+  await open();
+  await press(/Import HF Model/);
+  await userEvent.type(within(dialog()).getByRole('textbox', { name: /Model ID/ }), 'org/model');
+  await back();
+  await closed();
+  await press(/Import HF Model/);
+  expect(within(dialog()).getByRole('textbox', { name: /Model ID/ })).toHaveValue('');
+});

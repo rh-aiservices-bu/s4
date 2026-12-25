@@ -89,7 +89,7 @@ S4 supports multiple upload methods:
 2. Drop them anywhere in the file listing area
 3. Uploads begin automatically
 
-Cancelling, removing a file or closing the multiple upload dialog stops the upload, but a file whose bytes have all been sent may still be stored: the page then says so and reloads the list. Changing folder stops the multiple upload queue, and leaving the page stops all uploads.
+Cancelling, removing a file or closing the multiple upload dialog stops the upload, but a file whose bytes have all been sent may still be stored: the page then says so and reloads the list. Changing folder stops the multiple upload queue, and leaving the page stops all uploads. A single upload goes on when you change folder, to the folder it was started in; the browser's Back button closes its dialog, which shows the upload again when opened.
 
 > **Note**: Maximum file size is configurable (default: 20GB). Contact your administrator if you need to upload larger files.
 

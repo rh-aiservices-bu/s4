@@ -1705,6 +1705,8 @@ const StorageBrowser: React.FC = () => {
       return;
     }
 
+    // After a move, the dialog may be another one
+    const place = placesLeft.current;
     try {
       // Properly join path with separator to avoid concatenating folder names
       const newPath = folderPath(currentPath, newFolderName);
@@ -1712,8 +1714,10 @@ const StorageBrowser: React.FC = () => {
 
       notifySuccess(t('createFolder.success'), t('createFolder.successMessage', { folderName: newFolderName }));
 
-      setNewFolderName('');
-      setIsCreateFolderModalOpen(false);
+      if (place === placesLeft.current) {
+        setNewFolderName('');
+        setIsCreateFolderModalOpen(false);
+      }
       reloadFiles();
     } catch (error: unknown) {
       console.error('Error creating folder', error);
@@ -1971,6 +1975,22 @@ const StorageBrowser: React.FC = () => {
     }
   };
 
+  // These dialogs would otherwise stay open over another folder, after "Back" in the browser. What has been sent off
+  // keeps the folder it was asked for: a running upload or import goes on, and its dialog shows it when reopened
+  React.useEffect(() => {
+    setIsCreateFolderModalOpen(false);
+    setNewFolderName('');
+    setIsUploadSingleFileModalOpen(false);
+    if (!abortUploadController.current) {
+      setSingleFileUploadValue(undefined);
+      setSingleFilename('');
+    }
+    setIsImportModelModalOpen(false);
+    if (currentImportJobId === null) handleImportModelClose();
+    // Only on a move to another folder
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewKey]);
+
   useImportProgress(currentImportJobId, isImportModelModalOpen, showCleanupDialog, {
     onFiles: (importFiles) => {
       // The file names, out of destinations like "s3:bucket/path/file" or "local:loc/path/file"
@@ -2005,7 +2025,7 @@ const StorageBrowser: React.FC = () => {
           // The dialog was opened for something else: clear the old bars and leave it open
           setModelFiles([]);
           setUploadToS3Percentages({});
-        } else if (isImportModelModalOpen) {
+        } else {
           handleImportModelClose();
         }
         // Refresh file browser to show imported model

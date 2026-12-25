@@ -81,6 +81,9 @@ Upgrading from 0.4.x or 0.5.0: read
 
 ### Fixed
 
+- The dialogs for creating a folder, uploading a single file and importing a Hugging Face model close when the
+  browser goes back or forward, instead of staying open over another folder. A running upload or import goes on, to
+  the folder it was started in, and its dialog shows it when opened again.
 - The status of each file in the Hugging Face import dialog, and the file count in the heading of the transfer
   progress dialog, are shown in the chosen language.
 - The progress streams of the Hugging Face import and of the transfer dialog are closed with their dialog, when the
