@@ -397,6 +397,25 @@ describe('cancel and cleanup', () => {
       expect(s3Mock.commandCalls(GetObjectCommand)).toHaveLength(0);
       expect(await listLocal('dst')).toEqual(['a.txt']);
     });
+
+    it('that becomes read-only during the download is kept', async () => {
+      put('bucket/src/a.txt', 'new');
+      await writeLocal('dst/a.txt', 'old');
+      const realAccess = fs.access.bind(fs);
+      const access = jest.spyOn(fs, 'access').mockImplementation((async (file: string, mode?: number) => {
+        const downloading = (await listLocal('dst')).some((name) => name.endsWith('.tmp'));
+        if (downloading && file === local('dst/a.txt') && mode) throw new Error('EACCES');
+        return realAccess(file, mode);
+      }) as typeof fs.access);
+
+      const jobId = await start('s3', 'local', ['a.txt'], 'overwrite');
+      await done(jobId);
+      access.mockRestore();
+
+      expect(transferQueue.getJob(jobId)!.files[0].status).toBe('error');
+      expect(await readLocal('dst/a.txt')).toBe('old');
+      expect(await listLocal('dst')).toEqual(['a.txt']);
+    });
   });
 
   describe('Hugging Face import', () => {

@@ -96,6 +96,8 @@ export async function writeLocalFile(
 
     const replaced = !(await publishNewFile(tempPath, absolutePath));
     if (replaced) {
+      // Again: it may have appeared or become read-only during the download
+      await assertReplaceable(absolutePath);
       // As when writing into the file, the permissions are kept
       await fs.chmod(tempPath, (await fs.stat(absolutePath)).mode & 0o777);
       await fs.rename(tempPath, absolutePath);
