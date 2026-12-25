@@ -296,7 +296,9 @@ describe('requests to fixed external hosts', () => {
       new AbortController().signal,
     );
 
-    expect(served.slice(0, 3).map((line) => line.replace(/http:\/\/[^/]+/, ''))).toEqual([
+    // The lookup of the destination object comes first, and is no part of the download
+    const downloads = served.filter((line) => !line.startsWith('HEAD '));
+    expect(downloads.slice(0, 3).map((line) => line.replace(/http:\/\/[^/]+/, ''))).toEqual([
       'GET /start',
       'GET /inside',
       'GET /end',

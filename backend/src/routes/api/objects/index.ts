@@ -38,6 +38,7 @@ import {
   discardBody,
 } from '../../../utils/streamHelpers';
 import { sanitizeErrorForLogging } from '../../../utils/errorLogging';
+import { destroyOnAbort, recordS3Write, s3ObjectExists, writeLocalFile } from '../../../utils/transferWrites';
 import {
   validateBucketName,
   validateContinuationToken,
@@ -934,6 +935,9 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       });
     };
 
+    // Looked up before the download starts, so that no stream waits without a consumer
+    const replaced = destinationType === 's3' && (await s3ObjectExists(destLoc, destPath));
+
     // Make initial request (will follow redirects automatically)
     const { stream, contentLength } = await makeRequest(sourcePath);
 
@@ -945,17 +949,6 @@ export default async (fastify: FastifyInstance): Promise<void> => {
 
     // Track progress with throttling to prevent memory leaks
     const progressTransform = createProgressTransform(onProgress);
-
-    // Add abort handling to progress transform
-    if (abortSignal) {
-      const abortHandler = () => {
-        progressTransform.destroy(new Error('Transfer cancelled'));
-      };
-      abortSignal.addEventListener('abort', abortHandler);
-      progressTransform.on('close', () => {
-        abortSignal.removeEventListener('abort', abortHandler);
-      });
-    }
 
     // Memory profiling: Before pipeline setup
     logMemory(`[HF] Before pipeline: ${fileName}`);
@@ -973,6 +966,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         });
 
         // Pipeline with native backpressure: http → progress → passthrough
+        const release = destroyOnAbort(abortSignal, stream, progressTransform);
         const pipelinePromise = pipelineAsync(stream, progressTransform, passThrough);
 
         // Upload reads from passthrough with proper backpressure
@@ -986,8 +980,19 @@ export default async (fastify: FastifyInstance): Promise<void> => {
           },
         });
 
-        // Wait for both to complete
-        await Promise.all([upload.done(), pipelinePromise]);
+        // Wait for both to complete: the upload can still store the object after the download failed
+        const uploading = upload.done().catch((error) => {
+          passThrough.destroy();
+          stream.destroy();
+          throw error;
+        });
+        const [uploaded, piped] = await Promise.allSettled([uploading, pipelinePromise]);
+        release();
+        if (uploaded.status === 'fulfilled') {
+          await recordS3Write(fileJob, destLoc, destPath, replaced, uploaded.value?.ETag);
+        }
+        if (uploaded.status === 'rejected') throw uploaded.reason;
+        if (piped.status === 'rejected') throw piped.reason;
 
         // Memory profiling: S3 upload complete
         logMemory(`[HF] S3 upload complete: ${fileName}`);
@@ -1015,7 +1020,15 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         const absolutePath = await validatePath(destLoc, destPath);
 
         // Stream to file with native backpressure
-        await pipelineAsync(stream, progressTransform, createWriteStream(absolutePath));
+        const destination = `local:${destLoc}/${destPath}`;
+        await writeLocalFile(fileJob, destination, absolutePath, abortSignal, async (tempPath) => {
+          const release = destroyOnAbort(abortSignal, stream, progressTransform);
+          try {
+            await pipelineAsync(stream, progressTransform, createWriteStream(tempPath));
+          } finally {
+            release();
+          }
+        });
 
         // Memory profiling: Local file write complete
         logMemory(`[HF] Local write complete: ${fileName}`);
