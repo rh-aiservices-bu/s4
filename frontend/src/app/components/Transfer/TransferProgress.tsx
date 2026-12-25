@@ -222,7 +222,10 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
         notifyInfo(t('progress.notifications.cancelled.title'), t('progress.notifications.cancelled.message'));
       } catch (error) {
         console.error('Failed to cancel transfer:', error);
-        notifyError(t('progress.notifications.cancelError'), error instanceof Error ? error.message : 'Unknown error');
+        notifyError(
+          t('progress.notifications.cancelError'),
+          error instanceof Error ? error.message : t('errors.unknown'),
+        );
       }
     }
     // Always close the modal

@@ -1,11 +1,13 @@
 /** "Back" in the browser closes the dialogs that would otherwise act on, or cover, another folder */
 import React from 'react';
+import i18n from 'i18next';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, NavigateFunction, Route, Routes, useNavigate } from 'react-router-dom';
 import StorageBrowser from '@app/components/StorageBrowser/StorageBrowser';
 import { storageService } from '@app/services/storageService';
 import { base64Encode } from '@app/utils/encoding';
+import german from '../../../../i18n/locales/de/storage-browser.json';
 
 jest.mock('@app/services/storageService', () => ({
   storageService: { getLocations: jest.fn(), listFiles: jest.fn(), uploadFile: jest.fn(), createDirectory: jest.fn() },
@@ -141,4 +143,39 @@ it('keeps the progress of a single upload apart from a queued file of the same n
   expect(within(dialog()).queryByText('70%')).not.toBeInTheDocument();
   act(() => progress[0](40));
   expect(within(dialog()).getByText('40%')).toBeInTheDocument();
+});
+
+it('names its buttons and controls in the language of the page', async () => {
+  i18n.addResourceBundle('de', 'storage-browser', german);
+  service.listFiles.mockResolvedValue({
+    files: [
+      { name: 'a.txt', path: 'a.txt', type: 'file', size: 1 },
+      { name: 'sub', path: 'sub/', type: 'directory' },
+    ],
+    totalCount: 2,
+  });
+  render(
+    <MemoryRouter initialEntries={['/browse/aaa']}>
+      <Routes>
+        <Route path="/browse/:locationId?/:path?" element={<StorageBrowser />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  await screen.findAllByText('a.txt');
+  await act(() => i18n.changeLanguage('de'));
+
+  // The table and the cards each have their buttons
+  for (const name of [
+    'Datei a.txt anzeigen',
+    'Datei a.txt herunterladen',
+    'Details zu a.txt anzeigen',
+    'Datei a.txt löschen',
+    'Ordner sub löschen',
+  ]) {
+    expect(screen.getAllByRole('button', { name })).toHaveLength(2);
+  }
+  expect(screen.getByRole('combobox', { name: 'Dateien pro Seite' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'aaa' })).toBeInTheDocument();
+  expect(screen.getByText('Ordner')).toBeInTheDocument();
+  await act(() => i18n.changeLanguage('en'));
 });

@@ -131,6 +131,7 @@
     "totalSize": "合計サイズ: {{size}}"
   },
   "errors": {
+    "unknown": "不明なエラー",
     "noDestination": "保存先を選択してください",
     "sameLocation": "転送元と保存先を同じにすることはできません",
     "transferFailed": "転送に失敗しました",

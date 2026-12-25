@@ -101,6 +101,7 @@
       "title": "Upload file",
       "dragDropText": "Trascina e rilascia un file o caricane uno",
       "browseFiles": "Sfoglia",
+      "clear": "Cancella",
       "uploading": "Upload in corso...",
       "progress": {
         "toBackend": "Progresso caricamento verso il server"
@@ -266,6 +267,25 @@
     "fileViewerLimit": "Il visualizzatore di file è abilitato solo per file inferiori a 1 MB e tipi supportati.",
     "lastItemDeletesFolder": "Su S3, una cartella creata con «Crea cartella» resta quando si elimina il suo ultimo file. Le altre cartelle scompaiono con esso.",
     "largeDownloadWarning": "Il download di file di grandi dimensioni potrebbe non riuscire."
+  },
+  "aria": {
+    "folder": "Cartella",
+    "deleteFolder": "Elimina la cartella {{name}}",
+    "viewFile": "Visualizza il file {{name}}",
+    "downloadFile": "Scarica il file {{name}}",
+    "viewDetails": "Visualizza i dettagli di {{name}}",
+    "deleteFile": "Elimina il file {{name}}",
+    "loadingLocations": "Caricamento delle posizioni di archiviazione",
+    "searchMode": "Modalità di ricerca",
+    "filesPerPage": "File per pagina",
+    "loadingFiles": "Caricamento dei file",
+    "select": "Seleziona",
+    "selectAll": "Seleziona tutto",
+    "actions": "Azioni",
+    "filesList": "Elenco dei file",
+    "typeToConfirm": "Digita il nome per confermare l'eliminazione",
+    "currentUploads": "Caricamenti in corso",
+    "removeFromList": "Rimuovi dall'elenco"
   },
   "accessibility": {
     "loadingFilePreview": "Caricamento anteprima file",

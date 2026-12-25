@@ -101,6 +101,7 @@
       "title": "Upload file",
       "dragDropText": "Drag and drop a file or upload one",
       "browseFiles": "Browse",
+      "clear": "Clear",
       "uploading": "Uploading...",
       "progress": {
         "toBackend": "Upload to backend progress"
@@ -266,6 +267,25 @@
     "fileViewerLimit": "File viewer is only enabled for files smaller than 1MB and supported types.",
     "lastItemDeletesFolder": "On S3, a folder made with \"Create Folder\" stays when its last file is deleted. Other folders disappear with it.",
     "largeDownloadWarning": "Download of large files may fail."
+  },
+  "aria": {
+    "folder": "Folder",
+    "deleteFolder": "Delete folder {{name}}",
+    "viewFile": "View file {{name}}",
+    "downloadFile": "Download file {{name}}",
+    "viewDetails": "View details for {{name}}",
+    "deleteFile": "Delete file {{name}}",
+    "loadingLocations": "Loading storage locations",
+    "searchMode": "Search mode",
+    "filesPerPage": "Files per page",
+    "loadingFiles": "Loading files",
+    "select": "Select",
+    "selectAll": "Select all",
+    "actions": "Actions",
+    "filesList": "Files list",
+    "typeToConfirm": "Type the name to confirm deletion",
+    "currentUploads": "Current uploads",
+    "removeFromList": "Remove from list"
   },
   "accessibility": {
     "loadingFilePreview": "Loading file preview",

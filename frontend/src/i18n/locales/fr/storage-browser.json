@@ -101,6 +101,7 @@
       "title": "Upload de fichier",
       "dragDropText": "Glissez-déposez un fichier ou uploadez-en un",
       "browseFiles": "Parcourir",
+      "clear": "Effacer",
       "uploading": "Upload en cours...",
       "progress": {
         "toBackend": "Progression de l'upload vers le serveur"
@@ -266,6 +267,25 @@
     "fileViewerLimit": "La visionneuse de fichiers est activée uniquement pour les fichiers de moins de 1 Mo et les types pris en charge.",
     "lastItemDeletesFolder": "Sur S3, un dossier créé avec « Créer un dossier » reste quand son dernier fichier est supprimé. Les autres dossiers disparaissent avec lui.",
     "largeDownloadWarning": "Le téléchargement de fichiers volumineux peut échouer."
+  },
+  "aria": {
+    "folder": "Dossier",
+    "deleteFolder": "Supprimer le dossier {{name}}",
+    "viewFile": "Afficher le fichier {{name}}",
+    "downloadFile": "Télécharger le fichier {{name}}",
+    "viewDetails": "Afficher les détails de {{name}}",
+    "deleteFile": "Supprimer le fichier {{name}}",
+    "loadingLocations": "Chargement des emplacements de stockage",
+    "searchMode": "Mode de recherche",
+    "filesPerPage": "Fichiers par page",
+    "loadingFiles": "Chargement des fichiers",
+    "select": "Sélectionner",
+    "selectAll": "Tout sélectionner",
+    "actions": "Actions",
+    "filesList": "Liste des fichiers",
+    "typeToConfirm": "Saisissez le nom pour confirmer la suppression",
+    "currentUploads": "Envois en cours",
+    "removeFromList": "Retirer de la liste"
   },
   "accessibility": {
     "loadingFilePreview": "Chargement de l'aperçu du fichier",

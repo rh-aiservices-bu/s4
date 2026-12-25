@@ -101,6 +101,7 @@
       "title": "上传文件",
       "dragDropText": "拖放文件或上传一个文件",
       "browseFiles": "浏览",
+      "clear": "清除",
       "uploading": "上传中...",
       "progress": {
         "toBackend": "上传到服务器进度"
@@ -266,6 +267,25 @@
     "fileViewerLimit": "文件查看器仅对小于 1MB 的文件和受支持的类型启用。",
     "lastItemDeletesFolder": "在 S3 上，使用“创建文件夹”创建的文件夹在删除其最后一个文件后仍会保留。其他文件夹会随之消失。",
     "largeDownloadWarning": "大文件的下载可能会失败。"
+  },
+  "aria": {
+    "folder": "文件夹",
+    "deleteFolder": "删除文件夹 {{name}}",
+    "viewFile": "查看文件 {{name}}",
+    "downloadFile": "下载文件 {{name}}",
+    "viewDetails": "查看 {{name}} 的详细信息",
+    "deleteFile": "删除文件 {{name}}",
+    "loadingLocations": "正在加载存储位置",
+    "searchMode": "搜索模式",
+    "filesPerPage": "每页文件数",
+    "loadingFiles": "正在加载文件",
+    "select": "选择",
+    "selectAll": "全选",
+    "actions": "操作",
+    "filesList": "文件列表",
+    "typeToConfirm": "输入名称以确认删除",
+    "currentUploads": "当前上传",
+    "removeFromList": "从列表中移除"
   },
   "accessibility": {
     "loadingFilePreview": "正在加载文件预览",

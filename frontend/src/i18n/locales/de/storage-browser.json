@@ -101,6 +101,7 @@
       "title": "Datei hochladen",
       "dragDropText": "Datei hierher ziehen und ablegen oder klicken zum Durchsuchen",
       "browseFiles": "Dateien durchsuchen",
+      "clear": "Leeren",
       "uploading": "Wird hochgeladen...",
       "progress": {
         "toBackend": "Wird zum Server hochgeladen"
@@ -266,6 +267,25 @@
     "fileViewerLimit": "Die Dateivorschau ist nur für Dateien kleiner als 1 MB und unterstützte Dateitypen aktiviert.",
     "lastItemDeletesFolder": "Auf S3 bleibt ein mit „Ordner erstellen“ angelegter Ordner bestehen, wenn seine letzte Datei gelöscht wird. Andere Ordner verschwinden mit ihr.",
     "largeDownloadWarning": "Der Download großer Dateien kann fehlschlagen."
+  },
+  "aria": {
+    "folder": "Ordner",
+    "deleteFolder": "Ordner {{name}} löschen",
+    "viewFile": "Datei {{name}} anzeigen",
+    "downloadFile": "Datei {{name}} herunterladen",
+    "viewDetails": "Details zu {{name}} anzeigen",
+    "deleteFile": "Datei {{name}} löschen",
+    "loadingLocations": "Speicherorte werden geladen",
+    "searchMode": "Suchmodus",
+    "filesPerPage": "Dateien pro Seite",
+    "loadingFiles": "Dateien werden geladen",
+    "select": "Auswählen",
+    "selectAll": "Alle auswählen",
+    "actions": "Aktionen",
+    "filesList": "Dateiliste",
+    "typeToConfirm": "Zum Bestätigen des Löschens den Namen eingeben",
+    "currentUploads": "Aktuelle Uploads",
+    "removeFromList": "Aus der Liste entfernen"
   },
   "accessibility": {
     "loadingFilePreview": "Dateivorschau wird geladen",

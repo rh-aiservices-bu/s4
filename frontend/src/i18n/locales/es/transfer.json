@@ -131,6 +131,7 @@
     "totalSize": "Tamaño total: {{size}}"
   },
   "errors": {
+    "unknown": "Error desconocido",
     "noDestination": "Seleccione un destino",
     "sameLocation": "El origen y el destino no pueden ser iguales",
     "transferFailed": "Error en la transferencia",

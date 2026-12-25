@@ -101,6 +101,7 @@
       "title": "ファイルをアップロード",
       "dragDropText": "ファイルをドラッグ＆ドロップまたはアップロード",
       "browseFiles": "参照",
+      "clear": "クリア",
       "uploading": "アップロード中...",
       "progress": {
         "toBackend": "サーバーへのアップロード進捗"
@@ -266,6 +267,25 @@
     "fileViewerLimit": "ファイルビューアーは1MB未満のファイルおよびサポートされている形式でのみ有効です。",
     "lastItemDeletesFolder": "S3 では、「フォルダを作成」で作成したフォルダは、最後のファイルを削除しても残ります。その他のフォルダはファイルと一緒になくなります。",
     "largeDownloadWarning": "大容量ファイルのダウンロードは失敗する場合があります。"
+  },
+  "aria": {
+    "folder": "フォルダ",
+    "deleteFolder": "フォルダ {{name}} を削除",
+    "viewFile": "ファイル {{name}} を表示",
+    "downloadFile": "ファイル {{name}} をダウンロード",
+    "viewDetails": "{{name}} の詳細を表示",
+    "deleteFile": "ファイル {{name}} を削除",
+    "loadingLocations": "保存場所を読み込み中",
+    "searchMode": "検索モード",
+    "filesPerPage": "1ページあたりのファイル数",
+    "loadingFiles": "ファイルを読み込み中",
+    "select": "選択",
+    "selectAll": "すべて選択",
+    "actions": "操作",
+    "filesList": "ファイル一覧",
+    "typeToConfirm": "削除を確認するには名前を入力してください",
+    "currentUploads": "現在のアップロード",
+    "removeFromList": "一覧から削除"
   },
   "accessibility": {
     "loadingFilePreview": "ファイルプレビューを読み込み中",

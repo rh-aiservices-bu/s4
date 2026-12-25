@@ -2108,7 +2108,7 @@ const StorageBrowser: React.FC = () => {
       title: dir.name,
       icon: <FolderIcon className="folder-icon" />,
       label: {
-        text: 'Folder',
+        text: t('aria.folder'),
         color: 'blue' as const,
       },
       fields: [
@@ -2123,7 +2123,7 @@ const StorageBrowser: React.FC = () => {
             variant="danger"
             size="sm"
             onClick={handleDeleteFolderClick(dir.path)}
-            aria-label={`Delete folder ${dir.name}`}
+            aria-label={t('aria.deleteFolder', { name: dir.name })}
           >
             <TrashIcon />
           </Button>
@@ -2162,7 +2162,7 @@ const StorageBrowser: React.FC = () => {
                   ? handleLocalFileViewClick(file.path)
                   : handleObjectViewClick(file.path)
               }
-              aria-label={`View file ${file.name}`}
+              aria-label={t('aria.viewFile', { name: file.name })}
             >
               {viewingFile !== file.path && <EyeIcon />}
             </Button>
@@ -2174,7 +2174,7 @@ const StorageBrowser: React.FC = () => {
               isLoading={downloadingFile === file.path}
               isDisabled={downloadingFile === file.path}
               onClick={() => handleFileDownload(file)}
-              aria-label={`Download file ${file.name}`}
+              aria-label={t('aria.downloadFile', { name: file.name })}
             >
               {downloadingFile !== file.path && <DownloadIcon />}
             </Button>
@@ -2185,7 +2185,7 @@ const StorageBrowser: React.FC = () => {
                 variant="secondary"
                 size="sm"
                 onClick={handleFileDetailsClick(file.path)}
-                aria-label={`View details for ${file.name}`}
+                aria-label={t('aria.viewDetails', { name: file.name })}
               >
                 <InfoCircleIcon />
               </Button>
@@ -2196,7 +2196,7 @@ const StorageBrowser: React.FC = () => {
               variant="danger"
               size="sm"
               onClick={handleDeleteFileClick(file.path)}
-              aria-label={`Delete file ${file.name}`}
+              aria-label={t('aria.deleteFile', { name: file.name })}
             >
               <TrashIcon />
             </Button>
@@ -2210,7 +2210,7 @@ const StorageBrowser: React.FC = () => {
 
     return [...dirCards, ...fileCards];
     // eslint-disable-next-line react-hooks/exhaustive-deps -- handlers are stable callbacks, wrapping in useCallback would be a larger refactor
-  }, [sortedDirectories, sortedFiles, selectedItems, viewingFile, downloadingFile, selectedLocation?.type]);
+  }, [sortedDirectories, sortedFiles, selectedItems, viewingFile, downloadingFile, selectedLocation?.type, t]);
 
   return (
     <div>
@@ -2260,7 +2260,7 @@ const StorageBrowser: React.FC = () => {
                       return <FormSelectOption key={loc.id} value={loc.id} label={label} isDisabled={!loc.available} />;
                     })}
                   </FormSelect>
-                  {locationsLoading && <Spinner size="sm" aria-label="Loading storage locations" />}
+                  {locationsLoading && <Spinner size="sm" aria-label={t('aria.loadingLocations')} />}
                 </div>
               </FlexItem>
             </Flex>
@@ -2301,12 +2301,7 @@ const StorageBrowser: React.FC = () => {
           <FlexItem>
             <Breadcrumb ouiaId="PrefixBreadcrumb">
               <BreadcrumbItem to={`/browse/${locationId}`}>
-                <Button
-                  variant="link"
-                  className="breadcrumb-button"
-                  onClick={handlePathClick('')}
-                  aria-label="location-name"
-                >
+                <Button variant="link" className="breadcrumb-button" onClick={handlePathClick('')}>
                   {selectedLocation?.name || locationId}
                 </Button>
               </BreadcrumbItem>
@@ -2320,7 +2315,6 @@ const StorageBrowser: React.FC = () => {
                       className="breadcrumb-button"
                       onClick={handlePathClick(pathParts.slice(0, index + 1).join('/') + '/')}
                       isDisabled={index === pathParts.length - 1}
-                      aria-label="folder-name"
                     >
                       {part}
                     </Button>
@@ -2344,7 +2338,7 @@ const StorageBrowser: React.FC = () => {
                   value={searchObjectText}
                   type="search"
                   onChange={(_event, searchText) => setSearchObjectText(searchText)}
-                  aria-label="search text input"
+                  aria-label={t('search.placeholder')}
                   placeholder={t('search.filterPlaceholder')}
                   customIcon={<SearchIcon />}
                   className="buckets-list-filter-search"
@@ -2353,7 +2347,7 @@ const StorageBrowser: React.FC = () => {
               <FlexItem>
                 <FormSelect
                   value={searchMode}
-                  aria-label="Search mode"
+                  aria-label={t('aria.searchMode')}
                   onChange={(_e, v) => setSearchMode(v as 'startsWith' | 'contains')}
                   isDisabled={!serverSearchActive}
                   ouiaId="SearchModeSelect"
@@ -2365,7 +2359,7 @@ const StorageBrowser: React.FC = () => {
               <FlexItem>
                 <FormSelect
                   value={maxFilesPerPage.toString()}
-                  aria-label="Files per page"
+                  aria-label={t('aria.filesPerPage')}
                   onChange={(_e, value) => {
                     const newValue = parseInt(value, 10);
                     setMaxFilesPerPage(newValue);
@@ -2431,7 +2425,7 @@ const StorageBrowser: React.FC = () => {
                     <Button
                       variant="primary"
                       onClick={handleImportModelModalToggle}
-                      icon={<img className="button-logo" src={HfLogo} alt="HuggingFace Logo" />}
+                      icon={<img className="button-logo" src={HfLogo} alt="" />}
                       isDisabled={!selectedLocation || !locationId}
                       ouiaId="ShowImportHFModal"
                     >
@@ -2479,11 +2473,11 @@ const StorageBrowser: React.FC = () => {
               <Card component="div">
                 {/* Table view for loading (desktop) */}
                 <div className="s4-table-view">
-                  <ResponsiveTableWrapper ariaLabel="Loading files table">
-                    <Table aria-label="Loading files" isStickyHeader>
+                  <ResponsiveTableWrapper ariaLabel={t('aria.loadingFiles')}>
+                    <Table aria-label={t('aria.loadingFiles')} isStickyHeader>
                       <Thead>
                         <Tr>
-                          <Th screenReaderText="Select" />
+                          <Th screenReaderText={t('aria.select')} />
                           <Th width={30}>{columnNames.key}</Th>
                           <Th width={10} className="s4-hide-below-md">
                             {columnNames.lastModified}
@@ -2491,26 +2485,26 @@ const StorageBrowser: React.FC = () => {
                           <Th width={10} className="s4-hide-below-sm">
                             {columnNames.size}
                           </Th>
-                          <Th width={10} screenReaderText="Actions" />
+                          <Th width={10} screenReaderText={t('aria.actions')} />
                         </Tr>
                       </Thead>
                       <Tbody>
                         {[1, 2, 3, 4, 5].map((i) => (
                           <Tr key={i} className="bucket-row">
                             <Td className="bucket-column">
-                              <Skeleton width="20px" screenreaderText="Loading checkbox" />
+                              <Skeleton width="20px" screenreaderText={t('aria.loadingFiles')} />
                             </Td>
                             <Td className="bucket-column">
-                              <Skeleton width="60%" screenreaderText="Loading file name" />
+                              <Skeleton width="60%" screenreaderText={t('aria.loadingFiles')} />
                             </Td>
                             <Td className="bucket-column s4-hide-below-md">
-                              <Skeleton width="100px" screenreaderText="Loading last modified" />
+                              <Skeleton width="100px" screenreaderText={t('aria.loadingFiles')} />
                             </Td>
                             <Td className="bucket-column s4-hide-below-sm">
-                              <Skeleton width="60px" screenreaderText="Loading size" />
+                              <Skeleton width="60px" screenreaderText={t('aria.loadingFiles')} />
                             </Td>
                             <Td className="bucket-column align-right">
-                              <Skeleton width="80px" screenreaderText="Loading actions" />
+                              <Skeleton width="80px" screenreaderText={t('aria.loadingFiles')} />
                             </Td>
                           </Tr>
                         ))}
@@ -2520,7 +2514,7 @@ const StorageBrowser: React.FC = () => {
                 </div>
                 {/* Card view for loading (mobile) */}
                 <div className="s4-card-view">
-                  <MobileCardView items={[]} isLoading={true} skeletonCount={5} ariaLabel="Loading files" />
+                  <MobileCardView items={[]} isLoading={true} skeletonCount={5} ariaLabel={t('aria.loadingFiles')} />
                 </div>
               </Card>
             ) : filteredDirectories.length === 0 && filteredFiles.length === 0 && !searchObjectText ? (
@@ -2558,12 +2552,12 @@ const StorageBrowser: React.FC = () => {
               <Card component="div">
                 {/* Table view (desktop) */}
                 <div className="s4-table-view">
-                  <ResponsiveTableWrapper ariaLabel="Files list table">
-                    <Table aria-label="Files list" isStickyHeader>
+                  <ResponsiveTableWrapper ariaLabel={t('aria.filesList')}>
+                    <Table aria-label={t('aria.filesList')} isStickyHeader>
                       <Thead>
                         <Tr>
                           <Th
-                            screenReaderText="Select all"
+                            screenReaderText={t('aria.selectAll')}
                             select={{
                               onSelect: (_event, isSelecting) => handleSelectAll(isSelecting),
                               isSelected:
@@ -2581,7 +2575,7 @@ const StorageBrowser: React.FC = () => {
                           <Th width={10} sort={getSortParams(2)} className="s4-hide-below-sm">
                             {columnNames.size}
                           </Th>
-                          <Th width={10} screenReaderText="Actions" />
+                          <Th width={10} screenReaderText={t('aria.actions')} />
                         </Tr>
                       </Thead>
                       <Tbody>
@@ -2628,7 +2622,7 @@ const StorageBrowser: React.FC = () => {
                                   variant="danger"
                                   className="button-file-control"
                                   onClick={handleDeleteFolderClick(dir.path)}
-                                  aria-label={`Delete folder ${dir.name}`}
+                                  aria-label={t('aria.deleteFolder', { name: dir.name })}
                                 >
                                   <TrashIcon />
                                 </Button>
@@ -2699,7 +2693,7 @@ const StorageBrowser: React.FC = () => {
                                               ? handleLocalFileViewClick(file.path)
                                               : handleObjectViewClick(file.path)
                                           }
-                                          aria-label={`View file ${file.name}`}
+                                          aria-label={t('aria.viewFile', { name: file.name })}
                                         >
                                           {viewingFile !== file.path && <EyeIcon />}
                                         </Button>
@@ -2713,7 +2707,7 @@ const StorageBrowser: React.FC = () => {
                                           isLoading={downloadingFile === file.path}
                                           isDisabled={downloadingFile === file.path}
                                           onClick={() => handleFileDownload(file)}
-                                          aria-label={`Download file ${file.name}`}
+                                          aria-label={t('aria.downloadFile', { name: file.name })}
                                         >
                                           {downloadingFile !== file.path && <DownloadIcon />}
                                         </Button>
@@ -2726,7 +2720,7 @@ const StorageBrowser: React.FC = () => {
                                             variant="secondary"
                                             className="button-file-control"
                                             onClick={handleFileDetailsClick(file.path)}
-                                            aria-label={`View details for ${file.name}`}
+                                            aria-label={t('aria.viewDetails', { name: file.name })}
                                           >
                                             <InfoCircleIcon />
                                           </Button>
@@ -2740,7 +2734,7 @@ const StorageBrowser: React.FC = () => {
                                           variant="danger"
                                           className="button-file-control"
                                           onClick={handleDeleteFileClick(file.path)}
-                                          aria-label={`Delete file ${file.name}`}
+                                          aria-label={t('aria.deleteFile', { name: file.name })}
                                         >
                                           <TrashIcon />
                                         </Button>
@@ -2758,7 +2752,7 @@ const StorageBrowser: React.FC = () => {
                 </div>
                 {/* Card view (mobile) */}
                 <div className="s4-card-view">
-                  <MobileCardView items={mobileCardItems} ariaLabel="Files list" />
+                  <MobileCardView items={mobileCardItems} ariaLabel={t('aria.filesList')} />
                 </div>
               </Card>
             )}
@@ -2865,7 +2859,7 @@ const StorageBrowser: React.FC = () => {
           </Content>
           <TextInput
             id="delete-modal-input"
-            aria-label="Delete modal input"
+            aria-label={t('aria.typeToConfirm')}
             value={fileToDelete}
             onChange={(_event, fileToDelete) => setFileToDelete(fileToDelete)}
             onKeyDown={(event) => {
@@ -2912,7 +2906,7 @@ const StorageBrowser: React.FC = () => {
           </Content>
           <TextInput
             id="delete-folder-modal-input"
-            aria-label="Delete folder modal input"
+            aria-label={t('aria.typeToConfirm')}
             value={folderToDelete}
             onChange={(_event, folderToDelete) => setFolderToDelete(folderToDelete)}
             onKeyDown={(event) => {
@@ -3163,6 +3157,7 @@ const StorageBrowser: React.FC = () => {
             onFileInputChange={handleFileInputChange}
             onClearClick={handleClear}
             browseButtonText={t('upload.single.browseFiles')}
+            clearButtonText={t('upload.single.clear')}
           />
           <Flex direction={{ default: 'column' }} className="upload-bars">
             <FlexItem hidden={!shownProgress?.loaded}>
@@ -3212,7 +3207,7 @@ const StorageBrowser: React.FC = () => {
                   total: currentFiles.length,
                 })}
                 statusToggleIcon={statusIcon}
-                aria-label="Current uploads"
+                aria-label={t('aria.currentUploads')}
               >
                 {currentFiles.map((file) => {
                   // Calculate progress key for this file (must match handleFileDrop and handleFileUpload logic)
@@ -3244,6 +3239,7 @@ const StorageBrowser: React.FC = () => {
                       key={file.path}
                       fileName={`${file.path} - ${status}`}
                       onClearClick={() => handleRemoveFile(file.path)}
+                      buttonAriaLabel={t('aria.removeFromList')}
                       progressHelperText={createHelperText(file)}
                       customFileHandler={() => {}}
                       progressValue={progressValue}

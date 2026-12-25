@@ -81,6 +81,9 @@ Upgrading from 0.4.x or 0.5.0: read
 
 ### Fixed
 
+- The names that screen readers hear for the storage browser's buttons, tables and fields, the "Folder" label of the
+  card view and the "Clear" button of the upload dialog are translated. The breadcrumb buttons are announced by
+  their location and folder names instead of "location-name" and "folder-name".
 - Uploads of the same name to two buckets no longer share their progress or get cancelled together: the upload
   progress and abort API take an optional `bucket` (without it they behave as before), and the page keeps a single
   upload's progress apart from that of the multiple upload queue.

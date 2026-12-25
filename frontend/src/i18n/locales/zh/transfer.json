@@ -131,6 +131,7 @@
     "totalSize": "总大小：{{size}}"
   },
   "errors": {
+    "unknown": "未知错误",
     "noDestination": "请选择目标位置",
     "sameLocation": "源位置和目标位置不能相同",
     "transferFailed": "传输失败",

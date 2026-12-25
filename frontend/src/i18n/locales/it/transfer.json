@@ -131,6 +131,7 @@
     "totalSize": "Dimensione totale: {{size}}"
   },
   "errors": {
+    "unknown": "Errore sconosciuto",
     "noDestination": "Seleziona una destinazione",
     "sameLocation": "Origine e destinazione non possono essere uguali",
     "transferFailed": "Trasferimento non riuscito",
