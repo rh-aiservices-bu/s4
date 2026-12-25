@@ -1,10 +1,11 @@
+import { AxiosError } from 'axios';
 import { formatBytes } from '@app/utils/format';
 
 export interface UploadedFile {
   fileName: string;
   path?: string;
   loadResult?: 'danger' | 'success';
-  loadError?: DOMException;
+  loadError?: AxiosError<{ message?: string }>;
 }
 
 export interface ExtendedFile extends File {

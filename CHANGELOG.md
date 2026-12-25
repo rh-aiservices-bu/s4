@@ -68,6 +68,20 @@ Upgrading from 0.4.x or 0.5.0: read
 
 ### Fixed
 
+- **Files over 1 MiB uploaded to local storage were cut** to their first 1,048,576 bytes, and the
+  upload was reported as successful. **Upload every such file again** that was uploaded to local
+  storage with an earlier version (delete or rename the cut copy first). Cut files are exactly
+  1,048,576 bytes (`find <path> -type f -size 1048576c`). S3 uploads, transfers and Hugging Face
+  imports were not affected by this limit.
+- An upload over the maximum size now fails with 413 and stores nothing. S3 uploads through the
+  UI's API were cut at 10 GB and reported as successful; their maximum is now `MAX_FILE_SIZE_GB`
+  (default 20), like local uploads.
+- A failed local upload (too large, aborted, disk full) no longer leaves a partial file.
+- The storage quota is checked against the size of a local upload, not the maximum file size.
+- The multiple file upload dialog shows why a file failed.
+- A refused upload (name taken, file type, quota) of more than a few MB no longer hangs the browser.
+- S3 uploads, transfers between buckets and Hugging Face imports to S3 are no longer limited to about
+  48.8 GiB per file.
 - With `HTTP_PROXY` set, or a proxy saved in Settings, the web server sent its requests to the built-in
   storage engine through the proxy, so buckets, objects, notifications and the import of old notification
   rules failed. Loopback addresses are now reached directly, except by webhooks.

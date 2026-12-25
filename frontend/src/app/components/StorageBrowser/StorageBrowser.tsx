@@ -1483,7 +1483,7 @@ const StorageBrowser: React.FC = () => {
         );
         setUploadedFiles((prevUploadedFiles) => [
           ...prevUploadedFiles,
-          { loadError: error, fileName: fullFile.name, loadResult: 'danger', path: fullPath },
+          { loadError: error, fileName: fullFile.name, loadResult: 'danger', path: fullFile.path },
         ]);
       });
   };
@@ -1495,7 +1495,9 @@ const StorageBrowser: React.FC = () => {
     if (fileResult?.loadError) {
       return (
         <HelperText isLiveRegion>
-          <HelperTextItem variant={'error'}>{fileResult.loadError.toString()}</HelperTextItem>
+          <HelperTextItem variant={'error'}>
+            {fileResult.loadError.response?.data?.message || String(fileResult.loadError)}
+          </HelperTextItem>
         </HelperText>
       );
     }

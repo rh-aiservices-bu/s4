@@ -16,13 +16,14 @@ import { request as httpsRequest } from 'https';
 import { request as httpRequest } from 'http';
 import { HttpProxyAgent } from 'http-proxy-agent';
 import { HttpsProxyAgent } from 'https-proxy-agent';
-import { Readable, pipeline, PassThrough } from 'stream';
+import { Readable, pipeline, PassThrough, Transform } from 'stream';
 import { URL } from 'url';
 import { promisify } from 'util';
 import { promises as fs, createWriteStream } from 'fs';
 import path from 'path';
 import { base64Decode } from '../../../utils/encoding';
-import { getHFConfig, getProxyConfig, getS3Config } from '../../../utils/config';
+import { getHFConfig, getMaxFileSizeBytes, getProxyConfig, getS3Config } from '../../../utils/config';
+import { formatBytes } from '../../../utils/formatting';
 import { proxiesFor, shouldBypassProxy } from '../../../utils/proxy';
 import { resolveSecret } from '../../../utils/secretRedaction';
 import { logAccess } from '../../../utils/logAccess';
@@ -30,7 +31,12 @@ import { validatePath, SecurityError } from '../../../utils/localStorage';
 import { logMemory } from '../../../utils/memoryProfiler';
 import { transferQueue, TransferFileJob } from '../../../utils/transferQueue';
 import { selectHfFiles } from '../../../utils/hfFileFilter';
-import { uploadWithCleanup, createProgressTransform } from '../../../utils/streamHelpers';
+import {
+  uploadWithCleanup,
+  createProgressTransform,
+  multipartSettings,
+  discardBody,
+} from '../../../utils/streamHelpers';
 import { sanitizeErrorForLogging } from '../../../utils/errorLogging';
 import {
   validateBucketName,
@@ -674,11 +680,8 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     const { s3Client } = getS3Config();
     const key = base64Decode(encodedKey);
 
-    const data = await req.file({
-      limits: {
-        fileSize: 10 * 1024 * 1024 * 1024, // 10Gb limit
-      },
-    });
+    const maxSize = getMaxFileSizeBytes();
+    const data = await req.file({ limits: { fileSize: maxSize } });
 
     if (!data) {
       reply.status(400).send({
@@ -689,7 +692,18 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       return;
     }
 
-    const fileStream = data.file;
+    // At the limit the plugin ends the stream as if the file were complete, so that S3 would
+    // store the cut file. Fail the stream instead, which makes the upload abort.
+    const sizeGuard = new Transform({
+      transform(chunk, _encoding, callback) {
+        callback(null, chunk);
+      },
+      flush(callback) {
+        callback(data.file.truncated ? new Error('File too large') : null);
+      },
+    });
+    // Errors reach the upload through the returned stream
+    const fileStream = pipeline(data.file, sizeGuard, () => undefined);
 
     abortUploadController.current = new AbortController();
 
@@ -704,7 +718,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     try {
       const upload = new Upload({
         client: s3Client,
-        queueSize: 4, // optional concurrency configuration
+        ...multipartSettings(maxSize),
         leavePartsOnError: false, // optional manually handle dropped parts
         params: target,
         abortController: abortUploadController.current as AbortController,
@@ -731,7 +745,13 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       req.log.error({ error: sanitizeErrorForLogging(e) }, 'Upload failed');
       abortUploadController.current = null;
       delete uploadProgresses[encodedKey];
-      if (e.name === 'AbortError') {
+      discardBody(req.raw);
+      if (data.file.truncated) {
+        await reply.code(HttpStatus.PAYLOAD_TOO_LARGE).send({
+          error: 'PayloadTooLarge',
+          message: `File too large. Maximum size is ${formatBytes(maxSize)}`,
+        });
+      } else if (e.name === 'AbortError') {
         await reply.code(HttpStatus.CLIENT_CLOSED_REQUEST).send({
           error: e.name || 'AbortError',
           message: e.message || 'Upload aborted by client',
@@ -906,6 +926,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         // Upload reads from passthrough with proper backpressure
         const upload = new Upload({
           client: s3Client,
+          ...multipartSettings(contentLength),
           params: {
             Bucket: destLoc,
             Key: destPath,

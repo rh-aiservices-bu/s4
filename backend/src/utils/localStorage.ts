@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { promises as fs } from 'fs';
 import path from 'path';
 import { getLocalStoragePaths, getMaxFileSizeBytes } from './config';
@@ -54,6 +55,49 @@ export class NotFoundError extends Error {
     super(message);
     this.name = 'NotFoundError';
   }
+}
+
+const UPLOAD_TEMP_NAME = /^\.s4-upload-[0-9a-f-]{36}\.tmp$/;
+
+/** Whether a file name is that of an upload in progress, which listings must leave out */
+export const isUploadTempFile = (name: string): boolean => UPLOAD_TEMP_NAME.test(name);
+
+/** A unique temporary path next to the destination, so that it can be moved there without copying */
+export const uploadTempPath = (filePath: string): string =>
+  path.join(path.dirname(filePath), `.s4-upload-${randomUUID()}.tmp`);
+
+/**
+ * Give a completely written temporary file its final name, never replacing what is there.
+ * The caller removes the temporary path afterwards.
+ *
+ * @returns false if something already has that name
+ */
+export async function publishNewFile(tempPath: string, filePath: string): Promise<boolean> {
+  try {
+    // Unlike rename, link fails if the destination exists
+    await fs.link(tempPath, filePath);
+  } catch (error: any) {
+    if (error.code === 'EEXIST') {
+      return false;
+    }
+    // Not every filesystem has hard links. Take the name with an exclusive create, which
+    // only one of two uploads can do, then rename onto the empty file
+    try {
+      await fs.writeFile(filePath, '', { flag: 'wx' });
+    } catch (reserveError: any) {
+      if (reserveError.code === 'EEXIST') {
+        return false;
+      }
+      throw reserveError;
+    }
+    try {
+      await fs.rename(tempPath, filePath);
+    } catch (renameError) {
+      await fs.rm(filePath, { force: true });
+      throw renameError;
+    }
+  }
+  return true;
 }
 
 /**
@@ -258,6 +302,10 @@ export async function listDirectory(
     const files: FileEntry[] = [];
 
     for (const entry of entries) {
+      if (isUploadTempFile(entry.name)) {
+        continue;
+      }
+
       const entryPath = path.join(absolutePath, entry.name);
       const relativePath = entry.name;
 
