@@ -30,6 +30,11 @@ describe('base64Encode', () => {
     }
   });
 
+  it('keeps an invisible byte order mark at the start of a name', () => {
+    const name = '\uFEFFreport.txt';
+    expect(base64Decode(base64Encode(name))).toBe(name);
+  });
+
   it('round-trips many random Unicode names', () => {
     for (let i = 0; i < 2000; i++) {
       const name = Array.from({ length: 1 + (i % 40) }, () => {

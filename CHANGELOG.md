@@ -90,6 +90,20 @@ Upgrading from 0.4.x or 0.5.0: read
 - A `DELETE /api/objects/<bucket>/<name>` request whose name was not valid base64 removed all objects
   of the bucket, and the same request to `/api/local/files/<location>/<name>` removed everything in the
   local storage location. API routes that need a name now answer 400 when it is empty or not base64.
+- **Data loss: cleaning up a cancelled Hugging Face import deleted files that the import had not written.**
+  **Delete All Downloaded Files** (`POST /api/transfer/:jobId/cleanup`) deleted the destination of every file of the
+  job: files that were there before the import, including ones it had not reached yet, and after a cancelled transfer
+  also files it had skipped, and the originals of files it had copied under a new name (the copies stayed).
+  **If you used this button, or called the endpoint, with a destination that already held files of the same names,
+  check that destination and restore what is missing.** Cleanup now deletes only files the job added. Files that
+  replaced an existing one, or changed since, are kept ([details](docs/api/transfer.md#clean-up-transfer)).
+- A cancelled transfer or import no longer leaves a partial local file, or destroys the file it was about to replace,
+  and an upload from local storage to a bucket now stops when the job is cancelled.
+  Overwriting a local file now needs free space for the whole new file, and fails with the old file intact if there
+  is none. A restart during a job can leave hidden `.s4-upload-<uuid>.tmp` files
+  ([as for uploads](docs/api/local.md#upload-file)). If the S3 credentials may not read objects, every object counts
+  as replaced, so cleanup deletes none.
+- Cancelling a transfer could crash the web server with an unhandled stream error (it restarted by itself).
 - **Files over 1 MiB uploaded to local storage were cut** to their first 1,048,576 bytes, and the
   upload was reported as successful. **Upload every such file again** that was uploaded to local
   storage with an earlier version (delete or rename the cut copy first). Cut files are exactly

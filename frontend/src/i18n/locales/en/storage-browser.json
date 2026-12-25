@@ -186,9 +186,15 @@
     },
     "cleanup": {
       "title": "Import Cancelled - Cleanup Files?",
-      "message": "The import has been cancelled. The following files were downloaded:",
+      "message_one": "The import has been cancelled. It added {{count}} file:",
+      "message_other": "The import has been cancelled. It added {{count}} files:",
+      "nothingToDelete": "The import has been cancelled. It added no files, so there is nothing to delete.",
+      "replaced_one": "{{count}} file that was already there has been replaced by the download. It is kept, because the old content cannot be restored.",
+      "replaced_other": "{{count}} files that were already there have been replaced by downloads. They are kept, because the old content cannot be restored.",
       "keepOrDelete": "Do you want to keep these files or delete them?",
-      "deleteAll": "Delete All Downloaded Files",
+      "stillStopping": "Transfers are still stopping, so files may still arrive. Check again before you delete.",
+      "checkAgain": "Check Again",
+      "deleteAll": "Delete Added Files",
       "keepFiles": "Keep Files"
     }
   },
@@ -329,7 +335,10 @@
     },
     "filesDeleted": {
       "title": "Files deleted",
-      "message": "All downloaded files have been deleted."
+      "message_one": "{{count}} file deleted.",
+      "message_other": "{{count}} files deleted.",
+      "kept_one": "{{count}} file was kept because it replaced a file or has changed since.",
+      "kept_other": "{{count}} files were kept because they replaced files or have changed since."
     },
     "cleanupFailed": {
       "title": "Cleanup failed",

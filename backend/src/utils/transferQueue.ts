@@ -29,6 +29,19 @@ export interface TransferFileJob {
   status: TransferFileStatus;
   error?: string;
   isMarker?: boolean; // Flag for .s3keep marker files
+  written?: WrittenFile; // Set once this job has written the destination, see transferWrites.ts
+}
+
+/**
+ * A file or object that a job wrote
+ */
+export interface WrittenFile {
+  path: string; // Final destination, "type:locationId/path"
+  replaced: boolean; // Something had this name before
+  etag?: string; // S3
+  size?: number; // Local
+  modified?: number;
+  inode?: number; // Local
 }
 
 /**
@@ -94,6 +107,7 @@ export class TransferQueue extends EventEmitter {
   private jobs: Map<string, TransferJob>;
   private activeTransfers: Set<string>;
   private nextJobId: number;
+  private inFlight = new Map<string, Set<Promise<void>>>();
   private lastEmitTime: Map<string, number>; // Track last emit time per job for throttling
   private memoryMonitoringTimers: Map<string, NodeJS.Timeout | null>; // Track periodic memory logging timers (null if profiler disabled)
 
@@ -265,6 +279,12 @@ export class TransferQueue extends EventEmitter {
           return;
         }
 
+        const running = this.inFlight.get(jobId) ?? new Set<Promise<void>>();
+        this.inFlight.set(jobId, running);
+        let finished!: () => void;
+        const transfer = new Promise<void>((resolve) => (finished = resolve));
+        running.add(transfer);
+
         try {
           file.status = 'transferring';
           this.updateJob(jobId);
@@ -289,6 +309,9 @@ export class TransferQueue extends EventEmitter {
           } else {
             file.error = error.message || 'Transfer failed';
           }
+        } finally {
+          running.delete(transfer);
+          finished();
         }
 
         this.updateJob(jobId);
@@ -304,6 +327,31 @@ export class TransferQueue extends EventEmitter {
       this.memoryMonitoringTimers.delete(jobId);
     }
     logMemory(`Transfer ${jobId} - Job finished`);
+  }
+
+  /**
+   * Wait for the transfers of a job that are running now. A cancel only asks them to stop: until
+   * then they can still write.
+   *
+   * @param timeoutMs - Proxies and OpenShift routes give up on a request after 30 seconds
+   * @returns false if some are still running after the timeout
+   */
+  async waitForInFlight(jobId: string, timeoutMs = 10000): Promise<boolean> {
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<boolean>((resolve) => (timer = setTimeout(() => resolve(false), timeoutMs)));
+    const settled = Promise.all(this.inFlight.get(jobId) ?? []).then(() => true);
+    try {
+      return await Promise.race([settled, timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * Whether no transfer of the job is running
+   */
+  isStopped(jobId: string): boolean {
+    return !this.inFlight.get(jobId)?.size;
   }
 
   /**
