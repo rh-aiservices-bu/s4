@@ -145,6 +145,50 @@ describe('transferHistoryStore', () => {
     expect(mockWarn).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the reconciled history when a read overlaps the startup load', async () => {
+    fsSync.writeFileSync(
+      storePath,
+      JSON.stringify({
+        jobs: [{ ...makeJob({ id: 'transfer-interrupted', status: 'active' }), createdAt: new Date().toISOString() }],
+      }),
+      'utf-8',
+    );
+    const store = loadStore();
+
+    // Hold back a second read of the file, if there is one, until the locked work is done
+    const { readFile } = jest.requireActual('fs/promises') as typeof FsPromises;
+    let reads = 0;
+    let firstReadStarted!: () => void;
+    let releaseSecondRead!: () => void;
+    const firstRead = new Promise<void>((resolve) => (firstReadStarted = resolve));
+    const secondReadGate = new Promise<void>((resolve) => (releaseSecondRead = resolve));
+    jest.spyOn(isolatedFs as unknown as typeof FsPromises, 'readFile').mockImplementation(async (file) => {
+      const read = ++reads;
+      if (read === 1) firstReadStarted();
+      const data = await readFile(file, 'utf-8');
+      if (read === 2) await secondReadGate;
+      return data;
+    });
+
+    const reconciled = store.reconcileInterruptedJobs();
+    await firstRead;
+    const overlapping = store.listTransferJobs({ limit: 10, offset: 0 });
+    await reconciled;
+    await store.recordTransferJob(makeJob({ id: 'transfer-during', createdAt: new Date() }));
+    releaseSecondRead();
+    await overlapping;
+    await store.recordTransferJob(makeJob({ id: 'transfer-after', createdAt: new Date() }));
+
+    const persisted = JSON.parse(fsSync.readFileSync(storePath, 'utf-8')) as {
+      jobs: Array<{ id: string; status: string }>;
+    };
+    expect(Object.fromEntries(persisted.jobs.map((job) => [job.id, job.status]))).toEqual({
+      'transfer-interrupted': 'failed',
+      'transfer-during': 'completed',
+      'transfer-after': 'completed',
+    });
+  });
+
   it('upserts by job id so a second write replaces the first record', async () => {
     const store = loadStore();
 
