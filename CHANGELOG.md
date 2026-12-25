@@ -33,6 +33,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   collector, treat the key as exposed and change it. Changing `AWS_SECRET_ACCESS_KEY` alone does not do that on an
   existing volume, see
   [Changing the S3 key of an existing volume](docs/deployment/configuration.md#changing-the-s3-key-of-an-existing-volume).
+- **The Hugging Face token now stays with Hugging Face.** When a file download of an import was redirected to
+  another host, such as the storage host that serves large files, the token was sent along. It is now only sent over
+  HTTPS to the Hugging Face host. Gated and private models download as before.
+- **The certificate of an HTTPS S3 endpoint given as an IP address is now checked against that address** when it is
+  reached through a proxy. It was compared with the proxy's host name, so a certificate for the proxy's name was
+  accepted and a certificate for the address was refused. This also applies to the proxy test in Settings.
 
 ### Added
 
@@ -199,6 +205,32 @@ Upgrading from 0.4.x or 0.5.0: read
   for example after an upload finished. Between buckets, deleting, downloading or copying a file then acted on
   the file of that name in the bucket shown, not the one listed. Uploads could go to the wrong folder.
 - After an upload or after creating a folder, the list could jump to its second page.
+- `ALLOWED_ORIGINS` was documented but had no effect: every origin was allowed. When it is set, only the listed
+  origins (such as `https://s4.example.com`) now get CORS headers. If you already set it, check that every page
+  that calls the API from another origin is listed. Without it nothing changes.
+- An S3 endpoint with an IPv6 address, such as `http://[::1]:7480` or `http://[fd00::1]:9000`, can be used: requests
+  to it failed with `getaddrinfo ENOTFOUND`.
+- An upload request with more than one file could stay without an answer. The first file is stored and the request is
+  answered; further files are discarded (send one request per file).
+- The disclaimer in the web UI named the MIT licence. S4 is licensed under Apache 2.0.
+- `HEAD` on the root of a local storage location (`/api/local/files/local-0/`) answered 400, unlike `GET`.
+- With local storage locations inside one another (`LOCAL_STORAGE_PATHS=/data,/data/sub`), deleting the folder
+  `sub` in `/data` deleted everything in the other location. Such a folder can no longer be deleted, and the server
+  warns about the setup at start.
+- Deleting in local storage lowered the upload quota's count by files that had never been added to it, and by one
+  too many for a folder. Only what uploads added is now freed. The quota (10,000 files and 100 GB uploaded since the
+  server started) is now documented.
+- Uploads and transfers of files of 2 MiB or more to an `http://` S3 endpoint through a proxy failed
+  (`XAmzContentSHA256Mismatch`, shown as an unknown error).
+- A failed Hugging Face model lookup or token check now logs its status and reason.
+- A private certificate authority from a mounted CA bundle (such as the Open Data Hub or service account ones) was
+  not trusted for S3 connections or through proxies. The bundles now apply to every outgoing HTTPS connection of the
+  web server, in addition to the default authorities, see
+  [Private certificate authorities](docs/deployment/configuration.md#private-certificate-authorities). The
+  connection tests in Settings now say when a certificate was refused, and why.
+- A mounted CA file that holds no certificate in PEM form is now reported with a warning at start.
+- A file that was removed outside S4 and uploaded again through another local storage location is no longer counted twice.
+- A Hugging Face import that fails because a certificate is refused now says so.
 
 ## [0.5.0] - 2026-12-20
 

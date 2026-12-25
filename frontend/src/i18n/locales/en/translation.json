@@ -117,7 +117,7 @@
   },
   "disclaimer": {
     "title": "Disclaimer",
-    "message": "This application is provided \"as is\" under a MIT licence, without any warranty of any kind.",
+    "message": "This application is provided \"as is\" under the Apache 2.0 licence, without any warranty of any kind.",
     "licenseLink": "license file",
     "moreDetails": "Please refer to the {link} for more details",
     "accept": "Accept"

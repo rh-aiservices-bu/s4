@@ -117,7 +117,7 @@
   },
   "disclaimer": {
     "title": "Aviso legal",
-    "message": "Esta aplicación se proporciona \"tal cual\" bajo una licencia MIT, sin garantía de ningún tipo.",
+    "message": "Esta aplicación se proporciona \"tal cual\" bajo la licencia Apache 2.0, sin garantía de ningún tipo.",
     "licenseLink": "archivo de licencia",
     "moreDetails": "Consulte el {link} para más detalles",
     "accept": "Aceptar"

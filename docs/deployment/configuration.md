@@ -166,6 +166,15 @@ LOCAL_STORAGE_PATHS=/opt/app-root/src/data
 LOCAL_STORAGE_PATHS=/data/models,/data/datasets,/data/artifacts
 ```
 
+**Upload quota**: each location accepts at most **10,000 files and 100 GB** through uploads to local storage
+(`POST /api/local/files/...`). Both limits are fixed. The count is kept in memory and starts at zero when the server
+starts, so files already on the volume are not counted, and neither are transfers or Hugging Face imports. Over a
+limit, uploads are refused with `413` and `QuotaExceeded`. To make room, delete through S4 files
+that were uploaded since the start, or restart the server. Deleting other files does not lower the count.
+
+Avoid locations inside one another, such as `/data,/data/sub`: the same files then show in both. A folder that is,
+or contains, another location cannot be deleted, and the server warns about such a setup at start.
+
 **Docker/Podman example:**
 
 ```bash
@@ -243,16 +252,64 @@ Entries are separated by commas or spaces:
 Host names are not resolved: an address or block matches only a URL written with an IP address. Other
 wildcards, such as `10.*`, are not supported.
 
+### Private Certificate Authorities
+
+If an HTTPS S3 endpoint, or an `https://` proxy, uses a certificate from a private authority, mount that authority's
+certificate in PEM form (`-----BEGIN CERTIFICATE-----`; DER and `TRUSTED CERTIFICATE` files are ignored, with a
+warning at start) into the container at `/etc/pki/tls/certs/odh-trusted-ca-bundle.crt` and restart S4:
+
+```bash
+# Docker/Podman: add to your usual `run` options (`,Z` is for SELinux)
+-v "$PWD/my-ca.crt:/etc/pki/tls/certs/odh-trusted-ca-bundle.crt:ro,Z"
+```
+
+On Kubernetes and OpenShift, put the file in a ConfigMap and mount it. With the Helm chart:
+
+```bash
+kubectl create configmap s4-private-ca -n s4 --from-file=ca.crt=my-ca.crt
+```
+
+```yaml
+extraVolumes:
+  - name: private-ca
+    configMap:
+      name: s4-private-ca
+extraVolumeMounts:
+  - name: private-ca
+    mountPath: /etc/pki/tls/certs/odh-trusted-ca-bundle.crt
+    subPath: ca.crt
+    readOnly: true
+```
+
+With plain manifests, add the same volume and mount to the deployment. On OpenShift AI, the platform's bundles at
+`/etc/pki/tls/certs/odh-ca-bundle.crt` and `odh-trusted-ca-bundle.crt` are used if they are mounted.
+
+The web server reads these files, the system bundle and the Kubernetes service account CA at start, and trusts them
+in addition to the public authorities and `NODE_EXTRA_CA_CERTS`. This applies to its S3 requests, the connection and
+proxy tests, proxies and Hugging Face. Certificates are still checked: the name or address must match and the
+certificate must not have expired. When running S4 from source, this needs Node.js 22.19 or later.
+
+Webhook notifications are delivered by the storage engine, which reads only the system bundle, see
+[Private CA for webhooks](../api/notifications.md#private-ca).
+
 ### CORS Configuration
 
-| Variable          | Default                                                       | Required | Description                                  |
-| ----------------- | ------------------------------------------------------------- | -------- | -------------------------------------------- |
-| `ALLOWED_ORIGINS` | `localhost:8888,localhost:9000,127.0.0.1:8888,127.0.0.1:9000` | No       | Comma-separated list of allowed CORS origins |
+| Variable          | Default      | Required | Description                                                     |
+| ----------------- | ------------ | -------- | --------------------------------------------------------------- |
+| `ALLOWED_ORIGINS` | (any origin) | No       | Comma-separated list of other origins a browser may let call it |
 
 ```bash
 # Production CORS configuration
 ALLOWED_ORIGINS=https://s4.example.com,https://app.example.com
 ```
+
+The web UI is served from the same origin as the API and needs no entry. When the variable is unset or empty, or
+lists `*`, the origin of every request is allowed. Otherwise only the listed origins get CORS headers. Write each
+as `scheme://host` or `scheme://host:port`, without a path or wildcard (`https://*.example.com` is not supported):
+other entries are ignored, with a warning at start, and
+if no entry is valid no other origin is allowed.
+
+CORS only tells browsers which pages may read responses. It does not replace authentication.
 
 ### Security Configuration
 

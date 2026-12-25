@@ -121,6 +121,23 @@ describe('S3 upload size limit', () => {
     20000,
   );
 
+  it.each([
+    ['small', 10, 10],
+    ['large', 10, 30 * MiB],
+    ['large, after a multipart first file', LIMIT, 30 * MiB],
+  ])(
+    'stores only the first of two files and answers when the second is %s',
+    async (_label, size, extra) => {
+      const { port } = app.server.address() as AddressInfo;
+
+      expect(await sendThenRead(port, `/upload/bucket/${Buffer.from('big.bin').toString('base64')}`, size, extra)).toBe(
+        200,
+      );
+      expect(bytesSent()).toBe(size);
+    },
+    20000,
+  );
+
   it('stores nothing when a small file is over the limit', async () => {
     updateMaxFileSizeGB(MiB / (1024 * MiB));
 

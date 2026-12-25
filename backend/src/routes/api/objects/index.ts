@@ -21,10 +21,13 @@ import { URL } from 'url';
 import { promisify } from 'util';
 import { promises as fs, createWriteStream } from 'fs';
 import path from 'path';
+import { setStreamCorsHeaders } from '../../../config/cors';
 import { base64Decode, decodeName } from '../../../utils/encoding';
 import { getHFConfig, getMaxFileSizeBytes, getProxyConfig, getS3Config } from '../../../utils/config';
 import { formatBytes } from '../../../utils/formatting';
 import { proxiesFor, shouldBypassProxy } from '../../../utils/proxy';
+import { TunnelAgent } from '../../../utils/httpsProxyAgent';
+import { describeCertificateError } from '../../../utils/certificateError';
 import { resolveSecret } from '../../../utils/secretRedaction';
 import { logAccess } from '../../../utils/logAccess';
 import { validatePath, SecurityError } from '../../../utils/localStorage';
@@ -698,9 +701,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     const { encodedKey } = req.params;
     const key = base64Decode(encodedKey);
 
-    // Set CORS headers for EventSource
-    reply.raw.setHeader('Access-Control-Allow-Origin', '*');
-    reply.raw.setHeader('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept');
+    setStreamCorsHeaders(reply);
 
     // Set SSE headers
     reply.raw.setHeader('Content-Type', 'text/event-stream');
@@ -874,6 +875,9 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         await uploadWithCleanup(upload, throttledProgress);
         settle('stored');
         finishProgress(key, 'completed');
+        // Only the first file of a request is stored. Any further one has to be read, or a client
+        // that is still sending it never sees the answer
+        discardBody(req.raw);
         reply.send({ message: 'Object uploaded successfully' });
       } catch (e: any) {
         req.log.error({ error: sanitizeErrorForLogging(e) }, 'Upload failed');
@@ -932,6 +936,20 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     exclude?: string[]; // optional glob patterns; a match drops the file (wins over include)
   }
 
+  // Why a call to the HuggingFace API failed: its status and reason, never the token
+  const logHfFailure = (req: FastifyRequest, message: string, error: any, token: string) => {
+    const body = error.response?.data?.error;
+    const reason = String(typeof body === 'string' ? body : error.message);
+    req.log.error(
+      {
+        status: error.response?.status,
+        code: error.code,
+        reason: token ? reason.split(token).join('[REDACTED]') : reason,
+      },
+      message,
+    );
+  };
+
   // Helper function to download a HuggingFace file to S3 or local storage
   async function downloadHuggingFaceFile(
     fileJob: TransferFileJob,
@@ -965,6 +983,8 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     // Fetch from HuggingFace with native https module (zero buffering)
     const proxies = getProxyConfig();
 
+    const tokenHost = new URL(sourcePath).host;
+
     // Recursive function to follow redirects
     const makeRequest = (
       currentUrl: string,
@@ -983,14 +1003,17 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         port: url.port || (url.protocol === 'https:' ? 443 : 80),
         path: url.pathname + url.search,
         method: 'GET',
-        headers: hfToken ? { Authorization: `Bearer ${hfToken}` } : {},
+        // The token is for Hugging Face only: a redirect elsewhere, such as to the storage
+        // host, comes with its own signed URL and must not get it
+        headers:
+          hfToken && url.protocol === 'https:' && url.host === tokenHost ? { Authorization: `Bearer ${hfToken}` } : {},
         signal: abortSignal, // Add abort signal to cancel HTTP request
       };
 
       // Add proxy agent if configured. Decided per request, as redirects change the host
       const { httpProxy, httpsProxy } = proxiesFor(currentUrl, proxies);
       if (url.protocol === 'https:' && httpsProxy) {
-        requestOptions.agent = new HttpsProxyAgent(httpsProxy);
+        requestOptions.agent = new TunnelAgent(httpsProxy);
       } else if (url.protocol === 'http:' && httpProxy) {
         requestOptions.agent = new HttpProxyAgent(httpProxy);
       }
@@ -1031,7 +1054,11 @@ export default async (fastify: FastifyInstance): Promise<void> => {
           reject(new Error(`HTTP request failed: ${statusCode} ${res.statusMessage || 'Unknown error'}`));
         });
 
-        req.on('error', reject);
+        // The message of the failed file is what the user sees
+        req.on('error', (error) => {
+          const refused = describeCertificateError(error);
+          reject(refused ? new Error(refused.message) : error);
+        });
         req.end();
       });
     };
@@ -1262,6 +1289,9 @@ export default async (fastify: FastifyInstance): Promise<void> => {
 
         modelInfo = await axios.get(modelInfoUrl, axiosOptions);
       } catch (error: any) {
+        logHfFailure(req, 'Error fetching model info from HuggingFace', error, hfToken);
+        const refused = describeCertificateError(error);
+        if (refused) return reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send(refused);
         return reply.code(error.response?.status || 500).send({
           error: error.response?.data?.error || 'HuggingFace API error',
           message: error.response?.data?.error || 'Error fetching model info from HuggingFace',
@@ -1288,7 +1318,10 @@ export default async (fastify: FastifyInstance): Promise<void> => {
           }
 
           await axios.get(whoAmIUrl, axiosOptions);
-        } catch (_error) {
+        } catch (error: any) {
+          logHfFailure(req, 'HuggingFace token check failed', error, hfToken);
+          const refused = describeCertificateError(error);
+          if (refused) return reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send(refused);
           return reply.code(HttpStatus.UNAUTHORIZED).send({
             error: 'Unauthorized',
             message: 'This model requires a valid HuggingFace token to be downloaded, or you are not authorized.',
