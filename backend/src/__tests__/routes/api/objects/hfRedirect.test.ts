@@ -1,0 +1,111 @@
+/**
+ * Which hosts see the user's Hugging Face token while a file is downloaded. A local server
+ * stands in for every host: requests are sent to it instead of their address, so that
+ * nothing leaves the machine.
+ */
+jest.mock('../../../../utils/logAccess', () => ({ logAccess: jest.fn() }));
+jest.mock('axios');
+
+const mockSeen: { url: string; token?: string }[] = [];
+let mockPort = 0;
+
+const mockRequest = (protocol: string) => (options: any, onResponse: any) =>
+  jest.requireActual('http').request(
+    {
+      ...options,
+      agent: undefined,
+      hostname: '127.0.0.1',
+      port: mockPort,
+      headers: {
+        ...options.headers,
+        'x-url': `${protocol}//${options.hostname}:${options.port}${options.path}`,
+      },
+    },
+    onResponse,
+  );
+
+jest.mock('https', () => ({ ...jest.requireActual('https'), request: mockRequest('https:') }));
+jest.mock('http', () => ({ ...jest.requireActual('http'), request: mockRequest('http:') }));
+
+import { PutObjectCommand, HeadObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { mockClient } from 'aws-sdk-client-mock';
+import axios from 'axios';
+import Fastify from 'fastify';
+import { Server } from 'http';
+import { AddressInfo } from 'net';
+import objectsRoutes from '../../../../routes/api/objects';
+import { transferQueue } from '../../../../utils/transferQueue';
+
+const TOKEN = 'hf_stand_in';
+
+// Where each address redirects to; an address not listed here answers with the file
+const REDIRECTS: Record<string, string> = {
+  'https://huggingface.co:443/org/model/resolve/main/model.bin': '/api/resolve-cache/model.bin',
+  'https://huggingface.co:443/api/resolve-cache/model.bin': 'https://cdn-lfs.huggingface.co/model.bin',
+  'https://cdn-lfs.huggingface.co:443/model.bin': 'https://storage.example.com/model.bin?signature=x',
+  'https://storage.example.com:443/model.bin?signature=x': 'http://huggingface.co:443/plain',
+  'http://huggingface.co:443/plain': 'https://huggingface.co:8443/other-port',
+  'https://huggingface.co:8443/other-port': 'https://huggingface.co/back',
+  'https://huggingface.co:443/back': 'https://storage.example.com/last',
+};
+
+describe('Hugging Face token on redirects', () => {
+  const s3 = mockClient(S3Client);
+  let server: Server;
+
+  beforeAll((done) => {
+    server = jest.requireActual('http').createServer((req: any, res: any) => {
+      const url = req.headers['x-url'];
+      mockSeen.push({ url, token: req.headers.authorization });
+      // A gated model: Hugging Face itself answers only with the token
+      if (url.startsWith('https://huggingface.co:443/') && req.headers.authorization !== `Bearer ${TOKEN}`) {
+        res.writeHead(401).end();
+      } else if (REDIRECTS[url]) {
+        res.writeHead(302, { location: REDIRECTS[url] }).end();
+      } else {
+        res.writeHead(200, { 'content-length': '7' }).end('weights');
+      }
+    });
+    server.listen(0, '127.0.0.1', () => {
+      mockPort = (server.address() as AddressInfo).port;
+      done();
+    });
+  });
+
+  afterAll((done) => {
+    server.close(done);
+  });
+
+  it('is sent over HTTPS to the Hugging Face host and nowhere else', async () => {
+    (axios.get as jest.Mock).mockImplementation(async (url: string) => ({
+      data: url.includes('whoami') ? {} : { gated: 'auto', siblings: [{ rfilename: 'model.bin' }] },
+    }));
+    s3.on(HeadObjectCommand).rejects(Object.assign(new Error('NotFound'), { name: 'NotFound' }));
+    s3.on(PutObjectCommand).resolves({ ETag: 'etag' });
+    const queued = jest.spyOn(transferQueue, 'queueJob').mockReturnValue('job');
+    const app = Fastify();
+    await app.register(objectsRoutes);
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/huggingface-import',
+      payload: { bucketName: 'bucket', modelId: 'org/model', hfToken: TOKEN },
+    });
+    expect(response.statusCode).toBe(200);
+    const [, files, download] = queued.mock.calls[0];
+    await download(files[0] as any, jest.fn(), new AbortController().signal);
+
+    expect(mockSeen.map(({ url, token }) => [url, token !== undefined])).toEqual([
+      ['https://huggingface.co:443/org/model/resolve/main/model.bin', true],
+      ['https://huggingface.co:443/api/resolve-cache/model.bin', true],
+      ['https://cdn-lfs.huggingface.co:443/model.bin', false],
+      ['https://storage.example.com:443/model.bin?signature=x', false],
+      ['http://huggingface.co:443/plain', false],
+      ['https://huggingface.co:8443/other-port', false],
+      ['https://huggingface.co:443/back', true],
+      ['https://storage.example.com:443/last', false],
+    ]);
+    expect(s3.commandCalls(PutObjectCommand)).toHaveLength(1);
+    await app.close();
+  });
+});

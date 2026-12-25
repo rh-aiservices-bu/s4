@@ -33,6 +33,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   collector, treat the key as exposed and change it. Changing `AWS_SECRET_ACCESS_KEY` alone does not do that on an
   existing volume, see
   [Changing the S3 key of an existing volume](docs/deployment/configuration.md#changing-the-s3-key-of-an-existing-volume).
+- **The Hugging Face token now stays with Hugging Face.** When a file download of an import was redirected to
+  another host, such as the storage host that serves large files, the token was sent along. It is now only sent over
+  HTTPS to the Hugging Face host. Gated and private models download as before.
 
 ### Added
 

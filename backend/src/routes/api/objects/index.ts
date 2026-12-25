@@ -955,6 +955,8 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     // Fetch from HuggingFace with native https module (zero buffering)
     const proxies = getProxyConfig();
 
+    const tokenHost = new URL(sourcePath).host;
+
     // Recursive function to follow redirects
     const makeRequest = (
       currentUrl: string,
@@ -973,7 +975,10 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         port: url.port || (url.protocol === 'https:' ? 443 : 80),
         path: url.pathname + url.search,
         method: 'GET',
-        headers: hfToken ? { Authorization: `Bearer ${hfToken}` } : {},
+        // The token is for Hugging Face only: a redirect elsewhere, such as to the storage
+        // host, comes with its own signed URL and must not get it
+        headers:
+          hfToken && url.protocol === 'https:' && url.host === tokenHost ? { Authorization: `Bearer ${hfToken}` } : {},
         signal: abortSignal, // Add abort signal to cancel HTTP request
       };
 
