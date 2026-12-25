@@ -11,6 +11,7 @@ import { createLogger } from './logger';
 import { objectNameGuard } from './objectNames';
 import { PAGE_SIZE_PRESETS, snapToNearestPreset } from './paginationPresets';
 import { proxiesFor } from './proxy';
+import { S3RequestHandler } from './requestHandler';
 
 // Module-level logger for config utilities
 const logger = createLogger(undefined, '[Config]');
@@ -199,7 +200,7 @@ const createRequestHandler = (): NodeHttpHandler => {
   }
 
   // Always configure request handler with connection pooling and timeouts
-  return new NodeHttpHandler({
+  return new S3RequestHandler({
     connectionTimeout: 5000, // 5 second connection timeout
     requestTimeout: 300000, // 5 minute request timeout (for large files)
     httpAgent: agentConfig.httpAgent,

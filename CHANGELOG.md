@@ -183,6 +183,8 @@ Upgrading from 0.4.x or 0.5.0: read
 - `ALLOWED_ORIGINS` was documented but had no effect: every origin was allowed. When it is set, only the listed
   origins (such as `https://s4.example.com`) now get CORS headers. If you already set it, check that every page
   that calls the API from another origin is listed. Without it nothing changes.
+- An S3 endpoint with an IPv6 address, such as `http://[::1]:7480` or `http://[fd00::1]:9000`, can be used: requests
+  to it failed with `getaddrinfo ENOTFOUND`.
 
 ## [0.5.0] - 2026-12-20
 

@@ -23,7 +23,7 @@ import { proxiesFor, shouldBypassProxy } from '../../../utils/proxy';
 import { REDACTED_SECRET, maskProxyUrl, resolveProxyUrl, resolveSecret } from '../../../utils/secretRedaction';
 import { HttpProxyAgent } from 'http-proxy-agent';
 import { HttpsProxyAgent } from 'https-proxy-agent';
-import { NodeHttpHandler } from '@aws-sdk/node-http-handler';
+import { S3RequestHandler } from '../../../utils/requestHandler';
 import { logAccess } from '../../../utils/logAccess';
 import {
   updateS3ConfigSchema,
@@ -182,7 +182,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       }
 
       if (agentConfig.httpAgent || agentConfig.httpsAgent) {
-        s3ClientOptions.requestHandler = new NodeHttpHandler({
+        s3ClientOptions.requestHandler = new S3RequestHandler({
           ...(agentConfig.httpAgent && { httpAgent: agentConfig.httpAgent }),
           ...(agentConfig.httpsAgent && {
             httpsAgent: agentConfig.httpsAgent,
