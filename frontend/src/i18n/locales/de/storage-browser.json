@@ -142,6 +142,7 @@
     "success": "Ordner erstellt",
     "successMessage": "Ordner \"{{folderName}}\" wurde erfolgreich erstellt.",
     "failed": "Ordnererstellung fehlgeschlagen",
+    "exists": "„{{folderName}}“ ist bereits vorhanden.",
     "problems": {
       "relative": "„.\" und „..\" können nicht als Ordnernamen verwendet werden.",
       "emptyPart": "Ein Ordnername darf nicht leer sein: Entfernen Sie den überzähligen „/\".",

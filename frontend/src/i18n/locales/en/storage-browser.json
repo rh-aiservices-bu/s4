@@ -142,6 +142,7 @@
     "success": "Folder created",
     "successMessage": "Folder \"{{folderName}}\" has been successfully created.",
     "failed": "Folder Creation Failed",
+    "exists": "\"{{folderName}}\" already exists.",
     "problems": {
       "relative": "\".\" and \"..\" cannot be used as folder names.",
       "emptyPart": "A folder name cannot be empty: remove the extra \"/\".",

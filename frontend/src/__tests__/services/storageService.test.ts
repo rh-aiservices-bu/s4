@@ -439,20 +439,12 @@ describe('StorageService', () => {
       mockedApiClient.get.mockResolvedValueOnce(s3Locations).mockResolvedValueOnce(localLocations);
     });
 
-    it('should create S3 directory marker', async () => {
-      mockedApiClient.post.mockResolvedValueOnce({ data: { message: 'Object uploaded successfully' } });
+    it('asks the server to create an S3 folder, which never replaces an object', async () => {
+      mockedApiClient.post.mockResolvedValueOnce({ data: { message: 'Folder created' } });
 
       await storageService.createDirectory('bucket1', 'path/to/folder');
 
-      // S3 directories are created by uploading a .s3keep marker file
-      const encodedPath = urlSafe('path/to/folder/.s3keep');
-      expect(mockedApiClient.post).toHaveBeenCalledWith(
-        `/objects/upload/bucket1/${encodedPath}`,
-        expect.any(FormData),
-        expect.objectContaining({
-          headers: { 'Content-Type': 'multipart/form-data' },
-        }),
-      );
+      expect(mockedApiClient.post.mock.calls).toEqual([[`/objects/folder/bucket1/${urlSafe('path/to/folder')}`]]);
     });
 
     it('should create local directory with base64-encoded path', async () => {
@@ -462,7 +454,7 @@ describe('StorageService', () => {
 
       // Local storage requires base64-encoded paths
       const encodedPath = urlSafe('path/to/folder');
-      expect(mockedApiClient.post).toHaveBeenCalledWith(`/local/directories/local-0/${encodedPath}`);
+      expect(mockedApiClient.post).toHaveBeenCalledWith(`/local/directories/local-0/${encodedPath}?exclusive=true`);
     });
   });
 
@@ -476,7 +468,9 @@ describe('StorageService', () => {
       await storageService.createDirectory('local-0', 'a/b/c');
 
       expect(mockedApiClient.post.mock.calls.map(([url]) => url)).toEqual(
-        ['a', 'a/b', 'a/b/c'].map((path) => `/local/directories/local-0/${urlSafe(path)}`),
+        ['a', 'a/b', 'a/b/c'].map(
+          (path) => `/local/directories/local-0/${urlSafe(path)}${path === 'a/b/c' ? '?exclusive=true' : ''}`,
+        ),
       );
     });
   });

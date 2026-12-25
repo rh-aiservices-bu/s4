@@ -59,7 +59,7 @@ export const DestinationPicker: React.FC<DestinationPickerProps> = ({ isOpen, on
         })
         .catch((error: unknown) => {
           console.error('Failed to list directories:', error);
-          const message = error instanceof Error ? error.message : 'Unknown error';
+          const message = error instanceof Error ? error.message : t('errors.unknown');
           notifyError(t('destination.loadError'), message);
         });
     }
@@ -82,11 +82,15 @@ export const DestinationPicker: React.FC<DestinationPickerProps> = ({ isOpen, on
     setIsCreateFolderModalOpen(true);
   };
 
+  // A second click or Enter would find the folder of the first and report it as existing
+  const isCreatingFolder = React.useRef(false);
+
   // Handle folder creation confirmation
   const handleCreateFolderConfirm = async () => {
-    if (!newFolderName || newFolderProblem) {
+    if (!newFolderName || newFolderProblem || isCreatingFolder.current) {
       return;
     }
+    isCreatingFolder.current = true;
 
     try {
       await storageService.createDirectory(selectedLocation, folderPath(currentPath, newFolderName));
@@ -105,9 +109,13 @@ export const DestinationPicker: React.FC<DestinationPickerProps> = ({ isOpen, on
       setIsCreateFolderModalOpen(false);
     } catch (error: unknown) {
       console.error('Failed to create folder:', error);
-      const answer = (error as { response?: { data?: { message?: string } } }).response?.data?.message;
-      const message = answer || (error instanceof Error ? error.message : 'Unknown error');
+      const data = (error as { response?: { data?: { error?: string; message?: string } } }).response?.data;
+      const answer =
+        data?.error === 'FolderExists' ? tBrowser('createFolder.exists', { folderName: newFolderName }) : data?.message;
+      const message = answer || (error instanceof Error ? error.message : t('errors.unknown'));
       notifyError(t('destination.notifications.folderCreateError'), message);
+    } finally {
+      isCreatingFolder.current = false;
     }
   };
 

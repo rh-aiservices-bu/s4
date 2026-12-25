@@ -81,6 +81,7 @@ Upgrading from 0.4.x or 0.5.0: read
 
 ### Fixed
 
+"Create Folder" no longer replaces an existing `.s3keep` object in S3 storage: it says that the folder already exists, as it now does for local storage too.
 - The names that screen readers hear for the storage browser's buttons, tables and fields, the "Folder" label of the
   card view and the "Clear" button of the upload dialog are translated. The breadcrumb buttons are announced by
   their location and folder names instead of "location-name" and "folder-name".

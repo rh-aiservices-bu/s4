@@ -142,6 +142,7 @@
     "success": "Cartella creata",
     "successMessage": "La cartella \"{{folderName}}\" è stata creata con successo.",
     "failed": "Creazione cartella non riuscita",
+    "exists": "\"{{folderName}}\" esiste già.",
     "problems": {
       "relative": "\".\" e \"..\" non possono essere usati come nomi di cartella.",
       "emptyPart": "Il nome di una cartella non può essere vuoto: rimuovere la \"/\" in più.",

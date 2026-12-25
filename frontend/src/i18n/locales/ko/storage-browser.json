@@ -142,6 +142,7 @@
     "success": "폴더 생성됨",
     "successMessage": "폴더 \"{{folderName}}\"이(가) 성공적으로 생성되었습니다.",
     "failed": "폴더 생성 실패",
+    "exists": "\"{{folderName}}\"이(가) 이미 있습니다.",
     "problems": {
       "relative": "\".\" 및 \"..\"는 폴더 이름으로 사용할 수 없습니다.",
       "emptyPart": "폴더 이름은 비어 있을 수 없습니다. 불필요한 \"/\"를 삭제하세요.",

@@ -171,6 +171,22 @@ request per file.
 
 ---
 
+## Create Folder
+
+S3 has no folders: an empty one is kept by a marker object, `<folder>/.s3keep`. This request creates
+it without replacing anything.
+
+**Endpoint**: `POST /api/objects/folder/:bucketName/:encodedKey`, where the key is the folder's path.
+
+**Responses**:
+
+- `200`: `{ "message": "Folder created" }`
+- `409`: `{ "error": "FolderExists", ... }` when there is any object in the folder. Of two requests at
+  the same time, one gets this answer too.
+
+The marker is stored with `If-None-Match: *`. A service that answers this with "not implemented" gets a
+plain upload after the check, so a request at the very same moment is not noticed there.
+
 ## Download Object
 
 Download an object from S3 with streaming support.

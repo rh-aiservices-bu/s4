@@ -6,6 +6,7 @@ import {
   GetObjectTaggingCommand,
   HeadObjectCommand,
   ListObjectsV2Command,
+  PutObjectCommand,
   PutObjectTaggingCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
@@ -816,6 +817,41 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       return reply.send({ message: 'Upload aborted' });
     },
   );
+
+  // Create an empty folder, which S3 only knows through a marker object in it. Nothing that exists
+  // is replaced: a folder with any object in it is reported as existing
+  fastify.post<{ Params: ObjectParams }>('/folder/:bucketName/:encodedKey', async (req, reply) => {
+    logAccess(req);
+    const { bucketName, encodedKey } = req.params;
+    const { s3Client } = getS3Config();
+    const prefix = `${base64Decode(encodedKey).replace(/\/+$/, '')}/`;
+    const exists = () =>
+      reply.code(HttpStatus.CONFLICT).send({ error: 'FolderExists', message: 'This folder already exists' });
+    const marker = { Bucket: bucketName, Key: `${prefix}.s3keep`, Body: '', ContentLength: 0 };
+
+    try {
+      const found = await s3Client.send(
+        new ListObjectsV2Command({ Bucket: bucketName, Prefix: prefix, MaxKeys: 1 }),
+      );
+      if (found.KeyCount || found.Contents?.length) return exists();
+
+      try {
+        // Only one of two requests at the same time stores it
+        await s3Client.send(new PutObjectCommand({ ...marker, IfNoneMatch: '*' }));
+      } catch (error: any) {
+        // Not every S3 service has conditional writes: the check above is all there is then
+        if (error.name !== 'NotImplemented' && error.$metadata?.httpStatusCode !== 501) throw error;
+        await s3Client.send(new PutObjectCommand(marker));
+      }
+      return reply.send({ message: 'Folder created' });
+    } catch (error: any) {
+      const status = error.$metadata?.httpStatusCode;
+      // ConditionalRequestConflict: another request for the same key is being stored
+      if (status === 412 || error.name === 'ConditionalRequestConflict') return exists();
+      await handleS3Error(error, reply, req.log);
+      return reply;
+    }
+  });
 
   // Upload an object to a bucket
   fastify.post<{ Params: ObjectParams }>('/upload/:bucketName/:encodedKey', async (req, reply) => {

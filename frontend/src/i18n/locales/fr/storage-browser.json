@@ -142,6 +142,7 @@
     "success": "Dossier créé",
     "successMessage": "Le dossier « {{folderName}} » a été créé avec succès.",
     "failed": "Échec de la création du dossier",
+    "exists": "« {{folderName}} » existe déjà.",
     "problems": {
       "relative": "« . » et « .. » ne peuvent pas être utilisés comme noms de dossier.",
       "emptyPart": "Un nom de dossier ne peut pas être vide : supprimez le « / » en trop.",

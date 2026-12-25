@@ -518,21 +518,17 @@ class StorageService {
 
     try {
       if (location.type === 's3') {
-        // S3 folders are virtual - create a .s3keep marker file
-        // This approach works reliably across all S3-compatible systems
-        const formData = new FormData();
-        const emptyFile = new File([''], FOLDER_MARKER);
-        formData.append('file', emptyFile);
-        const encodedKey = base64Encode(`${path}/${FOLDER_MARKER}`);
-        const response = await apiClient.post(`/objects/upload/${locationId}/${encodedKey}`, formData, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-        });
+        // S3 folders are virtual: the server creates a marker object in it, and refuses when the
+        // folder exists
+        const response = await apiClient.post(`/objects/folder/${locationId}/${base64Encode(path)}`);
         assertUploaded(typeof response.data?.message === 'string');
       } else {
         // The server creates one level at a time: it refuses a folder whose parent is missing
         const parts = path.split('/').filter(Boolean);
         for (let depth = 1; depth <= parts.length; depth++) {
-          await apiClient.post(`/local/directories/${locationId}/${base64Encode(parts.slice(0, depth).join('/'))}`);
+          const url = `/local/directories/${locationId}/${base64Encode(parts.slice(0, depth).join('/'))}`;
+          // The parents exist: only the folder itself must be new
+          await apiClient.post(depth === parts.length ? `${url}?exclusive=true` : url);
         }
       }
     } catch (error) {

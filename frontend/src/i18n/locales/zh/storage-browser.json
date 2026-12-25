@@ -142,6 +142,7 @@
     "success": "文件夹已创建",
     "successMessage": "文件夹 \"{{folderName}}\" 已成功创建。",
     "failed": "文件夹创建失败",
+    "exists": "“{{folderName}}”已存在。",
     "problems": {
       "relative": "\".\" 和 \"..\" 不能用作文件夹名称。",
       "emptyPart": "文件夹名称不能为空：请删除多余的 \"/\"。",

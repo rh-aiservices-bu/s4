@@ -7,6 +7,7 @@ import { MemoryRouter, NavigateFunction, Route, Routes, useNavigate } from 'reac
 import StorageBrowser from '@app/components/StorageBrowser/StorageBrowser';
 import { storageService } from '@app/services/storageService';
 import { base64Encode } from '@app/utils/encoding';
+import { notifyWarning } from '@app/utils/notifications';
 import german from '../../../../i18n/locales/de/storage-browser.json';
 
 jest.mock('@app/services/storageService', () => ({
@@ -178,4 +179,24 @@ it('names its buttons and controls in the language of the page', async () => {
   expect(screen.getByRole('button', { name: 'aaa' })).toBeInTheDocument();
   expect(screen.getByText('Ordner')).toBeInTheDocument();
   await act(() => i18n.changeLanguage('en'));
+});
+
+it('says that a folder exists and keeps the dialog, and sends one request for two clicks', async () => {
+  let fail: (error: unknown) => void = () => undefined;
+  service.createDirectory.mockImplementation(() => new Promise((_resolve, reject) => (fail = reject)));
+  await open();
+  await press('Create Folder');
+  await userEvent.type(within(dialog()).getByRole('textbox'), 'new');
+  await inDialog('Create');
+  await inDialog('Create');
+  await userEvent.type(within(dialog()).getByRole('textbox'), '{Enter}');
+  expect(service.createDirectory).toHaveBeenCalledTimes(1);
+
+  await act(async () => fail({ response: { status: 409, data: { error: 'FolderExists' } } }));
+
+  expect(notifyWarning).toHaveBeenCalledWith('Folder Creation Failed', '"new" already exists.');
+  expect(within(dialog()).getByRole('textbox')).toHaveValue('new');
+  // And the next attempt is sent
+  await inDialog('Create');
+  expect(service.createDirectory).toHaveBeenCalledTimes(2);
 });

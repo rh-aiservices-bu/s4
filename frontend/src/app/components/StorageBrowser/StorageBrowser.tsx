@@ -1696,11 +1696,15 @@ const StorageBrowser: React.FC = () => {
     setIsCreateFolderModalOpen(!isCreateFolderModalOpen);
   };
 
+  // A second click or Enter would find the folder of the first and report it as existing
+  const isCreatingFolder = React.useRef(false);
+
   // Validate folder name using centralized validation utility
   const handleNewFolderCreate = async () => {
-    if (!newFolderName || newFolderProblem) {
+    if (!newFolderName || newFolderProblem || isCreatingFolder.current) {
       return;
     }
+    isCreatingFolder.current = true;
 
     // After a move, the dialog may be another one
     const place = placesLeft.current;
@@ -1719,10 +1723,17 @@ const StorageBrowser: React.FC = () => {
     } catch (error: unknown) {
       console.error('Error creating folder', error);
       const err = error as { response?: { data?: { error?: string; message?: string } } };
+      if (err.response?.data?.error === 'FolderExists') {
+        // The dialog stays open for another name
+        notifyWarning(t('createFolder.failed'), t('createFolder.exists', { folderName: newFolderName }));
+        return;
+      }
       notifyWarning(
         err.response?.data?.error || t('createFolder.failed'),
         err.response?.data?.message || String(error),
       );
+    } finally {
+      isCreatingFolder.current = false;
     }
   };
 

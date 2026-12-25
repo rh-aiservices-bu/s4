@@ -142,6 +142,7 @@
     "success": "Carpeta creada",
     "successMessage": "La carpeta \"{{folderName}}\" se ha creado correctamente.",
     "failed": "Error al crear la carpeta",
+    "exists": "«{{folderName}}» ya existe.",
     "problems": {
       "relative": "\".\" y \"..\" no se pueden usar como nombres de carpeta.",
       "emptyPart": "El nombre de una carpeta no puede estar vacío: quite la \"/\" sobrante.",
