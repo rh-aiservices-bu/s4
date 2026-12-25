@@ -39,6 +39,10 @@
     "clear": "Borrar búsqueda",
     "deepSearchActive": "Búsqueda profunda activa... {{count}} página(s) adicional(es) escaneada(s)...",
     "cancel": "Cancelar",
+    "outdated": {
+      "title": "Esta lista puede estar desactualizada",
+      "message": "No se pudo volver a cargar por el límite de búsquedas. Se hará automáticamente en {{seconds}} segundos."
+    },
     "moreToSearch": "Aún no se han buscado todos los archivos. Puede haber más resultados.",
     "loadedOnly": "Solo se busca en los archivos cargados hasta ahora. Seleccione \"Cargar más\" para seguir buscando.",
     "limit": {
@@ -243,6 +247,9 @@
     "errorObjectMessage": "No se pudo obtener el contenido del objeto."
   },
   "emptyState": {
+    "loadFailed": "No se pudo cargar esta lista",
+    "loadFailedDescription": "Es posible que los archivos estén ahí. Consulte la notificación e inténtelo de nuevo.",
+    "retry": "Reintentar",
     "folderEmpty": "Esta carpeta está vacía",
     "folderEmptyDescription": "Suba archivos o cree carpetas para comenzar.",
     "noSearchResults": "Ningún archivo coincide con su búsqueda",

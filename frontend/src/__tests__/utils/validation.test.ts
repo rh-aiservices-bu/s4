@@ -32,6 +32,15 @@ describe('a name for a new folder', () => {
     expect(getFolderNameProblem('я'.repeat(128), 'local')).toBe('tooLong');
   });
 
+  it.each(['%2f/.% ', '%2fa/b% ', '%2e%2e/%zz', 'a/%2f'])(
+    'follows the check that local storage makes of each level, as for %j',
+    (name) => {
+      // The last one is refused as a whole path only if it leads out
+      expect(getFolderNameProblem(name, 'local')).toBe(name === 'a/%2f' ? null : 'relative');
+      expect(getFolderNameProblem(name, 's3')).toBeNull();
+    },
+  );
+
   it('is limited in a bucket by the length of the whole key, in bytes', () => {
     expect(getFolderNameProblem('a'.repeat(1016), 's3')).toBeNull();
     expect(getFolderNameProblem('a'.repeat(1017), 's3')).toBe('tooLong');

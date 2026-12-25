@@ -103,6 +103,16 @@ Upgrading from 0.4.x or 0.5.0: read
 - **File preview**: the editor's background workers were blocked by the Content-Security-Policy, with errors in the
   browser console.
 - The status words in the upload dialog (queued, uploading, completed, failed) are translated.
+- **After a deletion during a search**, deleted files and folders leave the list at once, also when the search
+  limit keeps it from being loaded again; the page then says that the list may be out of date and loads it by
+  itself. A bulk deletion that ends late takes only the deleted items out of the selection.
+- **Folders listed twice**: on the built-in storage, a folder at the end of a page appeared again after "Load more".
+- **A list that fails to load** says so, with "Try again", instead of "This folder is empty" or "No files match".
+- **Names too long for the built-in storage** are also reported for large files and for copies and imports. An
+  external S3 server's errors are passed on as they are.
+- **Search** also ignores case for the Greek final sigma, "İ" and "ß".
+- **New folder** in local storage: the dialog refuses the same percent-encoded names as the server.
+- **File preview** shows non-ASCII text correctly, and opens `.bash` files.
 - **Files went missing from lists after many multipart uploads** (the way large files are sent), or with
   more than about 100 buckets: a bucket could list only some of its files or look empty, even one you had
   not uploaded to, so copying a folder could leave files out. The files were safe, and a restart brought

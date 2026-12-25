@@ -59,6 +59,7 @@ import { formatBytes } from '../../../utils/formatting';
 import { transferRequestSchema, conflictCheckRequestSchema } from '../../../schemas';
 import { HttpStatus } from '../../../utils/httpStatus';
 import { createLogger } from '../../../utils/logger';
+import { explainLongName } from '../../../utils/longName';
 
 // Module-level logger for helper functions outside route context
 const logger = createLogger(undefined, '[Transfer]');
@@ -1199,7 +1200,9 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         'cross-storage',
         transferJobs,
         async (fileJob, onProgress, abortSignal) => {
-          await executeTransfer(fileJob, source, destination, conflictResolution, onProgress, abortSignal);
+          await executeTransfer(fileJob, source, destination, conflictResolution, onProgress, abortSignal).catch(
+            explainLongName(fileJob.destinationPath),
+          );
         },
         { userId: request.user?.id },
       );

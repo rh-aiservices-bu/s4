@@ -39,6 +39,10 @@
     "clear": "Clear Search",
     "deepSearchActive": "Deep search active... scanned {{count}} additional page(s)...",
     "cancel": "Cancel",
+    "outdated": {
+      "title": "This list may be out of date",
+      "message": "It could not be loaded again because of the search limit. That happens by itself in {{seconds}} seconds."
+    },
     "moreToSearch": "Not all files have been searched yet. There may be more results.",
     "loadedOnly": "Only the files loaded so far are searched. Select \"Load more\" to search further.",
     "limit": {
@@ -243,6 +247,9 @@
     "errorObjectMessage": "Failed to retrieve the object content."
   },
   "emptyState": {
+    "loadFailed": "Could not load this list",
+    "loadFailedDescription": "The files may be there all the same. See the notification, and try again.",
+    "retry": "Try again",
     "folderEmpty": "This folder is empty",
     "folderEmptyDescription": "Upload files or create folders to get started.",
     "noSearchResults": "No files match your search",

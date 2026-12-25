@@ -291,8 +291,8 @@ const StorageBrowser: React.FC = () => {
     // Navigate to the new location (root path)
     setFormSelectLocation(value);
     setSearchObjectText(''); // Clear search field when switching locations
-    // The rows stay: another location's are hidden, and this one's would not be loaded again
 
+    // The rows stay: another location's are hidden, and this one's would not be loaded again
     navigate(`/browse/${value}`);
   };
 
@@ -350,6 +350,11 @@ const StorageBrowser: React.FC = () => {
   const isInitialLoading = listedView !== viewKey || isSearching;
   // Set when the server has refused a search for coming too soon after others
   const [searchLimit, setSearchLimit] = React.useState<{ seconds: number; isNextPage: boolean } | null>(null);
+  // Set when the list could not be loaded again because of the search limit: it may show what has
+  // changed since, and is loaded again once the limit allows
+  const [listOutdated, setListOutdated] = React.useState<{ seconds: number } | null>(null);
+  // The list or search could not be loaded, which says nothing about what is there
+  const [loadFailed, setLoadFailed] = React.useState(false);
   const files = isInitialLoading ? [] : listedFiles;
   const directories = isInitialLoading ? [] : listedDirectories;
   const [paginationToken, setPaginationToken] = React.useState<string | null>(null);
@@ -365,6 +370,7 @@ const StorageBrowser: React.FC = () => {
     setAutoPages(0);
     setAutoLoadStopped(false);
     setSearchLimit(null);
+    setListOutdated(null);
   }, [searchObjectText, searchMode, viewKey]);
 
   // Counts the loads of a first page, so that only the answer to the newest one is used
@@ -441,15 +447,22 @@ const StorageBrowser: React.FC = () => {
         const fileEntries = response.files.filter((f) => f.type === 'file');
 
         if (appendResults) {
-          // Append to existing results (pagination)
-          setDirectories((prev) => [...prev, ...dirEntries]);
-          setFiles((prev) => [...prev, ...fileEntries]);
+          // Append to existing results (pagination). The engine can send the last subfolder of a page again on
+          // the next one, so only what is not there yet is added
+          const append = (prev: FileEntry[], next: FileEntry[]) => {
+            const shown = new Set(prev.map((entry) => entry.path));
+            return [...prev, ...next.filter((entry) => !shown.has(entry.path))];
+          };
+          setDirectories((prev) => append(prev, dirEntries));
+          setFiles((prev) => append(prev, fileEntries));
         } else {
           // Replace results (new path or refresh)
           setDirectories(dirEntries);
           setFiles(fileEntries);
           setListedView(view);
           setIsSearching(false);
+          setListOutdated(null);
+          setLoadFailed(false);
           rowsView.current = view;
           listedSearch.current = search;
           listRequest.current.pending = false;
@@ -468,8 +481,12 @@ const StorageBrowser: React.FC = () => {
         setAutoLoadStopped(true);
         // Only searches that are refused for now are worth another try: the rows stay
         const isRefused = !!search && err.response?.status === 429;
+        const isSameList = rowsView.current === view && JSON.stringify(search) === JSON.stringify(listedSearch.current);
         if (isRefused) {
-          setSearchLimit({ seconds: err.response?.data?.retryAfter ?? 60, isNextPage: appendResults });
+          const seconds = err.response?.data?.retryAfter ?? 60;
+          // A list loaded again, after a change that it does not show
+          if (!appendResults && isSameList) setListOutdated({ seconds: Math.max(1, seconds) });
+          else setSearchLimit({ seconds, isNextPage: appendResults });
         } else {
           notifyWarning(
             t('notifications.errorLoadingFiles.title'),
@@ -485,10 +502,11 @@ const StorageBrowser: React.FC = () => {
             rowsView.current = view;
           }
           // The pages that are left belong to another search than this one
-          if (!isRefused || JSON.stringify(search) !== JSON.stringify(listedSearch.current)) {
+          if (!isRefused || !isSameList) {
             setPaginationToken(null);
             setIsTruncated(false);
           }
+          setLoadFailed(!isRefused);
           setListedView(view);
           setIsSearching(false);
           listRequest.current.pending = false;
@@ -503,6 +521,22 @@ const StorageBrowser: React.FC = () => {
   // Loads the first page again, after something may have changed it
   const reloadFiles = () => {
     if (selectedLocation && selectedLocation.available) refreshFiles(selectedLocation, currentPath);
+  };
+  const reloadRef = React.useRef(reloadFiles);
+  reloadRef.current = reloadFiles;
+
+  React.useEffect(() => {
+    if (!listOutdated) return;
+    const timer = window.setTimeout(() => reloadRef.current(), listOutdated.seconds * 1000);
+    return () => window.clearTimeout(timer);
+  }, [listOutdated]);
+
+  // What has been deleted goes at once: the list may not be loaded again for a while
+  const dropRows = (view: string, paths: string[]) => {
+    if (view !== viewRef.current) return;
+    const deleted = new Set(paths);
+    setFiles((prev) => prev.filter((entry) => !deleted.has(entry.path)));
+    setDirectories((prev) => prev.filter((entry) => !deleted.has(entry.path)));
   };
 
   // Load files when location or path changes
@@ -636,8 +670,9 @@ const StorageBrowser: React.FC = () => {
     return [...sortedDirectories, ...sortedFiles];
   }, [sortedDirectories, sortedFiles]);
 
-  // Clear selection and focus on navigation
+  // Counts the moves to another folder or location
   const placesLeft = React.useRef(0);
+  // Clear selection and focus on navigation
   React.useEffect(() => {
     placesLeft.current += 1;
     setSelectedItems(new Set());
@@ -844,17 +879,20 @@ const StorageBrowser: React.FC = () => {
     // After a move, the selection and the dialog are about another place
     const place = placesLeft.current;
     const hasMoved = () => place !== placesLeft.current;
+    const view = viewRef.current;
     try {
       // Wait for every deletion, so that the refreshed list is right even if one is refused
-      const results = await Promise.allSettled(
-        Array.from(selectedItems).map((path) => storageService.deleteFile(locationId!, path)),
-      );
+      const paths = Array.from(selectedItems);
+      const results = await Promise.allSettled(paths.map((path) => storageService.deleteFile(locationId!, path)));
+      const deleted = paths.filter((_, index) => results[index].status === 'fulfilled');
+      dropRows(view, deleted);
 
       // Refresh file list
       if (selectedLocation && selectedLocation.available) {
         await refreshFiles(selectedLocation, path);
       }
-      if (!hasMoved()) setSelectedItems(new Set());
+      // Only what has been deleted: the rest may have been selected since
+      if (!hasMoved()) setSelectedItems((selected) => new Set([...selected].filter((path) => !deleted.includes(path))));
 
       // A failure with a message of its own goes first, so that the generic one does not hide it
       const reasons = results.flatMap((result) => (result.status === 'rejected' ? [result.reason] : []));
@@ -1580,8 +1618,10 @@ const StorageBrowser: React.FC = () => {
 
     setIsDeletingFile(true);
     const dialog = deleteDialog.current;
+    const view = viewRef.current;
     try {
       await storageService.deleteFile(locationId!, selectedFile);
+      dropRows(view, [selectedFile]);
 
       notifySuccess(
         t('delete.file.success'),
@@ -1658,8 +1698,10 @@ const StorageBrowser: React.FC = () => {
 
     setIsDeletingFolder(true);
     const dialog = deleteDialog.current;
+    const view = viewRef.current;
     try {
       await storageService.deleteFile(locationId!, selectedFolder);
+      dropRows(view, [selectedFolder]);
 
       notifySuccess(
         t('delete.folder.success'),
@@ -2606,6 +2648,20 @@ const StorageBrowser: React.FC = () => {
                   <MobileCardView items={[]} isLoading={true} skeletonCount={5} ariaLabel="Loading files" />
                 </div>
               </Card>
+            ) : filteredDirectories.length === 0 && filteredFiles.length === 0 && loadFailed ? (
+              <Card component="div">
+                <EmptyState icon={SearchIcon} titleText={t('emptyState.loadFailed')}>
+                  <EmptyStateBody>{t('emptyState.loadFailedDescription')}</EmptyStateBody>
+                  <EmptyStateFooter>
+                    <Button onClick={reloadFiles}>{t('emptyState.retry')}</Button>
+                    {searchObjectText && (
+                      <Button variant="secondary" onClick={() => setSearchObjectText('')}>
+                        {t('search.clear')}
+                      </Button>
+                    )}
+                  </EmptyStateFooter>
+                </EmptyState>
+              </Card>
             ) : filteredDirectories.length === 0 && filteredFiles.length === 0 && !searchObjectText ? (
               <Card component="div">
                 <EmptyState icon={FolderOpenIcon} titleText={t('emptyState.folderEmpty')}>
@@ -2623,9 +2679,13 @@ const StorageBrowser: React.FC = () => {
                 {/* "No files match" only once everything has been searched */}
                 <EmptyState
                   icon={SearchIcon}
-                  titleText={t(isTruncated || searchLimit ? 'emptyState.noResultsSoFar' : 'emptyState.noSearchResults')}
+                  titleText={t(
+                    isTruncated || searchLimit || listOutdated
+                      ? 'emptyState.noResultsSoFar'
+                      : 'emptyState.noSearchResults',
+                  )}
                 >
-                  {!isTruncated && !searchLimit && (
+                  {!isTruncated && !searchLimit && !listOutdated && (
                     <EmptyStateBody>
                       {t('emptyState.noSearchResultsDescription', { searchText: searchObjectText })}
                     </EmptyStateBody>
@@ -2860,6 +2920,11 @@ const StorageBrowser: React.FC = () => {
                 )}
               </Alert>
             )}
+            {listOutdated && !isInitialLoading && (
+              <Alert variant="warning" isInline title={t('search.outdated.title')} className="pf-u-margin-top-md">
+                <p>{t('search.outdated.message', { seconds: listOutdated.seconds })}</p>
+              </Alert>
+            )}
             {isTruncated && !isInitialLoading && (
               <Flex direction={{ default: 'row' }} className="pf-u-margin-top-md">
                 <FlexItem>
@@ -3082,7 +3147,7 @@ const StorageBrowser: React.FC = () => {
                 type="text"
                 id="folder-name"
                 name="folder-name"
-                aria-describedby="folder-name-helper"
+                aria-describedby={newFolderProblem ? 'folder-name-helper' : undefined}
                 placeholder={t('createFolder.namePlaceholder')}
                 value={newFolderName}
                 onChange={(_event, newFolderName) => setNewFolderName(newFolderName)}
@@ -3099,7 +3164,7 @@ const StorageBrowser: React.FC = () => {
             </FormGroup>
           </Form>
           {newFolderProblem && (
-            <Content component={ContentVariants.small} className="bucket-name-rules">
+            <Content id="folder-name-helper" component={ContentVariants.small} className="bucket-name-rules">
               {t(`createFolder.problems.${newFolderProblem}`)}
             </Content>
           )}

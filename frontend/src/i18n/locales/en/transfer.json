@@ -15,8 +15,7 @@
     "newFolder": {
       "title": "Create a new folder",
       "label": "Folder name",
-      "placeholder": "Enter at least 1 character",
-      "rulesTitle": "Folder naming rules:"
+      "placeholder": "Enter at least 1 character"
     },
     "loadError": "Failed to load directories",
     "notifications": {

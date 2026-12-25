@@ -39,6 +39,10 @@
     "clear": "Cancella ricerca",
     "deepSearchActive": "Ricerca approfondita attiva... {{count}} pagina/e aggiuntiva/e analizzata/e...",
     "cancel": "Annulla",
+    "outdated": {
+      "title": "Questo elenco potrebbe non essere aggiornato",
+      "message": "Non è stato possibile ricaricarlo per il limite delle ricerche. Avverrà automaticamente tra {{seconds}} secondi."
+    },
     "moreToSearch": "Non tutti i file sono stati ancora esaminati. Potrebbero esserci altri risultati.",
     "loadedOnly": "La ricerca riguarda solo i file caricati finora. Selezionare \"Carica altri\" per continuare.",
     "limit": {
@@ -243,6 +247,9 @@
     "errorObjectMessage": "Impossibile recuperare il contenuto dell'object."
   },
   "emptyState": {
+    "loadFailed": "Impossibile caricare questo elenco",
+    "loadFailedDescription": "I file potrebbero comunque esserci. Controlli la notifica e riprovi.",
+    "retry": "Riprova",
     "folderEmpty": "Questa cartella è vuota",
     "folderEmptyDescription": "Carica file o crea cartelle per iniziare.",
     "noSearchResults": "Nessun file corrisponde alla tua ricerca",

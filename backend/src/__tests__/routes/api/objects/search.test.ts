@@ -68,6 +68,8 @@ describe('searching a bucket', () => {
       expect(body.isTruncated).toBe(!!body.nextContinuationToken);
       token = body.nextContinuationToken ?? undefined;
       requests += 1;
+      // Never more than asked for, also when a page had to be cut to fit
+      expect(body.objects.length).toBeLessThanOrEqual(Number(params.maxKeys ?? 500));
     } while (token && requests < 500);
     return found;
   };
@@ -117,6 +119,30 @@ describe('searching a bucket', () => {
 
     expect((await all('отч', { mode: 'startsWith' })).sort()).toEqual(['Отчёт ФАЙЛ.txt']);
     expect(await all('файл', { mode: 'startsWith' })).toEqual([]);
+  });
+
+  it.each([
+    ['ΟΔΟΣ', 'οδοσ.txt'],
+    ['οδοσ', 'ΟΔΟΣ.txt'],
+    ['istanbul', 'İstanbul.txt'],
+    ['İSTANBUL', 'istanbul.txt'],
+    ['STRASSE', 'Straße.txt'],
+    ['straße', 'STRASSE.txt'],
+  ])('finds with %j the name %j', async (q, name) => {
+    holds([name]);
+
+    expect(await all(q)).toEqual([name]);
+  });
+
+  it('gives a subfolder once, when the engine sends it on two pages', async () => {
+    s3Mock
+      .on(ListObjectsV2Command)
+      .resolvesOnce({ CommonPrefixes: [{ Prefix: 'hit-1/' }], IsTruncated: true, NextContinuationToken: 'hit-1/' })
+      .resolvesOnce({ CommonPrefixes: [{ Prefix: 'hit-1/' }, { Prefix: 'hit-2/' }], IsTruncated: false });
+
+    const { body } = await search('hit');
+
+    expect(body.prefixes).toEqual([{ Prefix: 'hit-1/' }, { Prefix: 'hit-2/' }]);
   });
 
   it('compares names, not paths', async () => {
