@@ -2,6 +2,7 @@ import pLimit from 'p-limit';
 import { EventEmitter } from 'events';
 import { getMaxConcurrentTransfers } from './config';
 import { startPeriodicLogging, stopPeriodicLogging, logMemory } from './memoryProfiler';
+import { asConfigured } from './locationPaths';
 
 /**
  * Transfer job status
@@ -307,7 +308,7 @@ export class TransferQueue extends EventEmitter {
           if (error.name === 'AbortError' || job.abortController.signal.aborted) {
             file.error = 'Cancelled by user';
           } else {
-            file.error = error.message || 'Transfer failed';
+            file.error = asConfigured(error.message || 'Transfer failed');
           }
         } finally {
           running.delete(transfer);

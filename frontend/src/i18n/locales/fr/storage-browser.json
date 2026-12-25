@@ -158,6 +158,13 @@
       "successMessage": "Le dossier « {{folderName}} » et tout son contenu ont été supprimés avec succès.",
       "failed": "Échec de la suppression du dossier"
     },
+    "link": {
+      "title": "Supprimer le lien ?",
+      "message": "Seul le lien est supprimé. Ce vers quoi il pointe est conservé. Cette action est irréversible.",
+      "confirm": "Supprimer le lien",
+      "success": "Lien supprimé",
+      "successMessage": "Le lien \"{{folderName}}\" a été supprimé."
+    },
     "selected": {
       "title": "Supprimer les éléments sélectionnés ?",
       "message": "Voulez-vous vraiment supprimer {{count}} élément(s) ? Cette action est irréversible.",
@@ -207,6 +214,7 @@
   "selection": {
     "count": "{{count}} éléments sélectionnés",
     "filesAndFolders": "{{files}} fichiers, {{folders}} dossiers sélectionnés",
+    "filesFoldersAndLinks": "{{files}} fichiers, {{folders}} dossiers et {{links}} liens vers des dossiers sélectionnés",
     "files_one": "{{count}} fichier",
     "files_other": "{{count}} fichiers",
     "folders_one": "{{count}} dossier",

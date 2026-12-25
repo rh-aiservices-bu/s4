@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import config from '@app/config';
 import { base64Decode, base64Encode } from '@app/utils/encoding';
+import { serverReason } from '@app/utils/serverReason';
 import { createAuthenticatedEventSource } from '@app/utils/sseTickets';
 import {
   Alert,
@@ -53,6 +54,7 @@ import {
   FolderIcon,
   FolderOpenIcon,
   InfoCircleIcon,
+  LinkIcon,
   SearchIcon,
   TrashIcon,
   UploadIcon,
@@ -420,7 +422,8 @@ const StorageBrowser: React.FC = () => {
 
         // Separate files and directories from FileEntry array
         const dirEntries = response.files.filter((f) => f.type === 'directory');
-        const fileEntries = response.files.filter((f) => f.type === 'file');
+        // Links are listed with the files, so that they can be seen and deleted
+        const fileEntries = response.files.filter((f) => f.type !== 'directory');
 
         if (appendResults) {
           // Append to existing results (pagination)
@@ -635,15 +638,17 @@ const StorageBrowser: React.FC = () => {
   }, [filteredDirectories, filteredFiles]);
 
   // Calculate selection counts efficiently using the item map
-  const { selectedFileCount, selectedFolderCount } = React.useMemo(() => {
+  const { selectedFileCount, selectedFolderCount, selectedLinkCount } = React.useMemo(() => {
     let files = 0,
-      folders = 0;
+      folders = 0,
+      links = 0;
     selectedItems.forEach((itemPath) => {
       const item = itemMap.get(itemPath);
-      if (item?.type === 'directory') folders++;
-      else if (item?.type === 'file') files++;
+      if (item?.isLink) links++;
+      else if (item?.type === 'directory') folders++;
+      else if (item) files++;
     });
-    return { selectedFileCount: files, selectedFolderCount: folders };
+    return { selectedFileCount: files, selectedFolderCount: folders, selectedLinkCount: links };
   }, [selectedItems, itemMap]);
   // Navigate when clicking on a path (directory)
   const handlePathClick = (newPath: string) => (event?: React.MouseEvent<HTMLButtonElement>) => {
@@ -958,7 +963,7 @@ const StorageBrowser: React.FC = () => {
       const err = error as { response?: { data?: { error?: string; message?: string } } };
       notifyWarning(
         err.response?.data?.error || t('fileViewer.error'),
-        err.response?.data?.message || t('fileViewer.errorMessage'),
+        (await serverReason(error)) || t('fileViewer.errorMessage'),
       );
     } finally {
       setViewingFile(null);
@@ -997,7 +1002,10 @@ const StorageBrowser: React.FC = () => {
       window.URL.revokeObjectURL(url);
     } catch (error) {
       console.error('[Download] Error:', error);
-      notifyWarning(t('notifications.downloadFailed.title'), t('notifications.downloadFailed.message'));
+      notifyWarning(
+        t('notifications.downloadFailed.title'),
+        (await serverReason(error)) || t('notifications.downloadFailed.message'),
+      );
     } finally {
       setDownloadingFile(null);
     }
@@ -1531,6 +1539,8 @@ const StorageBrowser: React.FC = () => {
   const [isDeleteFileModalOpen, setIsDeleteFileModalOpen] = React.useState(false);
   const [selectedFile, setSelectedFile] = React.useState('');
   const [fileToDelete, setFileToDelete] = React.useState('');
+  // The dialog of a link says that what it points to stays
+  const fileKind = listedFiles.some((f) => f.type === 'symlink' && f.path === selectedFile) ? 'link' : 'file';
   const [isDeletingFile, setIsDeletingFile] = React.useState(false);
   const [isDeletingSelected, setIsDeletingSelected] = React.useState(false);
   const [isDeleteSelectedModalOpen, setIsDeleteSelectedModalOpen] = React.useState(false);
@@ -1571,8 +1581,11 @@ const StorageBrowser: React.FC = () => {
       await storageService.deleteFile(locationId!, selectedFile);
 
       notifySuccess(
-        t('delete.file.success'),
-        t('delete.file.successMessage', { fileName: selectedFile.split('/').pop() }),
+        t(`delete.${fileKind}.success`),
+        t(`delete.${fileKind}.successMessage`, {
+          fileName: selectedFile.split('/').pop(),
+          folderName: selectedFile.split('/').pop(),
+        }),
       );
 
       setFileToDelete('');
@@ -1626,6 +1639,9 @@ const StorageBrowser: React.FC = () => {
     handleDeleteFolderModalToggle(event);
   };
 
+  // Of a link to a folder only the link is deleted, and the dialog says so
+  const folderKind = listedDirectories.some((dir) => dir.isLink && dir.path === selectedFolder) ? 'link' : 'folder';
+
   const validateFolderToDelete = (): boolean => {
     if (folderToDelete !== selectedFolder.replace(/\/$/, '').split('/').pop()) {
       return false;
@@ -1644,8 +1660,8 @@ const StorageBrowser: React.FC = () => {
       await storageService.deleteFile(locationId!, selectedFolder);
 
       notifySuccess(
-        t('delete.folder.success'),
-        t('delete.folder.successMessage', { folderName: selectedFolder.replace(/\/$/, '').split('/').pop() }),
+        t(`delete.${folderKind}.success`),
+        t(`delete.${folderKind}.successMessage`, { folderName: selectedFolder.replace(/\/$/, '').split('/').pop() }),
       );
 
       setFolderToDelete('');
@@ -2238,9 +2254,9 @@ const StorageBrowser: React.FC = () => {
     const dirCards: MobileCardItem[] = sortedDirectories.map((dir) => ({
       id: dir.path,
       title: dir.name,
-      icon: <FolderIcon className="folder-icon" />,
+      icon: dir.isLink ? <LinkIcon className="file-icon" /> : <FolderIcon className="folder-icon" />,
       label: {
-        text: 'Folder',
+        text: dir.isLink ? 'Link' : 'Folder',
         color: 'blue' as const,
       },
       fields: [
@@ -2270,7 +2286,7 @@ const StorageBrowser: React.FC = () => {
     const fileCards: MobileCardItem[] = sortedFiles.map((file) => ({
       id: file.path,
       title: file.name,
-      icon: <FileIcon className="file-icon" />,
+      icon: file.type === 'symlink' ? <LinkIcon className="file-icon" /> : <FileIcon className="file-icon" />,
       fields: [
         {
           label: t('table.columns.size'),
@@ -2580,7 +2596,11 @@ const StorageBrowser: React.FC = () => {
                 <ToolbarContent>
                   <ToolbarItem>
                     <Content component={ContentVariants.p}>
-                      {t('selection.filesAndFolders', { files: selectedFileCount, folders: selectedFolderCount })}
+                      {t(selectedLinkCount ? 'selection.filesFoldersAndLinks' : 'selection.filesAndFolders', {
+                        files: selectedFileCount,
+                        folders: selectedFolderCount,
+                        links: selectedLinkCount,
+                      })}
                     </Content>
                   </ToolbarItem>
                   <ToolbarItem>
@@ -2795,7 +2815,11 @@ const StorageBrowser: React.FC = () => {
                                 }}
                               />
                               <Td className="bucket-column">
-                                <FileIcon className="file-icon" />
+                                {file.type === 'symlink' ? (
+                                  <LinkIcon className="file-icon" />
+                                ) : (
+                                  <FileIcon className="file-icon" />
+                                )}
                                 {file.name}
                               </Td>
                               <Td className="bucket-column s4-hide-below-md">
@@ -2976,10 +3000,10 @@ const StorageBrowser: React.FC = () => {
         onClose={handleDeleteFileModalToggle}
         aria-labelledby="delete-file-modal-title"
       >
-        <ModalHeader labelId="delete-file-modal-title" title={t('delete.file.title')} titleIconVariant="warning" />
+        <ModalHeader labelId="delete-file-modal-title" title={t(`delete.${fileKind}.title`)} titleIconVariant="warning" />
         <ModalBody>
           <Content>
-            <Content component={ContentVariants.p}>{t('delete.file.message')}</Content>
+            <Content component={ContentVariants.p}>{t(`delete.${fileKind}.message`)}</Content>
             <Content component={ContentVariants.p}>
               {t('delete.file.confirmMessage_prefix')} <strong>{selectedFile.split('/').pop()}</strong>{' '}
               {t('delete.file.confirmMessage_suffix')}
@@ -3009,7 +3033,7 @@ const StorageBrowser: React.FC = () => {
             isDisabled={!validateFileToDelete() || isDeletingFile}
             isLoading={isDeletingFile}
           >
-            {t('delete.file.confirm')}
+            {t(`delete.${fileKind}.confirm`)}
           </Button>
           <Button key="cancel" variant="secondary" onClick={handleDeleteFileCancel}>
             {tCommon('common.actions.cancel')}
@@ -3022,10 +3046,10 @@ const StorageBrowser: React.FC = () => {
         onClose={handleDeleteFolderModalToggle}
         aria-labelledby="delete-folder-modal-title"
       >
-        <ModalHeader labelId="delete-folder-modal-title" title={t('delete.folder.title')} titleIconVariant="warning" />
+        <ModalHeader labelId="delete-folder-modal-title" title={t(`delete.${folderKind}.title`)} titleIconVariant="warning" />
         <ModalBody>
           <Content>
-            <Content component={ContentVariants.p}>{t('delete.folder.message')}</Content>
+            <Content component={ContentVariants.p}>{t(`delete.${folderKind}.message`)}</Content>
             <Content component={ContentVariants.p}>
               {t('delete.folder.confirmMessage_prefix')}{' '}
               <strong>{selectedFolder.replace(/\/$/, '').split('/').pop()}</strong>{' '}
@@ -3056,7 +3080,7 @@ const StorageBrowser: React.FC = () => {
             isDisabled={!validateFolderToDelete() || isDeletingFolder}
             isLoading={isDeletingFolder}
           >
-            {t('delete.folder.confirm')}
+            {t(`delete.${folderKind}.confirm`)}
           </Button>
           <Button key="cancel" variant="secondary" onClick={handleDeleteFolderCancel}>
             {tCommon('common.actions.cancel')}

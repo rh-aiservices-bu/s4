@@ -18,6 +18,8 @@ import { useTranslation } from 'react-i18next';
 import { storageService } from '@app/services/storageService';
 import { notifyError, notifyInfo, notifySuccess } from '@app/utils/notifications';
 import { formatBytes } from '@app/utils/format';
+import { SkippedLinks } from '@app/services/storageService';
+import { describeSkippedLinks } from './skippedLinks';
 import { createAuthenticatedEventSource } from '@app/utils/sseTickets';
 
 // Interface for individual transfer items
@@ -32,6 +34,7 @@ interface TransferProgressProps {
   sseUrl: string | null;
   onClose: () => void;
   originalItems?: TransferItem[];
+  skippedLinks?: SkippedLinks;
 }
 
 // Interface for the SSE event data from backend (job-level updates)
@@ -68,6 +71,7 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
   sseUrl: _sseUrl,
   onClose,
   originalItems = [],
+  skippedLinks,
 }) => {
   const { t } = useTranslation('transfer');
   const [transfers, setTransfers] = React.useState<Map<string, TransferEvent>>(new Map());
@@ -141,7 +145,8 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
                 );
 
                 // Auto-close modal on successful completion (all files transferred, no failures)
-                if (data.progress.failedFiles === 0) {
+                // With links left out, it stays open to say so
+                if (data.progress.failedFiles === 0 && !skippedLinks) {
                   setTimeout(() => {
                     onClose();
                   }, 2000);
@@ -182,7 +187,7 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
     return () => {
       eventSource?.close();
     };
-  }, [jobId, onClose, t]);
+  }, [jobId, onClose, t, skippedLinks]);
 
   const handleCancelClick = () => {
     setShowCancelConfirmation(true);
@@ -245,6 +250,14 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
         title={selectionSummary ? t('progress.titleWithSummary', { summary: selectionSummary }) : t('progress.title')}
       />
       <ModalBody>
+        {skippedLinks && (
+          <Alert
+            variant="warning"
+            isInline
+            title={describeSkippedLinks(t, skippedLinks)}
+            className="pf-u-margin-bottom-md"
+          />
+        )}
         {/* Progress overview */}
         <Card isCompact className="pf-u-margin-bottom-md">
           <CardBody>

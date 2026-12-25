@@ -158,6 +158,13 @@
       "successMessage": "文件夹 \"{{folderName}}\" 及其所有内容已成功删除。",
       "failed": "文件夹删除失败"
     },
+    "link": {
+      "title": "删除链接?",
+      "message": "只删除链接。它指向的内容会保留。此操作无法撤消。",
+      "confirm": "删除链接",
+      "success": "链接已删除",
+      "successMessage": "链接 \"{{folderName}}\" 已删除。"
+    },
     "selected": {
       "title": "删除所选项目？",
       "message": "确定要删除 {{count}} 个项目吗？此操作无法撤销。",
@@ -207,6 +214,7 @@
   "selection": {
     "count": "已选择 {{count}} 个项目",
     "filesAndFolders": "已选择 {{files}} 个文件和 {{folders}} 个文件夹",
+    "filesFoldersAndLinks": "已选择 {{files}} 个文件、{{folders}} 个文件夹、{{links}} 个文件夹链接",
     "files_one": "{{count}} 个文件",
     "files_other": "{{count}} 个文件",
     "folders_one": "{{count}} 个文件夹",
