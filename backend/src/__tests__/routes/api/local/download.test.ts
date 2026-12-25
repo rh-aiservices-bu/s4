@@ -9,6 +9,7 @@ import helmet from '@fastify/helmet';
 import { randomBytes } from 'crypto';
 import * as fs from 'fs';
 import http from 'http';
+import net from 'net';
 import { AddressInfo } from 'net';
 import os from 'os';
 import path from 'path';
@@ -152,14 +153,15 @@ describe('GET /api/local/download/:locationId/* (assembled application, real fil
 
   it('cuts the connection when reading fails part-way, so the file cannot pass for complete', async () => {
     fs.writeFileSync(path.join(dir, 'broken'), Buffer.alloc(1024));
-    jest.spyOn(localStorage, 'streamFile').mockImplementation(async () => {
+    jest.spyOn(localStorage, 'streamFileWithSize').mockImplementation(async () => {
       let reads = 0;
-      return new Readable({
+      const stream = new Readable({
         read() {
           if (reads++ === 0) this.push(Buffer.alloc(100));
           else setTimeout(() => this.destroy(new Error('EIO')), 50);
         },
       });
+      return { stream, size: 1024 };
     });
 
     const response = await get('broken');
@@ -167,6 +169,39 @@ describe('GET /api/local/download/:locationId/* (assembled application, real fil
     expect(response.status).toBe(200);
     expect(response.body.length).toBe(100);
     expect(response.complete).toBe(false);
+  });
+
+  it('sends only the announced size when the file grows during the download', async () => {
+    const size = 32 * 1024 * 1024;
+    const file = path.join(dir, 'growing');
+    fs.writeFileSync(file, Buffer.alloc(size, 'a'));
+
+    // Both requests share one connection, so surplus bytes would land in front of the second response
+    const { port } = app.server.address() as AddressInfo;
+    const received = await new Promise<Buffer>((resolve, reject) => {
+      const chunks: Buffer[] = [];
+      const socket = net.connect(port, '127.0.0.1', () => {
+        socket.write(
+          `GET ${urlFor('growing')} HTTP/1.1\r\nHost: localhost\r\n\r\n` +
+            'GET /api HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n',
+        );
+      });
+      socket.on('data', (chunk: Buffer) => {
+        if (chunks.push(chunk) === 1) {
+          // Stop reading so the server cannot have reached the end of the file yet
+          socket.pause();
+          fs.appendFileSync(file, Buffer.alloc(1024 * 1024, 'b'));
+          socket.resume();
+        }
+      });
+      socket.on('end', () => resolve(Buffer.concat(chunks)));
+      socket.on('error', reject);
+    });
+
+    const bodyStart = received.indexOf('\r\n\r\n') + 4;
+    expect(received.subarray(0, bodyStart).toString()).toContain(`content-length: ${size}\r\n`);
+    expect(received.subarray(bodyStart, bodyStart + size).equals(Buffer.alloc(size, 'a'))).toBe(true);
+    expect(received.subarray(bodyStart + size, bodyStart + size + 15).toString()).toBe('HTTP/1.1 200 OK');
   });
 
   it('closes the file when the client goes away', async () => {

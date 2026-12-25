@@ -12,6 +12,7 @@ import {
   deleteFileOrDirectory,
   getFileMetadata,
   streamFile,
+  streamFileWithSize,
   checkFileSize,
   SecurityError,
   NotFoundError,
@@ -492,13 +493,14 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       if (metadata.type === 'directory') {
         return reply.code(HttpStatus.BAD_REQUEST).send({ error: 'Bad Request', message: 'Path is a directory' });
       }
-      const stream = await streamFile(absolutePath);
+      // The size comes from the open file: it may have grown since the checks above
+      const { stream, size } = await streamFileWithSize(absolutePath);
 
       // Must be returned: otherwise Fastify ends the response before the stream is read
       return reply
         .type('application/octet-stream')
         .header('Content-Disposition', attachmentDisposition(metadata.name))
-        .header('Content-Length', metadata.size || 0)
+        .header('Content-Length', size)
         .send(stream);
     } catch (error: any) {
       return handleError(error, reply);

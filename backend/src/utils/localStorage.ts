@@ -1,5 +1,7 @@
 import { promises as fs } from 'fs';
+import type { FileHandle } from 'fs/promises';
 import path from 'path';
+import { Readable } from 'stream';
 import { getLocalStoragePaths, getMaxFileSizeBytes } from './config';
 
 /**
@@ -418,6 +420,37 @@ export async function streamFile(absolutePath: string): Promise<NodeJS.ReadableS
     const { createReadStream } = await import('fs');
     return createReadStream(absolutePath, { highWaterMark: 64 * 1024 });
   } catch (error: any) {
+    if (error.code === 'ENOENT') {
+      throw new NotFoundError(`File not found: ${absolutePath}`);
+    }
+    if (error.code === 'EACCES') {
+      throw new PermissionError(`Permission denied: ${absolutePath}`);
+    }
+    throw new StorageError(`Failed to stream file: ${error.message}`);
+  }
+}
+
+/**
+ * Open a file once and stream exactly the size it has at that moment
+ *
+ * For responses that announce a Content-Length: a file that is being appended to must not send more.
+ *
+ * @param absolutePath - Validated absolute path of a file
+ * @returns The stream, which closes the file when it ends or is destroyed, and the number of bytes to announce
+ */
+export async function streamFileWithSize(absolutePath: string): Promise<{ stream: Readable; size: number }> {
+  let handle: FileHandle | undefined;
+  try {
+    handle = await fs.open(absolutePath, 'r');
+    const { size } = await handle.stat();
+    if (size === 0) {
+      // `end` cannot express an empty range
+      await handle.close();
+      return { stream: Readable.from([]), size };
+    }
+    return { stream: handle.createReadStream({ end: size - 1, highWaterMark: 64 * 1024 }), size };
+  } catch (error: any) {
+    await handle?.close();
     if (error.code === 'ENOENT') {
       throw new NotFoundError(`File not found: ${absolutePath}`);
     }
