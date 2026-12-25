@@ -44,7 +44,7 @@ const open = async (type: 's3' | 'local', button: string) => {
     s3Status: { success: true },
     localStatus: { success: true },
   });
-  service.listFiles.mockResolvedValue({ files: [], totalCount: 0 } as any);
+  service.listFiles.mockResolvedValue({ files: [] });
   render(
     <MemoryRouter initialEntries={['/browse/store']}>
       <Routes>
