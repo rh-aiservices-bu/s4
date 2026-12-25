@@ -186,9 +186,15 @@
     },
     "cleanup": {
       "title": "Importación cancelada – ¿Limpiar archivos?",
-      "message": "La importación ha sido cancelada. Se descargaron los siguientes archivos:",
+      "message_one": "La importación se ha cancelado. Añadió {{count}} archivo:",
+      "message_other": "La importación se ha cancelado. Añadió {{count}} archivos:",
+      "nothingToDelete": "La importación se ha cancelado. No añadió ningún archivo, así que no hay nada que eliminar.",
+      "replaced_one": "{{count}} archivo que ya existía ha sido reemplazado por la descarga. Se conserva, porque el contenido anterior no se puede restaurar.",
+      "replaced_other": "{{count}} archivos que ya existían han sido reemplazados por descargas. Se conservan, porque el contenido anterior no se puede restaurar.",
       "keepOrDelete": "¿Desea conservar o eliminar estos archivos?",
-      "deleteAll": "Eliminar todos los archivos descargados",
+      "stillStopping": "Aún se están deteniendo transferencias, por lo que todavía pueden llegar archivos. Vuelva a comprobarlo antes de eliminar.",
+      "checkAgain": "Comprobar de nuevo",
+      "deleteAll": "Eliminar los archivos añadidos",
       "keepFiles": "Conservar archivos"
     }
   },
@@ -329,7 +335,10 @@
     },
     "filesDeleted": {
       "title": "Archivos eliminados",
-      "message": "Todos los archivos descargados se han eliminado."
+      "message_one": "{{count}} archivo eliminado.",
+      "message_other": "{{count}} archivos eliminados.",
+      "kept_one": "Se ha conservado {{count}} archivo porque reemplazó un archivo o ha cambiado desde entonces.",
+      "kept_other": "Se han conservado {{count}} archivos porque reemplazaron archivos o han cambiado desde entonces."
     },
     "cleanupFailed": {
       "title": "Error en la limpieza",

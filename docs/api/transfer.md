@@ -315,9 +315,9 @@ Degradations are deliberate: a missing, unreadable or corrupt history file yield
 
 ## Cancel Transfer
 
-Cancel an in-progress or pending transfer.
+Cancel a queued or running transfer.
 
-**Endpoint**: `POST /api/transfer/cancel/:jobId`
+**Endpoint**: `DELETE /api/transfer/:jobId`
 
 **Authentication**: Required (when enabled)
 
@@ -328,62 +328,92 @@ Cancel an in-progress or pending transfer.
 **Request**:
 
 ```bash
-curl -X POST http://localhost:5000/api/transfer/cancel/transfer-abc123 \
+curl -X DELETE http://localhost:5000/api/transfer/transfer-abc123 \
   -H "Authorization: Bearer $TOKEN"
 ```
 
 **Response** (200 OK):
 
 ```json
-{
-  "message": "Transfer cancelled",
-  "jobId": "transfer-abc123",
-  "filesCompleted": 5,
-  "totalFiles": 10
-}
+{ "cancelled": true, "stopped": true }
 ```
+
+`cancelled` is `false`, and `stopped` is left out, if there is no such job.
 
 **Notes**:
 
-- Gracefully stops transfer after current file completes
-- Does not rollback already transferred files
+- Files in progress are stopped and files not started are not transferred. A file in progress leaves no partial
+  object or file, and what had its name before stays. An S3 upload that had already received the whole content can
+  still complete.
+- The answer is sent once the running transfers have stopped, or after 10 seconds. `stopped: false` means that some
+  are still stopping and their files can still arrive. `GET /api/transfer/:jobId` shows `stopped` too.
+- Does not roll back files already transferred
 - Job status becomes `cancelled`
 
 ---
 
 ## Clean Up Transfer
 
-Remove transfer job from memory after completion.
+Delete the files that a cancelled job (a transfer or a Hugging Face import) **added**.
 
-**Endpoint**: `POST /api/transfer/cleanup/:jobId`
+**Endpoint**: `POST /api/transfer/:jobId/cleanup`
 
 **Authentication**: Required (when enabled)
 
 **URL Parameters**:
 
-- `jobId` - Transfer job ID
+- `jobId` - ID of a cancelled job
 
 **Request**:
 
 ```bash
-curl -X POST http://localhost:5000/api/transfer/cleanup/transfer-abc123 \
+curl -X POST http://localhost:5000/api/transfer/transfer-abc123/cleanup \
   -H "Authorization: Bearer $TOKEN"
 ```
 
 **Response** (200 OK):
 
 ```json
-{
-  "message": "Transfer job cleaned up",
-  "jobId": "transfer-abc123"
-}
+{ "message": "Cleanup completed", "filesDeleted": 3, "filesKept": 1 }
 ```
 
-**Notes**:
+What is deleted:
 
-- Removes job from active transfers
-- Frees memory
-- Cannot cleanup transfers still in progress
+| File of the job                                        | Cleanup                                    |
+| ------------------------------------------------------ | ------------------------------------------ |
+| Written under a name that was free                     | Deleted                                    |
+| Written under a new name (`rename`)                    | The new copy is deleted, not the original  |
+| Skipped (`skip`), failed, stopped or not started       | Nothing to delete; existing files stay     |
+| Replaced an existing file (`overwrite`, and imports)   | **Kept**, and counted in `filesKept`       |
+| Changed or replaced by someone else since the job      | **Kept**, and counted in `filesKept`       |
+
+A replaced file is kept because its old content cannot be restored: deleting it would leave nothing under that name.
+Delete it yourself if you do not want the new content.
+
+To see whether a file has changed, S4 compares the ETag and modification time of an object, or the size,
+modification time and inode of a local file. Someone writing the same content to an object within the same second
+cannot be told apart. For a bucket, whether a name was free is looked up when the job starts on that file: if
+someone else creates an object of that name while the job is uploading it, the job overwrites it and counts its own
+as added. If the S3 credentials may not read objects, S4 cannot tell which names were free: every object counts as
+replaced, and cleanup deletes none.
+
+**Local destinations**: a file is written to a hidden temporary file next to it and renamed when complete.
+Overwriting therefore needs free space for the whole new file; without it the file fails and the old one stays. A
+directory or a read-only file as destination is refused before the download. A restart of the server during a job can
+leave `.s4-upload-<uuid>.tmp` files, which listings hide ([as for uploads](local.md#upload-file)).
+
+Directories that the job created are left in place.
+
+`GET /api/transfer/:jobId` shows beforehand what was written: each such file has `writtenPath` and `cleanup`
+(`delete` or `keep`).
+
+**Errors**:
+
+- `400` - the job is not cancelled
+- `404` - no such job. What a job wrote is only held in memory, so after a restart of the server its files cannot be
+  cleaned up; nothing is deleted
+- `409` - transfers of the job are still stopping (after waiting 10 seconds), try again
+- `207` - some files could not be deleted (listed in `errors`); call again to retry them
 
 ---
 
@@ -531,11 +561,11 @@ curl -X POST http://localhost:5000/api/transfer \
 
 ```bash
 # Cancel transfer
-curl -X POST http://localhost:5000/api/transfer/cancel/transfer-abc123 \
+curl -X DELETE http://localhost:5000/api/transfer/transfer-abc123 \
   -H "Authorization: Bearer $TOKEN"
 
 # Clean up after confirmation
-curl -X POST http://localhost:5000/api/transfer/cleanup/transfer-abc123 \
+curl -X POST http://localhost:5000/api/transfer/transfer-abc123/cleanup \
   -H "Authorization: Bearer $TOKEN"
 ```
 
