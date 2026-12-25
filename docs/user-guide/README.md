@@ -226,94 +226,41 @@ The storage management view shows:
 
 ## Bucket Notifications
 
-S4 supports webhook-based bucket notifications. When objects are created, modified, or deleted in a bucket, S4 can send HTTP POST requests to configured webhook endpoints with S3-compatible event payloads.
+S4 can call a webhook (HTTP POST) when objects in a bucket are created or removed, for example to start a processing pipeline. Notifications are stored and delivered by the storage engine and shared with standard S3 tools such as the AWS CLI.
 
-### Use Cases
+> **Uploads and deletes wait for the webhook.** Its response time is added to every matching write. Use a receiver that answers at once and does its work afterwards.
 
-- **CI/CD triggers** - Automatically start builds or deployments when new artifacts are uploaded
-- **Monitoring** - Track object changes for audit or compliance purposes
-- **Data processing pipelines** - Trigger downstream processing when new data arrives
+### Setting Up Notifications in the UI
 
-### Setting Up Notifications via the UI
+1. Open **Storage Tools** > **Storage Management**
+2. Click the bell icon of the bucket
+3. Click **Add Notification** to open the form, and fill it in:
 
-1. Navigate to **Storage Management**
-2. Click the **notification bell icon** on the bucket you want to configure
-3. The **Bucket Notifications** modal opens
-4. Click **Add Notification** and fill in the form:
+| Field                  | Description                                                                             |
+| ---------------------- | --------------------------------------------------------------------------------------- |
+| **Endpoint URL**       | HTTP or HTTPS URL, reachable from the S4 container. No user name or password.            |
+| **Verify certificate** | Shown for `https://`. On by default; turning it off is insecure.                         |
+| **Events**             | All creations and all removals (default), or single ones: put, copy, multipart, delete   |
+| **Key prefix filter**  | (Optional) Only object keys starting with this text                                      |
+| **Key suffix filter**  | (Optional) Only object keys ending with this text                                        |
 
-| Field              | Description                                                                 |
-| ------------------ | --------------------------------------------------------------------------- |
-| **Endpoint URL**   | HTTP or HTTPS URL that will receive webhook POST requests                   |
-| **Event Types**    | Select which events trigger notifications (created, removed, or both)       |
-| **Prefix Filter**  | (Optional) Only trigger for object keys starting with this string           |
-| **Suffix Filter**  | (Optional) Only trigger for object keys ending with this string             |
+4. Click the **Add Notification** button below the form
 
-5. Click **Save** to apply the notification configuration
+Large files are uploaded in parts and raise the multipart event, not put.
 
 ### Testing a Webhook Endpoint
 
-Before saving, you can verify your endpoint is reachable:
-
-1. Enter the endpoint URL
-2. Click **Test Endpoint**
-3. S4 sends a sample `s3:TestEvent` to the URL
-4. A success or failure message is displayed with the HTTP status code
-
-### Webhook Payload Format
-
-When an event occurs, S4 sends a JSON payload matching the AWS S3 notification format:
-
-```json
-{
-  "Records": [
-    {
-      "eventVersion": "2.1",
-      "eventSource": "aws:s3",
-      "eventName": "s3:ObjectCreated:Put",
-      "eventTime": "2024-02-19T10:30:45.123Z",
-      "s3": {
-        "bucket": { "name": "my-bucket" },
-        "object": { "key": "path/to/file.txt", "size": 1024 }
-      }
-    }
-  ]
-}
-```
-
-### Event Types
-
-| Event Pattern           | Description                                        |
-| ----------------------- | -------------------------------------------------- |
-| `s3:ObjectCreated:*`    | Matches all object creation events                 |
-| `s3:ObjectCreated:Put`  | Object was created or overwritten                  |
-| `s3:ObjectRemoved:*`    | Matches all object removal events                  |
-| `s3:ObjectRemoved:Delete` | Object was deleted                               |
-| `s3:TestEvent`          | Sent when using the Test Endpoint feature          |
-
-### Prefix and Suffix Filtering
-
-Filters let you narrow which objects trigger notifications:
-
-- **Prefix**: `images/` - Only objects whose keys start with `images/`
-- **Suffix**: `.csv` - Only objects whose keys end with `.csv`
-- **Both**: Prefix `data/` and suffix `.json` - Only JSON files under the `data/` path
-
-When both filters are set, an object must match **both** to trigger a notification.
+Enter the URL and click **Test Endpoint**. S4 sends a sample event (`s3:TestEvent`) and shows the status and the response time, with a warning above one second. The test is sent by the S4 server, not the storage engine, so the two may trust different certificates.
 
 ### Managing Existing Notifications
 
-- **View**: Open the notification modal to see all configured notifications for a bucket
-- **Delete**: Click the delete icon next to a notification to remove it
+The list shows each rule's ID and topic ARN, to match it with the CLI. Use the pencil icon to edit and the trash icon to delete.
 
-### Important Notes
+A rule marked **Read-only** was made with another tool and uses something S4 cannot edit, such as a Kafka destination or a tag filter. Saving does not change it. Events that have no checkbox are kept when you edit a rule.
 
-- **Fire-and-forget delivery** - Webhooks are dispatched asynchronously; S4 does not wait for a response before continuing
-- **5-second timeout** - If an endpoint does not respond within 5 seconds, the request is abandoned
-- **No retries** - Failed webhook deliveries are not retried
-- **200ms debounce** - Rapid filesystem changes are debounced to avoid duplicate notifications
-- **Persistence** - Notification configurations are stored in a JSON file and survive restarts
-- **Auto-cleanup** - When a bucket is deleted, its notification configurations are automatically removed
-- **Dotfiles ignored** - Changes to files starting with `.` (hidden files, editor temp files) do not trigger notifications
+If someone else changes the rules while the window is open, saving reports it and reloads the list, so that nothing is overwritten unseen.
+
+See the [Notifications API](../api/notifications.md) for the payload, delivery, certificates, limits and CLI examples.
 
 ---
 
@@ -560,11 +507,10 @@ When importing models:
 
 **Notification webhooks not firing**:
 
-- Verify the webhook endpoint URL is reachable from S4 using the **Test Endpoint** button
-- Check that the correct event types are selected (created, removed, or both)
-- Review prefix/suffix filters to ensure they match your object keys
-- Confirm the bucket directory exists on disk (notifications use filesystem watching)
-- Check S4 logs for webhook dispatch errors
+- Use **Test Endpoint**: the URL must be reachable from the S4 container
+- Check the event types and the prefix and suffix filters
+- Look for `notification endpoint send failed` in the container log (there are no retries)
+- For `https://`, check that the certificate is [trusted](../api/notifications.md#certificates)
 
 For more detailed troubleshooting, see the [Troubleshooting Guide](../operations/troubleshooting.md).
 

@@ -7,6 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Native bucket notifications**: rules are stored and delivered by the storage engine
+  (Ceph RGW), so `aws sns create-topic` and `aws s3api put-bucket-notification-configuration`
+  work against port 7480 and share their configuration with the UI (#172). The UI and API
+  offer specific events, a certificate verification setting, rule IDs and topic ARNs, the
+  response time of the endpoint test, and show rules they cannot edit as read-only.
+- `make test-integration` runs notification tests against the real storage engine image.
+
+### Changed
+
+Upgrading from 0.4.x or 0.5.0: read
+[Upgrading to native notifications](docs/operations/migration-notifications.md).
+
+- **Breaking: delivery is synchronous.** Uploads and deletes wait for the webhook. A receiver
+  that accepts the connection but never answers holds each write for about 5 minutes, and
+  waits add up over all matching rules and over every object of a bulk delete.
+  **Remove notifications you no longer use before upgrading.** There are no retries, and
+  redirects are not followed.
+- **Breaking: webhook payload.** `eventVersion` `2.2`, `eventSource` `ceph:s3`, `eventTime`
+  often `"0.000000"`, more fields, and specific event names (copy, multipart completion,
+  delete marker). Objects starting with `.` now raise events; files changed directly on the
+  data volume no longer do.
+- **Breaking: endpoints.** URLs with a user name or password, longer than 512 bytes (the
+  supported maximum) or with an IPv6 literal are refused. Certificates are verified against
+  the system CA bundle only, so one trusted only by the web server before (for example
+  through the service account CA) now fails.
+- **Breaking: API.** New rule IDs, additional response fields and error statuses (`409`,
+  `501`, `507`), `404` from `GET` and `PUT` for a bucket that does not exist, and read-only
+  rules that `PUT` leaves alone. A bucket holds a limited number of rules (about 9 on ext4).
+- Notifications need the built-in storage engine.
+- **Automatic import**: existing notifications are imported at startup, and the old file
+  is kept as `notifications.json.migrated`. To go back, first remove the rules from RGW,
+  then rename that file back.
+
+### Removed
+
+- `BUCKET_DATA_PATH`. `NOTIFICATION_STORE_PATH` is only read by the import.
+
 ## [0.5.0] - 2026-12-20
 
 ### Added

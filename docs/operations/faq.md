@@ -185,6 +185,8 @@ velero backup create s4-backup --include-namespaces s4
 
 ### How do I upgrade S4?
 
+Coming from 0.4.x or 0.5.0, read [Upgrading to native notifications](migration-notifications.md) first.
+
 **Container**:
 
 ```bash
@@ -277,44 +279,23 @@ Then use the HuggingFace import feature in the UI.
 
 ### Does S4 support bucket notifications?
 
-Yes. S4 supports webhook-based bucket notifications. You can configure one or more HTTP/HTTPS webhook endpoints per bucket, and S4 will send POST requests with S3-compatible event payloads when objects are created, modified, or deleted. Notifications can be configured via the web UI (notification bell icon on each bucket) or via the [Notifications API](../api/notifications.md).
+Yes, to HTTP and HTTPS webhooks, using the native notifications of the storage engine. Configure them with the bell icon of a bucket, with `aws sns` and `aws s3api`, or with the [Notifications API](../api/notifications.md). AMQP and Kafka destinations are not supported by the UI.
 
 ### What webhook payload format does S4 use?
 
-S4 sends a simplified AWS S3 notification format:
-
-```json
-{
-  "Records": [
-    {
-      "eventVersion": "2.1",
-      "eventSource": "aws:s3",
-      "eventName": "s3:ObjectCreated:Put",
-      "eventTime": "2024-02-19T10:30:45.123Z",
-      "s3": {
-        "bucket": { "name": "my-bucket" },
-        "object": { "key": "path/to/file.txt", "size": 1024 }
-      }
-    }
-  ]
-}
-```
-
-This is a subset of the full AWS S3 notification format, containing the most commonly used fields.
+The AWS S3 event format as produced by Ceph RGW, with some differences: `eventSource` is `ceph:s3`, `eventTime` is often `"0.000000"` and keys are not URL-encoded. See [What the Webhook Receives](../api/notifications.md#what-the-webhook-receives).
 
 ### Are notification webhooks retried if they fail?
 
-No. S4 uses fire-and-forget delivery with a 5-second timeout. If a webhook endpoint is unreachable or returns an error, the notification is not retried. Failed deliveries are logged as warnings in S4's server logs.
+No. The upload or delete still succeeds, and the failure is written to the container log with the full webhook URL.
+
+### Do webhooks slow down uploads?
+
+Yes. Delivery is synchronous: the S3 request completes after the webhook has answered.
 
 ### Can I filter which events trigger notifications?
 
-Yes. Each notification configuration supports two types of filters:
-
-- **Event type selection** - Choose `s3:ObjectCreated:*` (object created/modified), `s3:ObjectRemoved:*` (object deleted), or both
-- **Prefix filter** - Only trigger for object keys starting with a specified string (e.g., `uploads/`)
-- **Suffix filter** - Only trigger for object keys ending with a specified string (e.g., `.json`)
-
-When both prefix and suffix filters are set, an object must match both to trigger the notification.
+Yes, by event type (all or specific creations and removals), key prefix and key suffix.
 
 ## Troubleshooting Questions
 

@@ -28,6 +28,9 @@ npm run build
 # Run tests
 npm run test
 
+# Integration tests against the real RGW image (needs port 7480 free)
+make test-integration
+
 # Build container image
 make build
 

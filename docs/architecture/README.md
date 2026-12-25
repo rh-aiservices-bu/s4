@@ -59,7 +59,7 @@ See [Frontend Architecture](frontend.md) for details.
 - RESTful API for storage operations
 - Serves static frontend files in production
 - S3 SDK integration (AWS SDK v3)
-- Filesystem-based bucket notification watching with webhook dispatch
+- Bucket notification configuration through the S3 and SNS APIs of RGW (RGW stores and delivers)
 - JWT-based authentication (optional)
 - SSE endpoints for real-time progress
 - Request validation and error handling
@@ -210,7 +210,7 @@ s4/
 - **Framework**: Fastify 5
 - **Language**: TypeScript
 - **S3 Client**: AWS SDK v3
-- **Notifications**: Filesystem watching with webhook dispatch
+- **Notifications**: Native RGW bucket notifications (S3 and SNS APIs)
 - **Authentication**: JWT (jsonwebtoken)
 - **Validation**: Fastify JSON Schema
 - **Logging**: Pino (Fastify's logger)

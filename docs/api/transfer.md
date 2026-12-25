@@ -299,7 +299,7 @@ A job still in the queue is answered from the queue with its live status.
 
 ### History Storage and Retention
 
-Records are written to `/var/lib/ceph/radosgw/db/transfers.json` on the data volume, beside `notifications.json`. A job is written once when it is queued and once when it reaches a terminal status (`completed`, `failed`, `cancelled`); intermediate progress is not persisted. A job interrupted by a restart (still `queued` or `active` when the backend stopped) is recorded as `failed` with the error `Interrupted by a restart before completion`.
+Records are written to `/var/lib/ceph/radosgw/db/transfers.json` on the data volume. A job is written once when it is queued and once when it reaches a terminal status (`completed`, `failed`, `cancelled`); intermediate progress is not persisted. A job interrupted by a restart (still `queued` or `active` when the backend stopped) is recorded as `failed` with the error `Interrupted by a restart before completion`.
 
 | Variable                         | Default | Description                                    |
 | -------------------------------- | ------- | ---------------------------------------------- |
