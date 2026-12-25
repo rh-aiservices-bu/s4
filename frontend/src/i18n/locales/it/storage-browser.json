@@ -98,8 +98,7 @@
       "browseFiles": "Sfoglia",
       "uploading": "Upload in corso...",
       "progress": {
-        "toBackend": "Progresso caricamento verso il server",
-        "toS3": "Progresso caricamento verso lo storage"
+        "toBackend": "Progresso caricamento verso il server"
       }
     },
     "multiple": {

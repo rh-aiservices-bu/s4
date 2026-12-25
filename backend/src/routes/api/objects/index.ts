@@ -58,7 +58,7 @@ const pipelineAsync = promisify(pipeline);
 
 interface UploadProgress {
   loaded: number;
-  status: 'idle' | 'queued' | 'uploading' | 'completed';
+  status: 'idle' | 'queued' | 'uploading' | 'completed' | 'failed';
   total?: number;
 }
 
@@ -72,13 +72,12 @@ type Sibling = {
 
 type Siblings = Sibling[];
 
-const createRef = (initialValue: any) => {
-  return {
-    current: initialValue,
-  };
-};
+// How long the outcome of an upload is kept for a stream that has yet to read it, and how
+// long a stream waits for an upload that it knows nothing about
+const PROGRESS_TTL_MS = 60_000;
 
-const abortUploadController = createRef(null);
+// The uploads in progress under each encoded key, so that an abort stops only those
+const activeUploads = new Map<string, Set<AbortController>>();
 
 export default async (fastify: FastifyInstance): Promise<void> => {
   /**
@@ -691,34 +690,45 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       reply.raw.write(`data: ${JSON.stringify(data)}\n\n`);
     };
 
+    let waited = 0;
+    let seen = false;
+
+    // Every stream ends: with the upload's outcome, or as unknown when there is none to report
     const interval = setInterval(() => {
-      if (uploadProgresses[encodedKey]) {
-        sendEvent({
-          loaded: uploadProgresses[encodedKey].loaded,
-          status: uploadProgresses[encodedKey].status,
-        });
-        if (uploadProgresses[encodedKey].status === 'completed') {
-          req.log.info({ key: encodedKey }, 'Upload completed');
-          clearInterval(interval);
-          delete uploadProgresses[encodedKey];
-          reply.raw.end();
-        }
+      const progress = uploadProgresses[encodedKey];
+      if (progress) {
+        seen = true;
+        sendEvent({ loaded: progress.loaded, status: progress.status });
+        if (progress.status !== 'completed' && progress.status !== 'failed') return;
+        req.log.info({ key: encodedKey, status: progress.status }, 'Upload ended');
+        delete uploadProgresses[encodedKey];
+      } else {
+        waited += 1000;
+        if (!seen && waited < PROGRESS_TTL_MS) return;
+        sendEvent({ loaded: 0, status: 'unknown' });
       }
+      clearInterval(interval);
+      reply.raw.end();
     }, 1000);
 
     // Handle client disconnect
-    req.raw.on('close', () => {
-      delete uploadProgresses[encodedKey];
-      clearInterval(interval);
-    });
+    reply.raw.on('close', () => clearInterval(interval));
   });
+
+  // Keeps an upload's outcome for a while, then forgets it whether or not anyone asked
+  const finishProgress = (encodedKey: string, status: 'completed' | 'failed') => {
+    const outcome: UploadProgress = { loaded: 0, status };
+    uploadProgresses[encodedKey] = outcome;
+    setTimeout(() => {
+      if (uploadProgresses[encodedKey] === outcome) delete uploadProgresses[encodedKey];
+    }, PROGRESS_TTL_MS).unref();
+  };
 
   // Abort an ongoing upload
   fastify.get<{ Params: { encodedKey: string } }>('/abort-upload/:encodedKey', (req, reply) => {
-    const { encodedKey } = req.params;
-    if (abortUploadController.current) {
-      (abortUploadController.current as AbortController).abort();
-      delete uploadProgresses[encodedKey];
+    const uploads = activeUploads.get(req.params.encodedKey);
+    if (uploads) {
+      uploads.forEach((controller) => controller.abort());
       reply.send({ message: 'Upload aborted' });
     } else {
       reply.send({ message: 'No upload to abort' });
@@ -757,7 +767,19 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     // Errors reach the upload through the returned stream
     const fileStream = pipeline(data.file, sizeGuard, () => undefined);
 
-    abortUploadController.current = new AbortController();
+    const controller = new AbortController();
+    const uploads = activeUploads.get(encodedKey) ?? new Set<AbortController>();
+    activeUploads.set(encodedKey, uploads.add(controller));
+
+    // A client that leaves before the answer has cancelled: store nothing, even if the whole
+    // file has arrived
+    const abortIfUnanswered = () => {
+      if (!reply.raw.writableEnded) controller.abort();
+    };
+    reply.raw.on('close', abortIfUnanswered);
+    // The SDK stops only between reads: end the file, or an aborted upload waits for the rest
+    // of it forever and its parts are never removed
+    controller.signal.addEventListener('abort', () => fileStream.destroy(new Error('Upload aborted')));
 
     uploadProgresses[encodedKey] = { loaded: 0, status: 'uploading' };
 
@@ -773,7 +795,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         ...multipartSettings(maxSize),
         leavePartsOnError: false, // optional manually handle dropped parts
         params: target,
-        abortController: abortUploadController.current as AbortController,
+        abortController: controller,
       });
 
       // Throttled progress tracking to prevent memory leaks
@@ -790,13 +812,11 @@ export default async (fastify: FastifyInstance): Promise<void> => {
 
       // Use uploadWithCleanup to ensure event listeners are removed
       await uploadWithCleanup(upload, throttledProgress);
-      uploadProgresses[encodedKey] = { loaded: 0, status: 'completed' };
-      abortUploadController.current = null;
+      finishProgress(encodedKey, 'completed');
       reply.send({ message: 'Object uploaded successfully' });
     } catch (e: any) {
       req.log.error({ error: sanitizeErrorForLogging(e) }, 'Upload failed');
-      abortUploadController.current = null;
-      delete uploadProgresses[encodedKey];
+      finishProgress(encodedKey, 'failed');
       discardBody(req.raw);
       if (data.file.truncated) {
         await reply.code(HttpStatus.PAYLOAD_TOO_LARGE).send({
@@ -811,6 +831,10 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       } else {
         await handleS3Error(e, reply, req.log);
       }
+    } finally {
+      reply.raw.off('close', abortIfUnanswered);
+      uploads.delete(controller);
+      if (uploads.size === 0) activeUploads.delete(encodedKey);
     }
   });
 

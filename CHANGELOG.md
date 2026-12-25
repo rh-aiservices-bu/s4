@@ -135,6 +135,10 @@ Upgrading from 0.4.x or 0.5.0: read
   page with status `200`. API clients that send standard Base64 must encode `/` as `%2F`, or use URL-safe
   Base64.
 - Object keys up to the S3 limit of 1024 bytes fit in an address.
+- **Uploading several files could freeze the web page or leave files shown as queued**, and cancelling a single
+  file upload did not stop it. The page now takes progress and result from the upload itself, a cancelled upload
+  is not stored, and the upload progress and abort API routes now end their streams (with the new statuses
+  `failed` and `unknown`) and stop only the named upload.
 
 ## [0.5.0] - 2026-12-20
 

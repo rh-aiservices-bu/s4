@@ -98,8 +98,7 @@
       "browseFiles": "Dateien durchsuchen",
       "uploading": "Wird hochgeladen...",
       "progress": {
-        "toBackend": "Wird zum Server hochgeladen",
-        "toS3": "Wird in den Speicher hochgeladen"
+        "toBackend": "Wird zum Server hochgeladen"
       }
     },
     "multiple": {

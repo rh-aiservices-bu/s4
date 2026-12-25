@@ -98,8 +98,7 @@
       "browseFiles": "Parcourir",
       "uploading": "Upload en cours...",
       "progress": {
-        "toBackend": "Progression de l'upload vers le serveur",
-        "toS3": "Progression de l'upload vers le stockage"
+        "toBackend": "Progression de l'upload vers le serveur"
       }
     },
     "multiple": {

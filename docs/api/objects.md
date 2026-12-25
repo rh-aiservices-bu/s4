@@ -462,6 +462,12 @@ eventSource.onmessage = (event) => {
 - `queued` - Waiting for slot
 - `uploading` - In progress
 - `completed` - Upload finished
+- `failed` - Upload failed or was aborted
+- `unknown` - No upload under this key: none started within 60 seconds, or its outcome was already reported
+
+The server ends the stream after `completed`, `failed` or `unknown`. Close the `EventSource` on any of them,
+or the browser reconnects. An outcome is kept for 60 seconds. Progress is tracked by key alone, so uploads of
+the same key to different buckets share it.
 
 ---
 
@@ -502,7 +508,7 @@ eventSource.onmessage = (event) => {
   const percent = ((loaded / total) * 100).toFixed(2);
   console.log(`Upload progress: ${percent}% (${status})`);
 
-  if (status === 'completed') {
+  if (status === 'completed' || status === 'failed' || status === 'unknown') {
     eventSource.close();
   }
 };

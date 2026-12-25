@@ -98,8 +98,7 @@
       "browseFiles": "浏览",
       "uploading": "上传中...",
       "progress": {
-        "toBackend": "上传到服务器进度",
-        "toS3": "上传到存储进度"
+        "toBackend": "上传到服务器进度"
       }
     },
     "multiple": {

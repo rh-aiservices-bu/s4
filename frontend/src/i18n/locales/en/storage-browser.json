@@ -98,8 +98,7 @@
       "browseFiles": "Browse",
       "uploading": "Uploading...",
       "progress": {
-        "toBackend": "Upload to backend progress",
-        "toS3": "Upload to storage progress"
+        "toBackend": "Upload to backend progress"
       }
     },
     "multiple": {

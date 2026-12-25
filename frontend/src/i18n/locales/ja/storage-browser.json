@@ -98,8 +98,7 @@
       "browseFiles": "参照",
       "uploading": "アップロード中...",
       "progress": {
-        "toBackend": "サーバーへのアップロード進捗",
-        "toS3": "ストレージへのアップロード進捗"
+        "toBackend": "サーバーへのアップロード進捗"
       }
     },
     "multiple": {

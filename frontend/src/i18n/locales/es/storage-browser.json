@@ -98,8 +98,7 @@
       "browseFiles": "Examinar",
       "uploading": "Subiendo...",
       "progress": {
-        "toBackend": "Progreso de subida al servidor",
-        "toS3": "Progreso de subida al almacenamiento"
+        "toBackend": "Progreso de subida al servidor"
       }
     },
     "multiple": {

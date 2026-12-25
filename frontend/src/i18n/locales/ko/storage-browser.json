@@ -98,8 +98,7 @@
       "browseFiles": "찾아보기",
       "uploading": "업로드 중...",
       "progress": {
-        "toBackend": "서버 업로드 진행률",
-        "toS3": "스토리지 업로드 진행률"
+        "toBackend": "서버 업로드 진행률"
       }
     },
     "multiple": {
