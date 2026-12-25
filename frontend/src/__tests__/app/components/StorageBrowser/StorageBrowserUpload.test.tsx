@@ -245,6 +245,35 @@ describe('the multiple file dialog', () => {
     expect(notifyInfo).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['nothing has been reported', undefined, true],
+    ['part of it has been sent', 40, false],
+  ])('reloads the list on the × of a started file of which %s', async (_label, percent, mayBeStored) => {
+    service.uploadFile.mockImplementation(async (_location, _path, _file, options) => {
+      if (percent) options?.onProgress?.(percent);
+      await new Promise(() => undefined);
+    });
+    const dialog = await open('s3', 'Upload Multiple Files');
+    await userEvent.upload(fileInput(dialog), file('sent.txt'));
+    await waitFor(() => expect(service.uploadFile).toHaveBeenCalled());
+    const listed = service.listFiles.mock.calls.length;
+
+    await remove(dialog, 'sent.txt');
+
+    await waitFor(() => expect(service.listFiles.mock.calls.length).toBeGreaterThan(listed));
+    expect(jest.mocked(notifyInfo).mock.calls.length).toBe(mayBeStored ? 1 : 0);
+  });
+
+  it('says nothing about a file that was refused for now and is removed while it waits', async () => {
+    service.uploadFile.mockRejectedValue(limited);
+    const dialog = await drop();
+    await within(dialog).findByText('done.txt - Waiting');
+
+    await remove(dialog, 'done.txt');
+
+    expect(notifyInfo).not.toHaveBeenCalled();
+  });
+
   it('pauses the queue when the server refuses for now, then finishes it', async () => {
     let refusing = true;
     service.uploadFile.mockImplementation(async () => {

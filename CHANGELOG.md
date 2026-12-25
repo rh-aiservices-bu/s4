@@ -170,6 +170,10 @@ Upgrading from 0.4.x or 0.5.0: read
   progress and the queued ones were still sent. Files already uploaded are kept.
 - A file added again to that dialog stayed "queued" and was not sent.
 - Changing folder now stops the uploads of that dialog, and leaving the page stops all uploads; the page says so.
+- **The web page could list one bucket or folder while showing another**, when a list arrived after you had moved on,
+  for example after an upload finished. Deleting, downloading or copying a file then acted on the file of that name
+  in the place shown, not the one listed, and uploads could go to the wrong folder.
+- After an upload or after creating a folder, the list could jump to its second page.
 
 ## [0.5.0] - 2026-12-20
 

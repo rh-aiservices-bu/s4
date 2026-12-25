@@ -193,18 +193,6 @@ const StorageBrowser: React.FC = () => {
   const [filterMeta, setFilterMeta] = React.useState<{ truncated?: boolean } | null>(null);
   const serverSearchActive = searchObjectText.length >= 3;
 
-  // Component-specific abort controller
-  const abortControllerRef = React.useRef<AbortController | null>(null);
-
-  React.useEffect(() => {
-    return () => {
-      // Cleanup: abort any pending requests
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
-      }
-    };
-  }, []);
-
   // Load all storage locations (S3 + local) on mount
   // Note: StorageRouteGuard handles the "no locations" notification and redirect
   React.useEffect(() => {
@@ -303,7 +291,6 @@ const StorageBrowser: React.FC = () => {
     // This prevents flash of incorrect content during location switch
     setDirectories([]);
     setFiles([]);
-    setCurrentPath('');
 
     navigate(`/browse/${value}`);
   };
@@ -339,68 +326,94 @@ const StorageBrowser: React.FC = () => {
   /*
       Objects display
     */
+  // What the page shows is what the address says, whatever list answers arrive
+  const currentPath = path;
+  const viewKey = JSON.stringify([locationId, path]);
+  const viewRef = React.useRef(viewKey);
+  viewRef.current = viewKey;
+  const searchRef = React.useRef<{ q: string; mode: 'startsWith' | 'contains' } | undefined>(undefined);
+  searchRef.current = serverSearchActive ? { q: searchObjectText, mode: searchMode } : undefined;
+
   // Pagination state
-  const [currentPath, setCurrentPath] = React.useState('');
-  const [files, setFiles] = React.useState<FileEntry[]>([]);
-  const [directories, setDirectories] = React.useState<FileEntry[]>([]);
+  const [listedFiles, setFiles] = React.useState<FileEntry[]>([]);
+  const [listedDirectories, setDirectories] = React.useState<FileEntry[]>([]);
+  // The location and folder that the two lists belong to. Rows of another one are never shown.
+  const [listedView, setListedView] = React.useState<string | null>(null);
+  const isInitialLoading = listedView !== viewKey;
+  const files = isInitialLoading ? [] : listedFiles;
+  const directories = isInitialLoading ? [] : listedDirectories;
   const [paginationToken, setPaginationToken] = React.useState<string | null>(null);
   const [_paginationOffset, setPaginationOffset] = React.useState(0);
   const paginationOffsetRef = React.useRef(0);
   const [isTruncated, setIsTruncated] = React.useState<boolean>(false);
   const [isLoadingMore, setIsLoadingMore] = React.useState<boolean>(false);
-  const [isInitialLoading, setIsInitialLoading] = React.useState<boolean>(true);
   // Deep search (auto-pagination) state (disabled when serverSearchActive)
   const [deepSearchActive, setDeepSearchActive] = React.useState<boolean>(false);
   const [deepSearchPagesScanned, setDeepSearchPagesScanned] = React.useState<number>(0);
   const [deepSearchCancelled, setDeepSearchCancelled] = React.useState<boolean>(false);
 
-  // Unified file refresh function - replaces refreshObjects
+  // Counts the loads of a first page, so that only the answer to the newest one is used
+  const listRequest = React.useRef({ newest: 0, pending: false });
+  const isMounted = React.useRef(true);
+  React.useEffect(() => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+    };
+  }, []);
+
+  // Unified file refresh function - replaces refreshObjects.
+  // Does nothing unless the location and path are those of the page, when asked and when answered.
+  // Resolves to whether the answer was used.
   const refreshFiles = React.useCallback(
     async (
       location: StorageLocation,
       path: string,
       continuationToken?: string | null,
       appendResults: boolean = false,
-      searchParams?: { q: string; mode: 'startsWith' | 'contains' },
-      _abortController?: AbortController,
-    ): Promise<void> => {
+    ): Promise<boolean> => {
       if (!location) {
         console.warn('[refreshFiles] No location provided');
-        return;
+        return false;
       }
 
+      const view = JSON.stringify([location.id, path]);
+      // A next page of a list that is being replaced would not fit the new one
+      if (view !== viewRef.current || (appendResults && listRequest.current.pending)) return false;
+      const request = appendResults ? listRequest.current.newest : ++listRequest.current.newest;
+      if (!appendResults) listRequest.current.pending = true;
+      const isOutdated = () => !isMounted.current || view !== viewRef.current || request !== listRequest.current.newest;
+      const search = searchRef.current;
+
       try {
-        let response;
+        const offset = appendResults ? paginationOffsetRef.current : 0;
+        const response = await storageService.listFiles(
+          location.id,
+          path,
+          location.type === 's3'
+            ? {
+                // S3: Use continuation token pagination
+                continuationToken: continuationToken || undefined,
+                maxKeys: search ? undefined : maxFilesPerPage,
+                q: search?.q,
+                mode: search?.mode,
+              }
+            : // Local storage: Use offset pagination
+              { limit: maxFilesPerPage, offset, q: search?.q, mode: search?.mode },
+        );
+        if (isOutdated()) return false;
 
         if (location.type === 's3') {
-          // S3: Use continuation token pagination
-          response = await storageService.listFiles(location.id, path, {
-            continuationToken: continuationToken || undefined,
-            maxKeys: searchParams ? undefined : maxFilesPerPage,
-            q: searchParams?.q,
-            mode: searchParams?.mode,
-          });
-
           // Update S3 pagination state
           setPaginationToken(response.nextContinuationToken || null);
           setIsTruncated(response.isTruncated || false);
         } else {
-          // Local storage: Use offset pagination
-          const offset = appendResults ? paginationOffsetRef.current : 0;
-
-          response = await storageService.listFiles(location.id, path, {
-            limit: maxFilesPerPage,
-            offset,
-            q: searchParams?.q,
-            mode: searchParams?.mode,
-          });
-
           // Update local pagination state
           const hasMore = response.totalCount! > offset + response.files.length;
           setIsTruncated(hasMore);
 
           // Update offset for next page (ref + state)
-          const newOffset = appendResults ? offset + response.files.length : response.files.length;
+          const newOffset = offset + response.files.length;
           paginationOffsetRef.current = newOffset;
           setPaginationOffset(newOffset);
         }
@@ -417,15 +430,14 @@ const StorageBrowser: React.FC = () => {
           // Replace results (new path or refresh)
           setDirectories(dirEntries);
           setFiles(fileEntries);
-          // Mark initial loading complete (only for non-pagination loads)
-          setIsInitialLoading(false);
+          setListedView(view);
+          listRequest.current.pending = false;
         }
-
-        setCurrentPath(path);
+        return true;
       } catch (error: unknown) {
         const err = error as { name?: string; response?: { data?: { message?: string } } };
-        if (err.name === 'AbortError' || err.name === 'CanceledError') {
-          return;
+        if (isOutdated() || err.name === 'AbortError' || err.name === 'CanceledError') {
+          return false;
         }
 
         console.error('[refreshFiles] Failed:', error);
@@ -437,12 +449,19 @@ const StorageBrowser: React.FC = () => {
         // Clear results on error
         setDirectories([]);
         setFiles([]);
-        setIsInitialLoading(false);
+        setListedView(view);
+        if (!appendResults) listRequest.current.pending = false;
+        return false;
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [maxFilesPerPage],
   ); // Dependencies: maxFilesPerPage only; paginationOffset tracked via ref to avoid infinite loop; t is stable
+
+  // Loads the first page again, after something may have changed it
+  const reloadFiles = () => {
+    if (selectedLocation && selectedLocation.available) refreshFiles(selectedLocation, currentPath);
+  };
 
   // Load files when location or path changes
   React.useEffect(() => {
@@ -460,14 +479,9 @@ const StorageBrowser: React.FC = () => {
       console.warn('[StorageBrowser] Location unavailable, showing empty view');
       setDirectories([]);
       setFiles([]);
+      setListedView(viewKey);
       return;
     }
-
-    // Abort previous request
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-    }
-    abortControllerRef.current = new AbortController();
 
     // Reset pagination
     setPaginationToken(null);
@@ -476,16 +490,8 @@ const StorageBrowser: React.FC = () => {
     setIsTruncated(false);
 
     // Load files
-    refreshFiles(
-      selectedLocation,
-      path || '',
-      null,
-      false,
-      serverSearchActive ? { q: searchObjectText, mode: searchMode } : undefined,
-      abortControllerRef.current || undefined,
-    );
-    // Note: searchMode, searchObjectText, serverSearchActive are intentionally excluded
-    // as search behavior is handled by a dedicated effect below
+    refreshFiles(selectedLocation, path);
+    // Note: searching is handled by a dedicated effect below
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedLocation, path, locationId, refreshFiles]);
 
@@ -500,7 +506,7 @@ const StorageBrowser: React.FC = () => {
         setPaginationToken(null);
         setIsTruncated(false);
         if (selectedLocation && selectedLocation.available) {
-          refreshFiles(selectedLocation, path || '', null, false, undefined, abortControllerRef.current || undefined);
+          refreshFiles(selectedLocation, path);
         }
       }
       return;
@@ -517,14 +523,7 @@ const StorageBrowser: React.FC = () => {
       setDirectories([]);
       setFilterMeta(null);
       if (selectedLocation && selectedLocation.available) {
-        refreshFiles(
-          selectedLocation,
-          path || '',
-          null,
-          false,
-          { q: searchObjectText, mode: searchMode },
-          abortControllerRef.current || undefined,
-        );
+        refreshFiles(selectedLocation, path);
       }
     }, 400);
     return () => {
@@ -658,7 +657,6 @@ const StorageBrowser: React.FC = () => {
     // Clear current results
     setFiles([]);
     setDirectories([]);
-    setCurrentPath(newPath);
 
     // Reset pagination
     setPaginationToken(null);
@@ -832,14 +830,7 @@ const StorageBrowser: React.FC = () => {
 
       // Refresh file list
       if (selectedLocation && selectedLocation.available) {
-        await refreshFiles(
-          selectedLocation,
-          path || '',
-          null,
-          false,
-          undefined,
-          abortControllerRef.current || undefined,
-        );
+        await refreshFiles(selectedLocation, path);
       }
       setSelectedItems(new Set());
 
@@ -1098,23 +1089,20 @@ const StorageBrowser: React.FC = () => {
   const lateReload = React.useRef<number>(undefined);
   React.useEffect(() => () => window.clearTimeout(lateReload.current), [locationId, currentPath]);
 
-  const reloadFiles = () => {
-    if (!selectedLocation) return;
-    refreshFiles(
-      selectedLocation,
-      currentPath,
-      paginationToken,
-      false,
-      undefined,
-      abortControllerRef.current || undefined,
-    );
-  };
+  // How much of each unanswered request has been sent, in percent. No entry: nothing is on the way.
+  const singleSent = React.useRef<number | null>(null);
+  const singleKey = React.useRef('');
+  const sentByPath = React.useRef(new Map<string, number>());
+
+  // The server may store a file although its request is dropped, unless part of it is still to be sent.
+  // No progress at all does not show that: the report of it may just not have come yet.
+  const mayBeStored = (percentSent: number) => percentSent === 0 || percentSent >= 100;
 
   // Show what is there after uploads were stopped, and say which of them may be there all the same
-  const reloadAfterStop = (namesSentWhole: string[]) => {
+  const reloadAfterStop = (names: string[]) => {
     reloadFiles();
-    if (namesSentWhole.length === 0) return;
-    namesSentWhole.forEach((fileName) =>
+    if (names.length === 0) return;
+    names.forEach((fileName) =>
       notifyInfo(t('upload.cancelledLate.title'), t('upload.cancelledLate.message', { fileName })),
     );
     window.clearTimeout(lateReload.current);
@@ -1123,11 +1111,12 @@ const StorageBrowser: React.FC = () => {
 
   const handleUploadFileCancel = (_event: React.MouseEvent) => {
     const controller = abortUploadController.current;
-    const sentWhole = uploadPercentages[singleFilename]?.loaded === 100;
+    const sent = singleSent.current;
+    singleSent.current = null;
     // Dropping the request makes the server give up the upload, unless it has begun to store the file
     controller?.abort();
     resetSingleFileUploadPanel();
-    if (controller) reloadAfterStop(sentWhole ? [singleFilename] : []);
+    if (controller) reloadAfterStop(sent !== null && mayBeStored(sent) ? [singleFilename] : []);
   };
 
   const handleUploadFileConfirm = (_event: React.MouseEvent) => {
@@ -1148,18 +1137,28 @@ const StorageBrowser: React.FC = () => {
 
     const controller = new AbortController();
     abortUploadController.current = controller;
+    singleKey.current = singleFilename;
+    singleSent.current = null;
     setIsUploadingSingleFile(true);
 
     // Upload using storageService with progress callback
     // Note: storageService handles base64 encoding internally for local storage
     uploadWhenAllowed(
-      () =>
-        storageService.uploadFile(locationId, fullPath, singleFileUploadValue, {
-          signal: controller.signal,
-          onProgress: (percentCompleted) => {
-            updateProgress(singleFilename, percentCompleted);
-          },
-        }),
+      async () => {
+        singleSent.current = 0;
+        try {
+          await storageService.uploadFile(locationId, fullPath, singleFileUploadValue, {
+            signal: controller.signal,
+            onProgress: (percentCompleted) => {
+              singleSent.current = percentCompleted;
+              updateProgress(singleFilename, percentCompleted);
+            },
+          });
+        } finally {
+          // Answered, unless it was dropped, and then the request may be another one's by now
+          if (!controller.signal.aborted) singleSent.current = null;
+        }
+      },
       {
         pause: uploadPauses.current[selectedLocation.type],
         signal: controller.signal,
@@ -1170,16 +1169,7 @@ const StorageBrowser: React.FC = () => {
         const oldFileName = singleFilename;
         notifySuccess(t('upload.success'), t('upload.successMessage', { fileName: oldFileName }));
         resetSingleFileUploadPanel();
-        if (selectedLocation && selectedLocation.available) {
-          refreshFiles(
-            selectedLocation,
-            currentPath,
-            paginationToken,
-            false,
-            undefined,
-            abortControllerRef.current || undefined,
-          );
-        }
+        reloadFiles();
       })
       .catch((error) => {
         // A cancelled upload is not an error, and the panel may already hold the next one
@@ -1218,14 +1208,21 @@ const StorageBrowser: React.FC = () => {
     return currentPath.endsWith('/') ? currentPath + filePath : currentPath + '/' + filePath;
   };
 
-  /** Stops the uploads of these files that are not done, and returns those already sent whole */
-  const stopUploads = (listPaths: string[]) =>
-    listPaths.filter((listPath) => {
-      const controller = uploadControllers.current.get(listPath);
-      controller?.abort();
+  /** Stops the uploads of these files that are not done, and says which had a request on the way */
+  const stopUploads = (listPaths: string[]) => {
+    const sent: string[] = [];
+    const unsure: string[] = [];
+    listPaths.forEach((listPath) => {
+      uploadControllers.current.get(listPath)?.abort();
       uploadControllers.current.delete(listPath);
-      return controller !== undefined && uploadPercentages[destinationOf(listPath)]?.loaded === 100;
+      const percent = sentByPath.current.get(listPath);
+      sentByPath.current.delete(listPath);
+      if (percent === undefined) return;
+      sent.push(listPath);
+      if (mayBeStored(percent)) unsure.push(listPath);
     });
+    return { sent, unsure };
+  };
 
   const handleUploadFilesModalToggle = (_event: KeyboardEvent | React.MouseEvent) => {
     setIsUploadFilesModalOpen(!isUploadFilesModalOpen);
@@ -1236,15 +1233,17 @@ const StorageBrowser: React.FC = () => {
     setCurrentFiles([]);
     setUploadedFiles([]);
     setUploadToS3Percentages({});
-    setUploadPercentages({});
+    // A single upload, which may be going on out of sight, keeps its progress
+    const key = abortUploadController.current ? singleKey.current : null;
+    setUploadPercentages((previous) => (key !== null && previous[key] ? { [key]: previous[key] } : {}));
     setShowStatus(false);
   };
 
   const handleUploadFilesClose = (_event: KeyboardEvent | React.MouseEvent) => {
-    const sentWhole = stopUploads([...uploadControllers.current.keys()]);
+    const { unsure } = stopUploads([...uploadControllers.current.keys()]);
     closeUploadFilesModal();
     // Refresh file browser to show newly uploaded files
-    reloadAfterStop(sentWhole);
+    reloadAfterStop(unsure);
   };
 
   const notifyUploadsStopped = (count: number) => {
@@ -1254,12 +1253,13 @@ const StorageBrowser: React.FC = () => {
   // The queue belongs to the folder it was filled in: leaving it, or the page, stops the queue
   React.useEffect(() => {
     const controllers = uploadControllers.current;
+    const sent = sentByPath.current;
     return () => {
       const unfinished = controllers.size;
       controllers.forEach((controller) => controller.abort());
       controllers.clear();
-      // The progress of a single upload, which goes on, shares the state that this clears
-      if (!abortUploadController.current) closeUploadFilesModal();
+      sent.clear();
+      closeUploadFilesModal();
       notifyUploadsStopped(unfinished);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1316,11 +1316,10 @@ const StorageBrowser: React.FC = () => {
     }
 
     // Refresh file list to show newly uploaded files/folders
-    if (selectedLocation && selectedLocation.available) {
-      refreshFiles(selectedLocation, currentPath, null, false);
-    }
+    reloadFiles();
+    // Only when the files or their results change, not on a move to another folder
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [uploadedFiles, currentFiles, isUploadFilesModalOpen, selectedLocation, currentPath, refreshFiles]); // t is stable
+  }, [uploadedFiles, currentFiles, isUploadFilesModalOpen]);
 
   // remove files from both state arrays based on their paths
   const removeFiles = (pathsOfFilesToRemove: string[]) => {
@@ -1330,9 +1329,9 @@ const StorageBrowser: React.FC = () => {
 
   // The × on a file: stop its upload if it is not done, and take it off the list
   const handleRemoveFile = (path: string) => {
-    const sentWhole = stopUploads([path]);
+    const { sent, unsure } = stopUploads([path]);
     removeFiles([path]);
-    if (sentWhole.length > 0) reloadAfterStop(sentWhole);
+    if (sent.length > 0) reloadAfterStop(unsure);
   };
 
   const updateCurrentFiles = (files: ExtendedFile[]): void => {
@@ -1451,13 +1450,21 @@ const StorageBrowser: React.FC = () => {
     // Upload using storageService with progress callback
     // Note: storageService handles base64 encoding internally for local storage
     await uploadWhenAllowed(
-      () =>
-        storageService.uploadFile(locationId, fullPath, file, {
-          signal,
-          onProgress: (percentCompleted) => {
-            updateProgress(fullPath, percentCompleted);
-          },
-        }),
+      async () => {
+        sentByPath.current.set(fullFile.path, 0);
+        try {
+          await storageService.uploadFile(locationId, fullPath, file, {
+            signal,
+            onProgress: (percentCompleted) => {
+              sentByPath.current.set(fullFile.path, percentCompleted);
+              updateProgress(fullPath, percentCompleted);
+            },
+          });
+        } finally {
+          // Answered, unless it was dropped, and then the entry may be another request's by now
+          if (!signal.aborted) sentByPath.current.delete(fullFile.path);
+        }
+      },
       {
         pause: uploadPauses.current[selectedLocation.type],
         signal,
@@ -1570,16 +1577,7 @@ const StorageBrowser: React.FC = () => {
 
       setFileToDelete('');
       setIsDeleteFileModalOpen(false);
-      if (selectedLocation && selectedLocation.available) {
-        refreshFiles(
-          selectedLocation,
-          currentPath,
-          null, // the first page: the token in the state is that of the next one
-          false,
-          undefined,
-          abortControllerRef.current || undefined,
-        );
-      }
+      reloadFiles();
     } catch (error: unknown) {
       console.error('Error deleting file', error);
       const err = error as { response?: { data?: { error?: string; message?: string } } };
@@ -1662,18 +1660,20 @@ const StorageBrowser: React.FC = () => {
     } finally {
       setIsDeletingFolder(false);
       // Also after a failure, which may have deleted part of the folder
-      if (selectedLocation && selectedLocation.available) {
-        refreshFiles(
-          selectedLocation,
-          currentPath,
-          null, // the first page: the token in the state is that of the next one
-          false,
-          undefined,
-          abortControllerRef.current || undefined,
-        );
-      }
+      reloadFiles();
     }
   };
+
+  // These dialogs are about rows of the folder that was shown, and would act in the one shown now
+  React.useEffect(() => {
+    setIsDeleteFileModalOpen(false);
+    setFileToDelete('');
+    setIsDeleteFolderModalOpen(false);
+    setFolderToDelete('');
+    setIsDeleteSelectedModalOpen(false);
+    setIsFileDetailsModalOpen(false);
+    setSelectedFileForDetails('');
+  }, [viewKey]);
 
   const handleDeleteFolderCancel = () => {
     setFolderToDelete('');
@@ -1723,16 +1723,7 @@ const StorageBrowser: React.FC = () => {
 
       setNewFolderName('');
       setIsCreateFolderModalOpen(false);
-      if (selectedLocation && selectedLocation.available) {
-        refreshFiles(
-          selectedLocation,
-          currentPath,
-          paginationToken,
-          false,
-          undefined,
-          abortControllerRef.current || undefined,
-        );
-      }
+      reloadFiles();
     } catch (error: unknown) {
       console.error('Error creating folder', error);
       const err = error as { response?: { data?: { error?: string; message?: string } } };
@@ -1963,16 +1954,7 @@ const StorageBrowser: React.FC = () => {
                   );
                   handleImportModelClose(_event);
                   // Refresh file browser to show imported model
-                  if (selectedLocation && selectedLocation.available) {
-                    refreshFiles(
-                      selectedLocation,
-                      currentPath,
-                      null,
-                      false,
-                      undefined,
-                      abortControllerRef.current || undefined,
-                    );
-                  }
+                  reloadFiles();
                 } else if (jobStatus === 'failed') {
                   // Clear job ID
                   setCurrentImportJobId(null);
@@ -2107,9 +2089,7 @@ const StorageBrowser: React.FC = () => {
   const handleCleanupDecision = async (shouldDelete: boolean) => {
     if (!shouldDelete || !cancelledJobInfo) {
       // User chose to keep files - refresh to show them
-      if (selectedLocation && selectedLocation.available) {
-        refreshFiles(selectedLocation, currentPath, null, false, undefined, abortControllerRef.current || undefined);
-      }
+      reloadFiles();
       setShowCleanupDialog(false);
       setCancelledJobInfo(null);
       setCurrentImportJobId(null);
@@ -2131,9 +2111,7 @@ const StorageBrowser: React.FC = () => {
       }
 
       // Refresh file browser
-      if (selectedLocation && selectedLocation.available) {
-        refreshFiles(selectedLocation, currentPath, null, false, undefined, abortControllerRef.current || undefined);
-      }
+      reloadFiles();
     } catch (error: unknown) {
       console.error('Failed to cleanup files:', error);
       const err = error as { response?: { data?: { message?: string } } };
@@ -2157,39 +2135,14 @@ const StorageBrowser: React.FC = () => {
 
     setIsLoadingMore(true);
 
-    if (selectedLocation.type === 's3') {
-      // S3: Use continuation token
-      refreshFiles(
-        selectedLocation,
-        currentPath,
-        paginationToken,
-        true, // append results
-        serverSearchActive ? { q: searchObjectText, mode: searchMode } : undefined,
-        abortControllerRef.current || undefined,
-      ).finally(() => setIsLoadingMore(false));
-    } else {
-      // Local: Use offset (already tracked in state)
-      refreshFiles(
-        selectedLocation,
-        currentPath,
-        null,
-        true, // append results
-        undefined,
-        abortControllerRef.current || undefined,
-      ).finally(() => setIsLoadingMore(false));
-    }
-  }, [
-    isTruncated,
-    isLoadingMore,
-    deepSearchActive,
-    selectedLocation,
-    refreshFiles,
-    currentPath,
-    paginationToken,
-    serverSearchActive,
-    searchObjectText,
-    searchMode,
-  ]);
+    // S3 goes on from the token, local storage from the offset kept in a ref
+    refreshFiles(
+      selectedLocation,
+      currentPath,
+      selectedLocation.type === 's3' ? paginationToken : null,
+      true, // append results
+    ).finally(() => setIsLoadingMore(false));
+  }, [isTruncated, isLoadingMore, deepSearchActive, selectedLocation, refreshFiles, currentPath, paginationToken]);
 
   // Deep search: auto paginate until we find matches for current searchObjectText (or exhaust pages)
   const initiateDeepSearch = React.useCallback(async () => {
@@ -2208,14 +2161,8 @@ const StorageBrowser: React.FC = () => {
         if (haveMatches) break;
         if (!isTruncated || !paginationToken) break;
         if (selectedLocation && selectedLocation.available) {
-          await refreshFiles(
-            selectedLocation,
-            path || '',
-            paginationToken,
-            true,
-            undefined,
-            abortControllerRef.current || undefined,
-          );
+          // Stops once the page shows another folder
+          if (!(await refreshFiles(selectedLocation, path, paginationToken, true))) break;
         }
         pages += 1;
         setDeepSearchPagesScanned(pages);
@@ -2559,14 +2506,7 @@ const StorageBrowser: React.FC = () => {
                     paginationOffsetRef.current = 0;
                     setPaginationOffset(0);
                     if (selectedLocation && selectedLocation.available) {
-                      refreshFiles(
-                        selectedLocation,
-                        path || '',
-                        null,
-                        false,
-                        serverSearchActive ? { q: searchObjectText, mode: searchMode } : undefined,
-                        abortControllerRef.current || undefined,
-                      );
+                      refreshFiles(selectedLocation, path);
                     }
                   }}
                   ouiaId="PageSizeSelect"
@@ -3518,9 +3458,7 @@ const StorageBrowser: React.FC = () => {
         onClose={() => {
           setIsTransferModalOpen(false);
           // Refresh file list after transfer completes
-          if (selectedLocation && selectedLocation.available) {
-            refreshFiles(selectedLocation, path || '', null, false, undefined, abortControllerRef.current || undefined);
-          }
+          reloadFiles();
           // Clear selection
           setSelectedItems(new Set());
         }}
