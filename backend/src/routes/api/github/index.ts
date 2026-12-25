@@ -2,6 +2,7 @@ import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import axios, { AxiosRequestConfig } from 'axios';
 import { HttpsProxyAgent } from 'https-proxy-agent';
 import { getProxyConfig } from '../../../utils/config';
+import { proxiesFor } from '../../../utils/proxy';
 import { handleError } from '../../../utils/errorHandler';
 import { HttpStatus } from '../../../utils/httpStatus';
 import { createLogger } from '../../../utils/logger';
@@ -30,7 +31,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     }
 
     try {
-      const { httpsProxy } = getProxyConfig();
+      const { httpsProxy } = proxiesFor(GITHUB_REPO_URL, getProxyConfig());
       const axiosOptions: AxiosRequestConfig = {
         headers: {
           Accept: 'application/vnd.github.v3+json',

@@ -135,6 +135,11 @@ Set HTTP_PROXY and HTTPS_PROXY:
 -e NO_PROXY=localhost,127.0.0.1
 ```
 
+The web server does not send its requests to `localhost` or other loopback addresses through a proxy.
+Webhooks follow [their own rules](../api/notifications.md#proxies). List other
+hosts to be reached directly in `NO_PROXY`, see
+[hosts reached without a proxy](../deployment/configuration.md#hosts-reached-without-a-proxy).
+
 ### How long do JWT tokens last?
 
 Default: 8 hours. Configure with:

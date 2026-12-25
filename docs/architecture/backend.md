@@ -290,6 +290,7 @@ See [Bucket Notifications](#bucket-notifications).
 
 - `HTTP_PROXY` - HTTP proxy URL
 - `HTTPS_PROXY` - HTTPS proxy URL
+- `NO_PROXY` - Hosts reached without the proxy (loopback addresses always are)
 
 **CORS**:
 
