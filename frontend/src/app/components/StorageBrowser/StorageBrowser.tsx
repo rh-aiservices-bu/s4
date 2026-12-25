@@ -1084,10 +1084,33 @@ const StorageBrowser: React.FC = () => {
     setSingleFileUploadValue(file);
   };
 
+  // Once a file has been sent whole, cancelling cannot undo what the server may already be storing
+  const lateReload = React.useRef<number>(undefined);
+  React.useEffect(() => () => window.clearTimeout(lateReload.current), [locationId, currentPath]);
+
   const handleUploadFileCancel = (_event: React.MouseEvent) => {
-    // Dropping the request makes the server discard what it has received
-    abortUploadController.current?.abort();
+    const controller = abortUploadController.current;
+    const sentWhole = uploadPercentages[singleFilename]?.loaded === 100;
+    // Dropping the request makes the server give up the upload, unless it has begun to store the file
+    controller?.abort();
     resetSingleFileUploadPanel();
+    if (!controller || !selectedLocation) return;
+
+    // Show what is there
+    const reload = () =>
+      refreshFiles(
+        selectedLocation,
+        currentPath,
+        paginationToken,
+        false,
+        undefined,
+        abortControllerRef.current || undefined,
+      );
+    reload();
+    if (sentWhole) {
+      notifyInfo(t('upload.cancelledLate.title'), t('upload.cancelledLate.message', { fileName: singleFilename }));
+      lateReload.current = window.setTimeout(reload, 3000);
+    }
   };
 
   const handleUploadFileConfirm = (_event: React.MouseEvent) => {

@@ -111,8 +111,10 @@
     "success": "File caricato",
     "successMessage": "Il file \"{{fileName}}\" è stato caricato con successo.",
     "failed": "Upload del file non riuscito",
-    "abortError": "Errore nell'interruzione dell'upload",
-    "abortErrorMessage": "Impossibile interrompere il processo di upload."
+    "cancelledLate": {
+      "title": "Upload annullato in ritardo",
+      "message": "\"{{fileName}}\" era già stato inviato, quindi potrebbe essere stato salvato. Controlla l'elenco dei file."
+    }
   },
   "createFolder": {
     "title": "Crea una nuova cartella",

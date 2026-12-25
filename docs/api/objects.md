@@ -136,31 +136,8 @@ curl -X POST "http://localhost:5000/api/objects/upload/my-bucket/$key" \
 }
 ```
 
-**Upload Progress (SSE)**:
-
-```javascript
-// 1. Get SSE ticket
-const ticketResponse = await fetch('/api/auth/sse-ticket', {
-  method: 'POST',
-  headers: {
-    Authorization: `Bearer ${token}`,
-    'Content-Type': 'application/json',
-  },
-  body: JSON.stringify({
-    resource: encodedKey,
-    resourceType: 'upload',
-  }),
-});
-const { ticket } = await ticketResponse.json();
-
-// 2. Create EventSource with ticket
-const eventSource = new EventSource(`/api/objects/upload-progress/${encodedKey}?ticket=${ticket}`);
-
-eventSource.onmessage = (event) => {
-  const data = JSON.parse(event.data);
-  console.log(`Uploaded: ${data.loaded} / ${data.total} bytes`);
-};
-```
+**Upload Progress and Abort**: see [Upload Progress (SSE)](#upload-progress-sse) and
+[Abort an Upload](#abort-an-upload).
 
 **Error Responses**:
 
@@ -442,7 +419,10 @@ const eventSource = new EventSource(`/api/objects/upload-progress/${encodedKey}?
 
 eventSource.onmessage = (event) => {
   const data = JSON.parse(event.data);
-  // { loaded: 512000, total: 1048576, status: 'uploading' }
+  // { loaded: 5242880, status: 'uploading' }
+  if (data.status !== 'uploading') {
+    eventSource.close();
+  }
 };
 ```
 
@@ -450,11 +430,13 @@ eventSource.onmessage = (event) => {
 
 ```json
 {
-  "loaded": 512000,
-  "total": 1048576,
+  "loaded": 5242880,
   "status": "uploading"
 }
 ```
+
+`loaded` counts the bytes passed to storage in steps of at least 1 MiB, and is 0 in the final event. No total is
+sent: take it from the file.
 
 **Status Values**:
 
@@ -463,11 +445,35 @@ eventSource.onmessage = (event) => {
 - `uploading` - In progress
 - `completed` - Upload finished
 - `failed` - Upload failed or was aborted
-- `unknown` - No upload under this key: none started within 60 seconds, or its outcome was already reported
+- `unknown` - Nothing to report: no upload under this key started within 60 seconds, its outcome was already
+  reported, or the storage did not confirm whether the file was stored
 
 The server ends the stream after `completed`, `failed` or `unknown`. Close the `EventSource` on any of them,
 or the browser reconnects. An outcome is kept for 60 seconds. Progress is tracked by key alone, so uploads of
 the same key to different buckets share it.
+
+---
+
+## Abort an Upload
+
+**Endpoint**: `GET /api/objects/abort-upload/:encodedKey`
+
+Aborts the uploads in progress under this key and answers once it knows what became of them. The key is encoded
+as for the upload, in either Base64 form.
+
+| Response                               | Meaning                                                    |
+| -------------------------------------- | ---------------------------------------------------------- |
+| `200` `Upload aborted`                 | Nothing was stored                                         |
+| `200` `No upload to abort`             | No upload is in progress under this key                    |
+| `409` `UploadCompleted`                | Too late: the object was stored                            |
+| `502` `UploadOutcomeUnknown`           | The storage did not say whether the object was stored      |
+
+Limits:
+
+- The key alone identifies an upload, not the bucket: uploads of the same key to different buckets are all aborted.
+- Once the server has sent the storage the request that creates the object, it can no longer be stopped. The abort
+  then waits for its answer, and the upload request answers as if nothing had happened.
+- Closing the upload request's connection aborts it in the same way, without telling you the outcome.
 
 ---
 
@@ -504,11 +510,10 @@ const uploadPromise = fetch(`/api/objects/upload/my-bucket/${encodedKey}`, {
 const eventSource = new EventSource(`/api/objects/upload-progress/${encodedKey}?ticket=${ticket}`);
 
 eventSource.onmessage = (event) => {
-  const { loaded, total, status } = JSON.parse(event.data);
-  const percent = ((loaded / total) * 100).toFixed(2);
-  console.log(`Upload progress: ${percent}% (${status})`);
-
-  if (status === 'completed' || status === 'failed' || status === 'unknown') {
+  const { loaded, status } = JSON.parse(event.data);
+  if (status === 'uploading') {
+    console.log(`Upload progress: ${((loaded / file.size) * 100).toFixed(2)}%`);
+  } else {
     eventSource.close();
   }
 };

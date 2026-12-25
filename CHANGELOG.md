@@ -136,9 +136,11 @@ Upgrading from 0.4.x or 0.5.0: read
   Base64.
 - Object keys up to the S3 limit of 1024 bytes fit in an address.
 - **Uploading several files could freeze the web page or leave files shown as queued**, and cancelling a single
-  file upload did not stop it. The page now takes progress and result from the upload itself, a cancelled upload
-  is not stored, and the upload progress and abort API routes now end their streams (with the new statuses
-  `failed` and `unknown`) and stop only the named upload.
+  file upload did not stop it. The page now takes progress and result from the upload itself, and Cancel stops the
+  upload. A file already sent whole may still be stored: the page then says so and reloads the list.
+- Upload progress streams now always end, with the new statuses `failed` and `unknown`. Aborting an upload through
+  the API stops only the uploads under the given key, removes their parts, and answers `409` if the object was
+  stored all the same, or `502` if that is not known.
 
 ## [0.5.0] - 2026-12-20
 

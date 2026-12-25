@@ -111,8 +111,10 @@
     "success": "Datei hochgeladen",
     "successMessage": "Datei \"{{fileName}}\" wurde erfolgreich hochgeladen.",
     "failed": "Hochladen fehlgeschlagen",
-    "abortError": "Fehler beim Abbrechen des Hochladens",
-    "abortErrorMessage": "Der Hochladevorgang konnte nicht abgebrochen werden."
+    "cancelledLate": {
+      "title": "Hochladen spät abgebrochen",
+      "message": "„{{fileName}}“ war bereits gesendet und wurde möglicherweise gespeichert. Prüfen Sie die Dateiliste."
+    }
   },
   "createFolder": {
     "title": "Neuen Ordner erstellen",
