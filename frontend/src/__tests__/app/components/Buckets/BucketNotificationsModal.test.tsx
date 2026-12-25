@@ -862,6 +862,32 @@ describe('BucketNotificationsModal - behind a question', () => {
   });
 
   it.each([
+    ['a button outside the dialog, such as that of a toast', 'button', true],
+    ['the text of a toast', 'span', false],
+  ])('keeps a press on %s from the focus trap, and lets the click through', async (_name, tag, keepsFocus) => {
+    await open();
+    const outside = document.body.appendChild(document.createElement(tag));
+    const reached = jest.fn();
+    const clicked = jest.fn();
+    document.addEventListener('mousedown', reached);
+    document.addEventListener('touchstart', reached);
+    outside.addEventListener('click', clicked);
+
+    expect(fireEvent.mouseDown(outside)).toBe(!keepsFocus);
+    expect(fireEvent.touchStart(outside)).toBe(true);
+    fireEvent.click(outside);
+
+    expect(reached).not.toHaveBeenCalled();
+    expect(clicked).toHaveBeenCalled();
+    fireEvent.mouseDown(screen.getByRole('button', { name: 'Add Notification' }));
+    expect(reached).toHaveBeenCalledTimes(1);
+
+    document.removeEventListener('mousedown', reached);
+    document.removeEventListener('touchstart', reached);
+    outside.remove();
+  });
+
+  it.each([
     ['during an IME composition', { isComposing: true }],
     ['reported as taken by the input method', { keyCode: 229 }],
     ['that repeats', { repeat: true }],

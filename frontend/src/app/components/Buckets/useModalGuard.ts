@@ -1,9 +1,10 @@
 import * as React from 'react';
 
 /**
- * PatternFly's focus trap turns itself off on Escape, and on a press on the
- * backdrop, through its own listeners on the document. After that Tab leaves the
- * dialog, and a question opened by the same key press never gets the focus.
+ * PatternFly's focus trap turns itself off on Escape, and on a press outside
+ * the dialog (the backdrop, a toast, a tooltip), through its own listeners on the
+ * document. After that Tab leaves the dialog, and a question opened by the same
+ * key press never gets the focus.
  *
  * While the calling component is mounted, both are stopped on their way down,
  * before the listeners of PatternFly see them. Listeners in the capture phase of
@@ -24,10 +25,11 @@ const useModalGuard = (onEscape: () => void): void => {
     };
     const onPress = (event: Event) => {
       const target = event.target as Element;
-      if (!target.closest('.pf-v6-c-backdrop') || target.closest('[role="dialog"]')) return;
+      if (target.closest('[role="dialog"]')) return;
+      // The click still happens
       event.stopPropagation();
-      // Keeps the focus where it is
-      if (event.type === 'mousedown') event.preventDefault();
+      // Keeps the focus where it is. Text, for example of a toast, stays selectable
+      if (event.type === 'mousedown' && target.closest('.pf-v6-c-backdrop, button, a')) event.preventDefault();
     };
 
     const { body } = document;
