@@ -75,6 +75,9 @@ function makeFile(status: TransferFileStatus, name: string, error?: string): Tra
   return { sourcePath: `src/${name}`, destinationPath: `dst/${name}`, size: 10, loaded: 10, status, error };
 }
 
+// Recent, so that the store's age limit (30 days by default) never prunes these jobs
+const CREATED_AT = Date.now() - 60 * 60 * 1000;
+
 function makeJob(overrides: Partial<TransferJob> = {}): TransferJob {
   return {
     id: 'transfer-1-1',
@@ -82,9 +85,9 @@ function makeJob(overrides: Partial<TransferJob> = {}): TransferJob {
     status: 'completed',
     files: [],
     progress: { totalFiles: 0, completedFiles: 0, failedFiles: 0, totalBytes: 0, loadedBytes: 0, percentage: 0 },
-    createdAt: new Date('2026-12-15T10:00:00.000Z'),
-    startedAt: new Date('2026-12-15T10:00:01.000Z'),
-    completedAt: new Date('2026-12-15T10:01:00.000Z'),
+    createdAt: new Date(CREATED_AT),
+    startedAt: new Date(CREATED_AT + 1_000),
+    completedAt: new Date(CREATED_AT + 60_000),
     abortController: new AbortController(),
     ...overrides,
   };
