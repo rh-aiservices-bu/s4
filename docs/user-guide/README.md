@@ -250,7 +250,7 @@ Large files are uploaded in parts and raise the multipart event, not put.
 
 ### Testing a Webhook Endpoint
 
-Enter the URL and click **Test Endpoint**. S4 sends a sample event (`s3:TestEvent`) and shows the status and the response time, with a warning above one second. The test is sent by the S4 server, not the storage engine, so the two may trust different certificates.
+Enter the URL and click **Test Endpoint**. S4 sends a sample event (`s3:TestEvent`) and shows the status and the response time, with a warning above one second. The test is sent by the S4 server, not the storage engine, so the two may trust different certificates. It goes through the same proxy as a delivery ([notification proxies](../api/notifications.md#proxies)).
 
 ### Managing Existing Notifications
 
@@ -347,6 +347,10 @@ Type to replace it; **Remove saved token** removes the HuggingFace token.
 1. Enter proxy URLs
 2. Click **Test Proxy** to verify connectivity
 3. The test will attempt to reach the configured test URL through the proxy
+
+A test URL on a loopback address or listed in `NO_PROXY` is reached without the proxy, so the test says
+that the proxy was not tested. See
+[hosts reached without a proxy](../deployment/configuration.md#hosts-reached-without-a-proxy).
 
 ---
 

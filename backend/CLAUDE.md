@@ -136,7 +136,7 @@ fastify.get('/:bucketName/:encodedKey', async (req: TypedRequest<ObjectParams, O
 
 - Runtime S3 configuration via `getS3Config()` and `updateS3Config()`
 - Environment variables loaded from `.env` or ODH/RHOAI Data Connection
-- Proxy support via HTTP_PROXY and HTTPS_PROXY
+- Proxy support via HTTP_PROXY and HTTPS_PROXY. Every outgoing request that may use a proxy goes through `utils/proxy.ts` (`proxiesFor`, `shouldBypassProxy`) so that loopback and NO_PROXY hosts are reached directly. The exception is the webhook endpoint test, which uses `engineProxyFor` to take the route RGW (libcurl) takes
 - Configuration updates require S3 client reinitialization
 
 ### 7. Authentication Architecture

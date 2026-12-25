@@ -82,6 +82,14 @@ Upgrading from 0.4.x or 0.5.0: read
 - A refused upload (name taken, file type, quota) of more than a few MB no longer hangs the browser.
 - S3 uploads, transfers between buckets and Hugging Face imports to S3 are no longer limited to about
   48.8 GiB per file.
+- With `HTTP_PROXY` set, or a proxy saved in Settings, the web server sent its requests to the built-in
+  storage engine through the proxy, so buckets, objects, notifications and the import of old notification
+  rules failed. Loopback addresses are now reached directly, except by webhooks.
+- `NO_PROXY` and `no_proxy`, which were documented but ignored, are now honored
+  ([supported entries](docs/deployment/configuration.md#hosts-reached-without-a-proxy)). **Test Proxy**
+  reports that a test URL reached directly does not test the proxy, instead of sending it through the proxy.
+- The webhook endpoint test takes the same proxy route as a delivery by the storage engine
+  ([notification proxies](docs/api/notifications.md#proxies)).
 
 ## [0.5.0] - 2026-12-20
 
