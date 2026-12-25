@@ -83,6 +83,20 @@ Upgrading from 0.4.x or 0.5.0: read
   so tags can no longer be saved to the wrong file.
 - **Slow deletions**: a deletion that ends late no longer closes the dialog of the next one, or clears a selection
   made in another folder. Choosing the storage location that is already shown no longer empties the list.
+- **Searching for non-Latin or special text**: a bucket search for three or more characters outside A-Z, digits,
+  `. _ -` and spaces failed with an error and an empty list. Any text can now be searched for, up to 1024 bytes,
+  whatever its case and however its accents are encoded. A short search now looks at names only, not at the folder
+  path.
+- **Large bucket searches**: results could be incomplete without saying so, and "contains" could drop matches when
+  there were more than 500. The page now says when there is more to search and offers "Load more" to the end. When
+  the limit of 5 searches a minute is reached it says so and keeps the rows. Local storage, where only the loaded
+  files are searched, says that too.
+- **New folder names** can be in any language and hold spaces and special characters; only ASCII names were
+  accepted. Creating several local folders at once (`a/b/c`) works, and creating a folder inside another one while
+  copying no longer puts a double `/` in the path. A name too long for the built-in storage is now reported as such.
+- **File preview**: the editor's background workers were blocked by the Content-Security-Policy, with errors in the
+  browser console.
+- The status words in the upload dialog (queued, uploading, completed, failed) are translated.
 - **Files went missing from lists after many multipart uploads** (the way large files are sent), or with
   more than about 100 buckets: a bucket could list only some of its files or look empty, even one you had
   not uploaded to, so copying a folder could leave files out. The files were safe, and a restart brought

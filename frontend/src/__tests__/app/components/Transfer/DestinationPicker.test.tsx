@@ -237,6 +237,57 @@ describe('DestinationPicker', () => {
     });
   });
 
+  it('puts one slash between the folder and a new one in it, whatever its name', async () => {
+    const user = userEvent.setup();
+
+    (storageService.listFiles as jest.Mock).mockResolvedValue({
+      files: [{ name: 'folder1', path: 'folder1/', type: 'directory' }],
+    });
+    render(<DestinationPicker isOpen={true} onSelect={mockOnSelect} onCancel={mockOnCancel} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('combobox')).toBeInTheDocument();
+    });
+
+    const select = screen.getByRole('combobox');
+    // Locations load asynchronously; React 19 no longer flushes the update
+    // before the interaction, so wait for the options to exist.
+    await waitFor(() => {
+      expect(screen.getAllByRole('option').length).toBeGreaterThan(1);
+    });
+    await user.selectOptions(select, 'bucket1');
+
+    await waitFor(() => {
+      expect(screen.getByText('Create Folder')).toBeInTheDocument();
+    });
+
+    await user.click(await screen.findByText('folder1'));
+
+    // Click Create Folder button to open modal
+    const createButton = screen.getByText('Create Folder');
+    await user.click(createButton);
+
+    // Wait for folder creation modal to appear
+    await waitFor(() => {
+      expect(screen.getByText('Create a new folder')).toBeInTheDocument();
+    });
+
+    // Type folder name in the input (use hidden: true since the first modal is aria-hidden)
+    const folderNameInput = screen.getByRole('textbox', { hidden: true });
+    await user.type(folderNameInput, 'новая (1)');
+
+    // Click the Create button in the modal (use hidden: true since modals are nested)
+    // Get all Create buttons (there might be Create Folder button too) and select the right one
+    const createButtons = screen.getAllByRole('button', { name: /^Create$/i, hidden: true });
+    // The "Create" button should be in the folder creation modal - get the last one
+    const createModalButton = createButtons[createButtons.length - 1];
+    await user.click(createModalButton);
+
+    await waitFor(() => {
+      expect(storageService.createDirectory).toHaveBeenCalledWith('bucket1', 'folder1/новая (1)');
+    });
+  });
+
   it('should call onSelect with location and path', async () => {
     const user = userEvent.setup();
     render(<DestinationPicker isOpen={true} onSelect={mockOnSelect} onCancel={mockOnCancel} />);

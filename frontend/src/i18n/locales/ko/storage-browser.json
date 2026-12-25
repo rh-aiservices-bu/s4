@@ -39,7 +39,14 @@
     "clear": "검색 지우기",
     "deepSearchActive": "심층 검색 진행 중... {{count}}개 추가 페이지 스캔 중...",
     "cancel": "취소",
-    "clientFiltering": "클라이언트 측 필터링 활성화됨. 결과가 불완전할 수 있습니다. 일치하는 항목이 없으면 심층 검색이 자동으로 시작됩니다."
+    "moreToSearch": "아직 모든 파일을 검색하지 않았습니다. 결과가 더 있을 수 있습니다.",
+    "loadedOnly": "지금까지 불러온 파일만 검색합니다. 계속 검색하려면 \"더 불러오기\"를 선택하세요.",
+    "limit": {
+      "title": "검색 한도에 도달했습니다",
+      "nextPage": "지금까지 찾은 파일을 표시합니다. {{seconds}}초 후에 \"더 불러오기\"를 다시 시도하세요.",
+      "firstPage": "검색이 실행되지 않았습니다. 이미 불러온 파일 중 일치 항목만 표시합니다. {{seconds}}초 후에 다시 시도하세요.",
+      "retry": "다시 검색"
+    }
   },
   "actions": {
     "upload": "업로드",
@@ -117,6 +124,12 @@
     "stopped": {
       "title": "업로드가 중지되었습니다",
       "message": "폴더나 페이지를 벗어났습니다. 중지된 미완료 업로드: {{count}}. 이미 전송된 파일은 저장되었을 수 있습니다."
+    },
+    "status": {
+      "queued": "대기 중",
+      "uploading": "업로드 중",
+      "completed": "완료",
+      "failed": "실패"
     }
   },
   "createFolder": {
@@ -127,12 +140,12 @@
     "success": "폴더 생성됨",
     "successMessage": "폴더 \"{{folderName}}\"이(가) 성공적으로 생성되었습니다.",
     "failed": "폴더 생성 실패",
-    "rules": {
-      "header": "폴더 이름 규칙:",
-      "dots": "\".\" 또는 \"..\"이 아니어야 합니다",
-      "unique": "고유해야 합니다",
-      "s3Chars": "영문자(a-z, A-Z), 숫자(0-9), 특수문자(! . - _ * ' ( ))만 사용 가능합니다. 공백은 허용되지 않습니다",
-      "localChars": "영문자(a-z, A-Z), 숫자(0-9), 마침표(.), 밑줄(_), 하이픈(-)만 사용 가능합니다. 공백 및 특수문자는 허용되지 않습니다"
+    "problems": {
+      "relative": "\".\" 및 \"..\"는 폴더 이름으로 사용할 수 없습니다.",
+      "emptyPart": "폴더 이름은 비어 있을 수 없습니다. 불필요한 \"/\"를 삭제하세요.",
+      "unsupported": "이름에 저장할 수 없는 문자가 있습니다.",
+      "backslash": "로컬 저장소에서는 이름에 \"\\\"를 사용할 수 없습니다.",
+      "tooLong": "이름이 너무 깁니다."
     }
   },
   "delete": {
@@ -233,7 +246,8 @@
     "folderEmpty": "이 폴더는 비어 있습니다",
     "folderEmptyDescription": "파일을 업로드하거나 폴더를 만들어 시작하세요.",
     "noSearchResults": "검색과 일치하는 파일이 없습니다",
-    "noSearchResultsDescription": "\"{{searchText}}\"와(과) 일치하는 파일 또는 폴더를 찾을 수 없습니다."
+    "noSearchResultsDescription": "\"{{searchText}}\"와(과) 일치하는 파일 또는 폴더를 찾을 수 없습니다.",
+    "noResultsSoFar": "아직 일치 항목이 없습니다"
   },
   "tooltips": {
     "viewFile": "이 파일을 봅니다.",
@@ -245,8 +259,7 @@
   "pagination": {
     "loadMore": "더 불러오기",
     "loading": "로딩 중…",
-    "moreAvailable": "추가 있음",
-    "lastPage": "마지막 페이지"
+    "moreAvailable": "추가 있음"
   },
   "notes": {
     "fileViewerLimit": "파일 뷰어는 1MB 미만의 파일과 지원되는 형식에서만 사용할 수 있습니다.",

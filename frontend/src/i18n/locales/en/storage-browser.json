@@ -39,7 +39,14 @@
     "clear": "Clear Search",
     "deepSearchActive": "Deep search active... scanned {{count}} additional page(s)...",
     "cancel": "Cancel",
-    "clientFiltering": "Client-side filtering active. Results may be incomplete. Deep search will auto-trigger if no matches found."
+    "moreToSearch": "Not all files have been searched yet. There may be more results.",
+    "loadedOnly": "Only the files loaded so far are searched. Select \"Load more\" to search further.",
+    "limit": {
+      "title": "Search limit reached",
+      "nextPage": "The files found so far are shown. Try \"Load more\" again in {{seconds}} seconds.",
+      "firstPage": "The search has not run: only matches among the files already loaded are shown. Try again in {{seconds}} seconds.",
+      "retry": "Search again"
+    }
   },
   "actions": {
     "upload": "Upload",
@@ -117,6 +124,12 @@
     "stopped": {
       "title": "Uploads stopped",
       "message": "You left the folder or page. Unfinished uploads stopped: {{count}}. A file that had already been sent may still be stored."
+    },
+    "status": {
+      "queued": "queued",
+      "uploading": "uploading",
+      "completed": "completed",
+      "failed": "failed"
     }
   },
   "createFolder": {
@@ -127,12 +140,12 @@
     "success": "Folder created",
     "successMessage": "Folder \"{{folderName}}\" has been successfully created.",
     "failed": "Folder Creation Failed",
-    "rules": {
-      "header": "Folder names must:",
-      "dots": "not be \".\" or \"..\"",
-      "unique": "be unique",
-      "s3Chars": "only contain letters (a-z, A-Z), numbers (0-9), and these special characters: ! . - _ * ' ( ). Spaces are not allowed",
-      "localChars": "only contain letters (a-z, A-Z), numbers (0-9), dots (.), underscores (_), and hyphens (-). Spaces and special characters are not allowed"
+    "problems": {
+      "relative": "\".\" and \"..\" cannot be used as folder names.",
+      "emptyPart": "A folder name cannot be empty: remove the extra \"/\".",
+      "unsupported": "The name contains a character that cannot be stored.",
+      "backslash": "Local storage does not allow \"\\\" in names.",
+      "tooLong": "The name is too long."
     }
   },
   "delete": {
@@ -233,7 +246,8 @@
     "folderEmpty": "This folder is empty",
     "folderEmptyDescription": "Upload files or create folders to get started.",
     "noSearchResults": "No files match your search",
-    "noSearchResultsDescription": "No files or folders found matching \"{{searchText}}\"."
+    "noSearchResultsDescription": "No files or folders found matching \"{{searchText}}\".",
+    "noResultsSoFar": "No matches so far"
   },
   "tooltips": {
     "viewFile": "View this file.",
@@ -245,8 +259,7 @@
   "pagination": {
     "loadMore": "Load more",
     "loading": "Loading\u2026",
-    "moreAvailable": "more available",
-    "lastPage": "last page"
+    "moreAvailable": "more available"
   },
   "notes": {
     "fileViewerLimit": "File viewer is only enabled for files smaller than 1MB and supported types.",

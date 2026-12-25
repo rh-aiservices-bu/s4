@@ -57,13 +57,11 @@ const mockUploadDone = jest.fn();
 const mockUploadOn = jest.fn();
 const mockRemoveAllListeners = jest.fn();
 jest.mock('@aws-sdk/lib-storage', () => ({
-  Upload: jest.fn().mockImplementation(
-    (): Partial<AwsUpload> => ({
-      done: mockUploadDone,
-      on: mockUploadOn,
-      removeAllListeners: mockRemoveAllListeners,
-    }),
-  ),
+  Upload: jest.fn().mockImplementation((): Partial<AwsUpload> => ({
+    done: mockUploadDone,
+    on: mockUploadOn,
+    removeAllListeners: mockRemoveAllListeners,
+  })),
 }));
 // Note: Upload is mocked above, no need to import it here
 
@@ -690,6 +688,35 @@ describe('Object Routes', () => {
       const resPayload = JSON.parse(response.payload);
       expect(resPayload.error).toBe('AccessDenied');
       expect(resPayload.message).toBe('Upload access denied.');
+    });
+
+    it.each([
+      ['says that a name too long for the storage is the reason', 'я'.repeat(60), 400, 'KeyTooLong'],
+      ['passes on the failure for any other name', 'short.txt', 500, 'UnknownError'],
+    ])('%s', async (_label, name, status, code) => {
+      mockUploadDone.mockRejectedValueOnce(
+        new S3ServiceException({
+          name: 'UnknownError',
+          message: 'UnknownError',
+          $fault: 'server',
+          $metadata: { httpStatusCode: 500 },
+        }),
+      );
+      const boundary = 'boundary';
+
+      // A name in a URL can be as long as in the app
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const app: FastifyInstance = require('fastify')({ routerOptions: { maxParamLength: 2000 } });
+      await app.register(multipart);
+      await app.register(objectsRoutes);
+      const response = await app.inject({
+        method: 'POST',
+        url: `/upload/test-bucket/${Buffer.from(name).toString('base64url')}`,
+        payload: `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="f"\r\n\r\nx\r\n--${boundary}--\r\n`,
+        headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
+      });
+
+      expect([response.statusCode, response.json().error]).toEqual([status, code]);
     });
 
     // Note: More detailed tests for huggingface model import logic

@@ -41,7 +41,9 @@ List objects in a bucket with optional prefix filtering and pagination.
 
 - `maxKeys` - Maximum objects to return (default: 500, max: 2000)
 - `continuationToken` - Token for pagination
-- `q` - Search query (filename matching)
+- `q` - Search query, up to 1024 bytes of any text. It is compared with the names in the listed folder (not with
+  paths, so text with `/` matches nothing), ignoring case and whether an accent is composed or decomposed. Match
+  positions in `filter.matches` count in the composed (NFC) form of a name.
 - `mode` - Search mode: `startsWith` or `contains` (default: `contains`)
 - `autoBroaden` - Auto-switch to contains if startsWith returns no results (default: `false`)
 
@@ -100,6 +102,9 @@ curl "http://localhost:5000/api/objects/my-bucket?q=config&mode=contains" \
 
 - `startsWith` - Fast, matches beginning of filename
 - `contains` - Slower, scans multiple pages, rate-limited (5/min)
+
+A search answers for a part of a large folder: one `contains` request looks at up to 2,500 entries. While
+`isTruncated` is `true`, repeat the request with `nextContinuationToken` to search on, also when a page has no matches.
 
 ---
 

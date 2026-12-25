@@ -349,7 +349,7 @@ const rules = getBucketNameRules();
 ### Object/Folder Name Validation
 
 ```typescript
-import { validateS3ObjectName, getObjectNameRules, getFolderNameRules } from '@app/utils/validation';
+import { validateS3ObjectName, getFolderNameProblem, getObjectNameRules } from '@app/utils/validation';
 
 // Validate S3 object name
 const isValid = validateS3ObjectName('models/llama/config.json');
@@ -358,9 +358,11 @@ const isValid = validateS3ObjectName('models/llama/config.json');
 const isValidLocal = validateS3ObjectName('my-folder', 'local');
 const isValidS3 = validateS3ObjectName('my-folder', 's3');
 
+// Why a folder name cannot be used (null if it can): t(`createFolder.problems.${problem}`)
+const problem = getFolderNameProblem('файл (1)', 's3', 'parent/');
+
 // Get validation rules
 const objectRules = getObjectNameRules();
-const folderRules = getFolderNameRules('s3');
 ```
 
 ### Usage in Forms

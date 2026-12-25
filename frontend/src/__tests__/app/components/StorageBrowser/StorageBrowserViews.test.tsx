@@ -3,6 +3,7 @@
  * older one for the same, changes nothing, whichever action asked for it.
  */
 import React from 'react';
+import i18n from 'i18next';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, NavigateFunction, Route, Routes, useNavigate } from 'react-router-dom';
@@ -108,6 +109,8 @@ const requestsFor = (view: string) => requests.filter((request) => request.view 
 const latest = (view: string) => requestsFor(view).slice(-1)[0];
 const shows = (name: string) => screen.queryAllByText(name).length > 0;
 const rowsShown = () => screen.queryAllByRole('button', { name: /^(Delete|Download) / }).length;
+/** What rowsShown gives for these files: each once in the table and once in the cards */
+const rowsShownFor = (names: string[]) => names.length * 4;
 const go = (address: string) => act(() => void navigate(address));
 const sub = `/browse/aaa/${btoa('sub/')}`;
 
@@ -752,5 +755,183 @@ describe('a deletion that ends late', () => {
     await finish();
 
     expect(screen.getByRole('button', { name: 'Clear selection' })).toBeInTheDocument();
+  });
+});
+
+const tooSoon = () => Object.assign(new Error('429'), { response: { status: 429, data: { retryAfter: 42 } } });
+const warnings = () => jest.requireMock('@app/utils/notifications').notifyWarning.mock.calls.length;
+
+/** Types a search that the server does, and waits until it is asked */
+const serverSearch = async (text: string) => {
+  await userEvent.type(search(), text);
+  await waitFor(() => expect(latest('aaa/').query).toBe(text));
+};
+
+describe('a bucket search with more to search', () => {
+  const start = async () => {
+    await open({ names: ['same.txt'] });
+    await serverSearch('sam');
+    await latest('aaa/').answer(['sam-1.txt'], 'page-2');
+  };
+
+  it('says so, and goes on to the end without showing a file twice', async () => {
+    await start();
+    expect(screen.getByText(/Not all files have been searched yet/)).toBeInTheDocument();
+
+    await userEvent.click(loadMore() as HTMLElement);
+    expect([latest('aaa/').query, latest('aaa/').token]).toEqual(['sam', 'page-2']);
+    await latest('aaa/').answer(['sam-2.txt']);
+
+    expect(screen.getAllByRole('button', { name: 'Delete file sam-1.txt' }).length).toBeGreaterThan(0);
+    expect(rowsShown()).toBe(rowsShownFor(['sam-1.txt', 'sam-2.txt']));
+    expect(loadMore()).not.toBeInTheDocument();
+    expect(screen.queryByText(/Not all files/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the rows when the server refuses the next page for now', async () => {
+    await start();
+    await userEvent.click(loadMore() as HTMLElement);
+    service.listFiles.mockRejectedValueOnce(tooSoon());
+    await latest('aaa/').answer(['sam-2.txt'], 'page-3');
+
+    await userEvent.click(loadMore() as HTMLElement);
+
+    expect(await screen.findByText('Search limit reached')).toBeInTheDocument();
+    expect(screen.getByText(/in 42 seconds/)).toBeInTheDocument();
+    expect(rowsShown()).toBe(rowsShownFor(['sam-1.txt', 'sam-2.txt']));
+    expect(warnings()).toBe(0);
+    // And goes on from there later
+    await userEvent.click(loadMore() as HTMLElement);
+    expect(latest('aaa/').token).toBe('page-3');
+    expect(screen.queryByText('Search limit reached')).not.toBeInTheDocument();
+  });
+
+  it('does not say that nothing matches when the search was not run', async () => {
+    await open({ names: ['same.txt'] });
+    service.listFiles.mockRejectedValueOnce(tooSoon());
+
+    await userEvent.type(search(), 'qqq');
+
+    expect(await screen.findByText('Search limit reached')).toBeInTheDocument();
+    expect(screen.queryByText('No files match your search')).not.toBeInTheDocument();
+    expect(screen.getByText('No matches so far')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Search again' }));
+    expect(latest('aaa/').query).toBe('qqq');
+    await latest('aaa/').answer([]);
+    expect(screen.getByText('No files match your search')).toBeInTheDocument();
+  });
+
+  it('keeps the loaded files that match when a search is not run', async () => {
+    await open({ names: ['same.txt', 'other.txt'] });
+    service.listFiles.mockRejectedValueOnce(tooSoon());
+
+    await userEvent.type(search(), 'sam');
+
+    expect(await screen.findByText('Search limit reached')).toBeInTheDocument();
+    expect(shows('same.txt')).toBe(true);
+    expect(shows('other.txt')).toBe(false);
+  });
+
+  it('does not say that nothing matches while there is more to search', async () => {
+    await open({ names: ['same.txt'] });
+    await serverSearch('qqq');
+
+    await latest('aaa/').answer([], 'page-2');
+
+    expect(screen.getByText('No matches so far')).toBeInTheDocument();
+    expect(loadMore()).toBeInTheDocument();
+  });
+
+  it('keeps no rows of another folder when the search there is refused', async () => {
+    await open({ names: ['same.txt'] });
+    await serverSearch('sam');
+    await latest('aaa/').answer(['same.txt']);
+    service.listFiles.mockRejectedValueOnce(tooSoon());
+
+    await go(sub);
+
+    expect(await screen.findByText('Search limit reached')).toBeInTheDocument();
+    expect(shows('same.txt')).toBe(false);
+  });
+});
+
+describe('matching names', () => {
+  it('ignores how an accent is written', async () => {
+    await open({ names: ['cafe\u0301.txt'] });
+
+    await userEvent.type(search(), 'f\u00e9');
+
+    expect(screen.queryAllByRole('button', { name: /^Delete file caf/ }).length).toBeGreaterThan(0);
+  });
+
+  it('does not take every file of a folder whose name matches', async () => {
+    await open();
+    await go(sub);
+    await latest('aaa/sub/').answer(['one.txt']);
+
+    await userEvent.type(search(), 'su');
+
+    expect(shows('one.txt')).toBe(false);
+  });
+
+  it('says in local storage that only the loaded files are searched', async () => {
+    await open({ names: ['same.txt'] }, 'local');
+    service.listFiles.mockResolvedValue({ files: [entry('', 'same.txt')], totalCount: 3 });
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Files per page' }), '50');
+    await waitFor(() => expect(loadMore()).toHaveTextContent('more available'));
+
+    await userEvent.type(search(), 'qqq');
+
+    expect(screen.getByText(/Only the files loaded so far are searched/)).toBeInTheDocument();
+    expect(screen.getByText('No matches so far')).toBeInTheDocument();
+  });
+});
+
+describe('a new folder', () => {
+  const type = async (name: string) => {
+    await press('Create Folder');
+    await userEvent.type(within(await dialog()).getByRole('textbox'), name);
+  };
+
+  it.each([
+    ['Отчёты (2025) #1 100% +', 'Отчёты (2025) #1 100% +'],
+    ['日本語/café', '日本語/café'],
+    ['trailing/', 'trailing'],
+  ])('can be called %s', async (typed, path) => {
+    service.createDirectory.mockResolvedValue(undefined);
+    await open();
+    await type(typed);
+
+    await inDialog('Create');
+
+    expect(service.createDirectory).toHaveBeenCalledWith('aaa', path);
+  });
+
+  it.each([
+    ['..', /cannot be used as folder names/],
+    ['a//b', /cannot be empty/],
+    ['/a', /cannot be empty/],
+  ])('cannot be called %s, and the dialog says why', async (typed, message) => {
+    await open();
+
+    await type(typed);
+
+    const shown = within(await dialog());
+    expect(shown.getByText(message)).toBeInTheDocument();
+    expect(shown.getByRole('button', { name: 'Create' })).toBeDisabled();
+  });
+});
+
+describe('the status of an upload', () => {
+  it('is in the language of the page', async () => {
+    i18n.addResource('en', 'storage-browser', 'upload.status.completed', 'fertig');
+    service.uploadFile.mockResolvedValue(undefined);
+    await open();
+    await press('Upload Multiple Files');
+
+    await chooseFile('many.txt');
+
+    expect(await within(await dialog()).findByText('many.txt - fertig')).toBeInTheDocument();
+    i18n.addResource('en', 'storage-browser', 'upload.status.completed', 'completed');
   });
 });

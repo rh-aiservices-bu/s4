@@ -39,7 +39,14 @@
     "clear": "Borrar búsqueda",
     "deepSearchActive": "Búsqueda profunda activa... {{count}} página(s) adicional(es) escaneada(s)...",
     "cancel": "Cancelar",
-    "clientFiltering": "Filtrado del lado del cliente activo. Los resultados pueden estar incompletos. La búsqueda profunda se activará automáticamente si no se encuentran coincidencias."
+    "moreToSearch": "Aún no se han buscado todos los archivos. Puede haber más resultados.",
+    "loadedOnly": "Solo se busca en los archivos cargados hasta ahora. Seleccione \"Cargar más\" para seguir buscando.",
+    "limit": {
+      "title": "Se alcanzó el límite de búsquedas",
+      "nextPage": "Se muestran los archivos encontrados hasta ahora. Vuelva a probar \"Cargar más\" en {{seconds}} segundos.",
+      "firstPage": "La búsqueda no se ha ejecutado: solo se muestran coincidencias entre los archivos ya cargados. Inténtelo de nuevo en {{seconds}} segundos.",
+      "retry": "Buscar de nuevo"
+    }
   },
   "actions": {
     "upload": "Subir",
@@ -117,6 +124,12 @@
     "stopped": {
       "title": "Subidas detenidas",
       "message": "Ha salido de la carpeta o de la página. Subidas sin terminar detenidas: {{count}}. Un archivo ya enviado puede haberse guardado de todos modos."
+    },
+    "status": {
+      "queued": "en cola",
+      "uploading": "subiendo",
+      "completed": "completado",
+      "failed": "error"
     }
   },
   "createFolder": {
@@ -127,12 +140,12 @@
     "success": "Carpeta creada",
     "successMessage": "La carpeta \"{{folderName}}\" se ha creado correctamente.",
     "failed": "Error al crear la carpeta",
-    "rules": {
-      "header": "Los nombres de carpeta deben:",
-      "dots": "no ser «.» ni «..»",
-      "unique": "ser únicos",
-      "s3Chars": "contener solo letras (a-z, A-Z), números (0-9) y estos caracteres especiales: ! . - _ * ' ( ). Los espacios no están permitidos",
-      "localChars": "contener solo letras (a-z, A-Z), números (0-9), puntos (.), guiones bajos (_) y guiones (-). Los espacios y caracteres especiales no están permitidos"
+    "problems": {
+      "relative": "\".\" y \"..\" no se pueden usar como nombres de carpeta.",
+      "emptyPart": "El nombre de una carpeta no puede estar vacío: quite la \"/\" sobrante.",
+      "unsupported": "El nombre contiene un carácter que no se puede almacenar.",
+      "backslash": "El almacenamiento local no permite \"\\\" en los nombres.",
+      "tooLong": "El nombre es demasiado largo."
     }
   },
   "delete": {
@@ -233,7 +246,8 @@
     "folderEmpty": "Esta carpeta está vacía",
     "folderEmptyDescription": "Suba archivos o cree carpetas para comenzar.",
     "noSearchResults": "Ningún archivo coincide con su búsqueda",
-    "noSearchResultsDescription": "No se encontraron archivos o carpetas que coincidan con \"{{searchText}}\"."
+    "noSearchResultsDescription": "No se encontraron archivos o carpetas que coincidan con \"{{searchText}}\".",
+    "noResultsSoFar": "Sin coincidencias por ahora"
   },
   "tooltips": {
     "viewFile": "Ver este archivo.",
@@ -245,8 +259,7 @@
   "pagination": {
     "loadMore": "Cargar más",
     "loading": "Cargando…",
-    "moreAvailable": "más disponibles",
-    "lastPage": "última página"
+    "moreAvailable": "más disponibles"
   },
   "notes": {
     "fileViewerLimit": "El visor de archivos solo está habilitado para archivos menores de 1 MB y tipos compatibles.",

@@ -172,6 +172,9 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     reply.send(payload);
   };
 
+  // Names are compared whatever their case, and whether an accent is one character or two
+  const foldName = (name: string): string => name.toLowerCase().normalize('NFC');
+
   const applyFilter = (
     Contents: any[] | undefined,
     CommonPrefixes: any[] | undefined,
@@ -180,8 +183,8 @@ export default async (fastify: FastifyInstance): Promise<void> => {
   ) => {
     const matchFn =
       mode === 'startsWith'
-        ? (text: string) => text.toLowerCase().startsWith(qLower)
-        : (text: string) => text.toLowerCase().includes(qLower);
+        ? (text: string) => foldName(text).startsWith(qLower)
+        : (text: string) => foldName(text).includes(qLower);
 
     const filteredObjects = Contents?.filter((o) => {
       const key: string = o.Key || '';
@@ -199,7 +202,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
   const computeMatchRanges = (leaf: string, qLower: string): [number, number][] => {
     const ranges: [number, number][] = [];
     if (!qLower) return ranges;
-    const leafLower = leaf.toLowerCase();
+    const leafLower = foldName(leaf);
     let idx = 0;
     while (idx <= leafLower.length) {
       const found = leafLower.indexOf(qLower, idx);
@@ -246,49 +249,56 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     mode: 'startsWith' | 'contains' = 'contains',
   ) => {
     let nextToken: string | undefined = continuationToken || undefined;
-    let aggregatedObjects: any[] = [];
+    const aggregatedObjects: any[] = [];
     const aggregatedPrefixes: any[] = [];
     let underlyingTruncated = false;
     let lastUnderlyingToken: string | undefined = undefined;
     let pagesScanned = 0;
+    let limitReached = false;
 
-    while (pagesScanned < MAX_CONTAINS_SCAN_PAGES) {
-      const page = await s3Client.send(
+    const listPage = (token: string | undefined, maxKeys: number) =>
+      s3Client.send(
         new ListObjectsV2Command({
           Bucket: bucketName,
           Delimiter: '/',
           Prefix: decoded_prefix || undefined,
-          ContinuationToken: nextToken,
-          MaxKeys: DEFAULT_MAX_KEYS,
+          ContinuationToken: token,
+          MaxKeys: maxKeys,
         }),
       );
+
+    while (pagesScanned < MAX_CONTAINS_SCAN_PAGES) {
+      let page = await listPage(nextToken, DEFAULT_MAX_KEYS);
+      let { filteredObjects, filteredPrefixes } = applyFilter(page.Contents, page.CommonPrefixes, qLower, mode);
+      const room = effectiveMaxKeys - aggregatedObjects.length;
+      // The token can only stand after a whole page, so a match cut off here would never be found.
+      // Ask for a page that fits instead.
+      if ((filteredObjects?.length ?? 0) > room) {
+        page = await listPage(nextToken, room);
+        ({ filteredObjects, filteredPrefixes } = applyFilter(page.Contents, page.CommonPrefixes, qLower, mode));
+        limitReached = true;
+      }
       pagesScanned += 1;
-      const { filteredObjects, filteredPrefixes } = applyFilter(page.Contents, page.CommonPrefixes, qLower, mode);
       if (filteredObjects) aggregatedObjects.push(...filteredObjects);
       if (filteredPrefixes) aggregatedPrefixes.push(...filteredPrefixes);
       underlyingTruncated = !!page.IsTruncated;
       lastUnderlyingToken = page.NextContinuationToken || undefined;
 
-      if (aggregatedObjects.length >= effectiveMaxKeys) break; // reached collection goal
+      if (limitReached || aggregatedObjects.length >= effectiveMaxKeys) break; // reached collection goal
       if (!underlyingTruncated || !page.NextContinuationToken) break; // exhausted bucket
       nextToken = page.NextContinuationToken;
     }
 
-    if (aggregatedObjects.length > effectiveMaxKeys) {
-      aggregatedObjects = aggregatedObjects.slice(0, effectiveMaxKeys);
-    }
-
     let scanStoppedReason: 'maxKeysReached' | 'bucketExhausted' | 'scanCap';
-    if (pagesScanned >= MAX_CONTAINS_SCAN_PAGES && underlyingTruncated && aggregatedObjects.length < effectiveMaxKeys) {
-      scanStoppedReason = 'scanCap';
-    } else if (aggregatedObjects.length >= effectiveMaxKeys) {
+    if (limitReached || aggregatedObjects.length >= effectiveMaxKeys) {
       scanStoppedReason = 'maxKeysReached';
+    } else if (underlyingTruncated) {
+      scanStoppedReason = 'scanCap';
     } else {
       scanStoppedReason = 'bucketExhausted';
     }
 
-    const morePossible =
-      underlyingTruncated && (aggregatedObjects.length >= effectiveMaxKeys || scanStoppedReason === 'scanCap');
+    const morePossible = underlyingTruncated;
     const responseToken = morePossible ? lastUnderlyingToken || null : null;
 
     return {
@@ -377,7 +387,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       return;
     }
 
-    const qLower = (q as string).toLowerCase();
+    const qLower = foldName(q as string);
 
     if (requestedMode === 'startsWith') {
       try {
@@ -881,6 +891,15 @@ export default async (fastify: FastifyInstance): Promise<void> => {
           await reply.code(HttpStatus.CLIENT_CLOSED_REQUEST).send({
             error: 'AbortError',
             message: 'Upload aborted',
+          });
+        } else if (e?.$metadata?.httpStatusCode === 500 && encodeURIComponent(key).length > 240) {
+          // The built-in engine stores a key as one file name, percent-encoded, of at most 255
+          // bytes, and answers a longer one with an error that says nothing
+          await reply.code(HttpStatus.BAD_REQUEST).send({
+            error: 'KeyTooLong',
+            message:
+              'The storage could not store a name this long. Use shorter names or fewer folder levels. ' +
+              'Characters other than letters a-z, digits and - _ . count several times.',
           });
         } else if (e instanceof EarlierUploadPendingError) {
           await reply.code(HttpStatus.SERVICE_UNAVAILABLE).send({ error: e.name, message: e.message });

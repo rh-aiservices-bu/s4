@@ -109,11 +109,13 @@ Cancelling, removing a file or closing the multiple upload dialog stops the uplo
 ### Creating Folders
 
 1. Click the **Create Folder** button in the toolbar
-2. Enter a folder name following these rules:
-   - Cannot be empty
-   - Cannot be `.` or `..`
-   - Cannot start with `../`
-   - Cannot contain null characters
+2. Enter a folder name. It can be in any language and hold spaces and special characters, and `a/b` makes a
+   folder inside a folder. These are refused:
+   - empty names, such as a leading or double `/`
+   - `.` and `..`
+   - backslashes, in local storage
+   - names that are too long (in the built-in S3 storage the whole path is limited to about 245 characters, and
+     non-Latin letters and spaces count several times)
 3. Click **Create** to create the folder
 
 ### Deleting Files and Folders
@@ -238,13 +240,13 @@ S4 can call a webhook (HTTP POST) when objects in a bucket are created or remove
 2. Click the bell icon of the bucket
 3. Click **Add Notification** to open the form, and fill it in:
 
-| Field                  | Description                                                                             |
-| ---------------------- | --------------------------------------------------------------------------------------- |
-| **Endpoint URL**       | HTTP or HTTPS URL, reachable from the S4 container. No user name or password.            |
-| **Verify certificate** | Shown for `https://`. On by default; turning it off is insecure.                         |
-| **Events**             | All creations and all removals (default), or single ones: put, copy, multipart, delete   |
-| **Key prefix filter**  | (Optional) Only object keys starting with this text                                      |
-| **Key suffix filter**  | (Optional) Only object keys ending with this text                                        |
+| Field                  | Description                                                                            |
+| ---------------------- | -------------------------------------------------------------------------------------- |
+| **Endpoint URL**       | HTTP or HTTPS URL, reachable from the S4 container. No user name or password.          |
+| **Verify certificate** | Shown for `https://`. On by default; turning it off is insecure.                       |
+| **Events**             | All creations and all removals (default), or single ones: put, copy, multipart, delete |
+| **Key prefix filter**  | (Optional) Only object keys starting with this text                                    |
+| **Key suffix filter**  | (Optional) Only object keys ending with this text                                      |
 
 4. Click the **Add Notification** button below the form
 

@@ -62,7 +62,8 @@ import apiClient from '@app/utils/apiClient';
 import * as React from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { notifyError, notifyInfo, notifySuccess, notifyWarning } from '@app/utils/notifications';
-import { validateS3ObjectName } from '@app/utils/validation';
+import { folderPath, getFolderNameProblem } from '@app/utils/validation';
+import { foldName } from '@app/utils/search';
 import DocumentRenderer from '../DocumentRenderer/DocumentRenderer';
 import FileDetailsModal from './FileDetailsModal';
 import { ExtendedFile, UploadedFile } from './storageBrowserTypes';
@@ -333,15 +334,22 @@ const StorageBrowser: React.FC = () => {
   viewRef.current = viewKey;
   const searchRef = React.useRef<{ q: string; mode: 'startsWith' | 'contains' } | undefined>(undefined);
   searchRef.current = serverSearchActive ? { q: searchObjectText, mode: searchMode } : undefined;
-  // The search that the newest first page was asked with
+  // The search that the newest first page was asked with, and the one that the rows are from
+  const requestedSearch = React.useRef(searchRef.current);
   const listedSearch = React.useRef(searchRef.current);
+  // The view that the rows in state belong to
+  const rowsView = React.useRef<string | null>(null);
 
   // Pagination state
   const [listedFiles, setFiles] = React.useState<FileEntry[]>([]);
   const [listedDirectories, setDirectories] = React.useState<FileEntry[]>([]);
   // The location and folder that the two lists belong to. Rows of another one are never shown.
   const [listedView, setListedView] = React.useState<string | null>(null);
-  const isInitialLoading = listedView !== viewKey;
+  // Between asking for the results of another search and their arrival
+  const [isSearching, setIsSearching] = React.useState(false);
+  const isInitialLoading = listedView !== viewKey || isSearching;
+  // Set when the server has refused a search for coming too soon after others
+  const [searchLimit, setSearchLimit] = React.useState<{ seconds: number; isNextPage: boolean } | null>(null);
   const files = isInitialLoading ? [] : listedFiles;
   const directories = isInitialLoading ? [] : listedDirectories;
   const [paginationToken, setPaginationToken] = React.useState<string | null>(null);
@@ -356,6 +364,7 @@ const StorageBrowser: React.FC = () => {
   React.useEffect(() => {
     setAutoPages(0);
     setAutoLoadStopped(false);
+    setSearchLimit(null);
   }, [searchObjectText, searchMode, viewKey]);
 
   // Counts the loads of a first page, so that only the answer to the newest one is used
@@ -390,8 +399,9 @@ const StorageBrowser: React.FC = () => {
       if (!appendResults) listRequest.current.pending = true;
       const isOutdated = () => !isMounted.current || view !== viewRef.current || request !== listRequest.current.newest;
       // A next page belongs to the search of the first one
-      if (!appendResults) listedSearch.current = searchRef.current;
-      const search = listedSearch.current;
+      if (!appendResults) requestedSearch.current = searchRef.current;
+      const search = appendResults ? listedSearch.current : requestedSearch.current;
+      setSearchLimit(null);
 
       try {
         const offset = appendResults ? paginationOffsetRef.current : 0;
@@ -439,27 +449,48 @@ const StorageBrowser: React.FC = () => {
           setDirectories(dirEntries);
           setFiles(fileEntries);
           setListedView(view);
+          setIsSearching(false);
+          rowsView.current = view;
+          listedSearch.current = search;
           listRequest.current.pending = false;
         }
         return true;
       } catch (error: unknown) {
-        const err = error as { name?: string; response?: { data?: { message?: string } } };
+        const err = error as {
+          name?: string;
+          response?: { status?: number; data?: { message?: string; retryAfter?: number } };
+        };
         if (isOutdated() || err.name === 'AbortError' || err.name === 'CanceledError') {
           return false;
         }
 
         console.error('[refreshFiles] Failed:', error);
-        notifyWarning(
-          t('notifications.errorLoadingFiles.title'),
-          err.response?.data?.message || t('notifications.errorLoadingFiles.message'),
-        );
-
         setAutoLoadStopped(true);
+        // Only searches that are refused for now are worth another try: the rows stay
+        const isRefused = !!search && err.response?.status === 429;
+        if (isRefused) {
+          setSearchLimit({ seconds: err.response?.data?.retryAfter ?? 60, isNextPage: appendResults });
+        } else {
+          notifyWarning(
+            t('notifications.errorLoadingFiles.title'),
+            err.response?.data?.message || t('notifications.errorLoadingFiles.message'),
+          );
+        }
+
         // A next page that failed takes nothing from the pages before it
         if (!appendResults) {
-          setDirectories([]);
-          setFiles([]);
+          if (!isRefused || rowsView.current !== view) {
+            setDirectories([]);
+            setFiles([]);
+            rowsView.current = view;
+          }
+          // The pages that are left belong to another search than this one
+          if (!isRefused || JSON.stringify(search) !== JSON.stringify(listedSearch.current)) {
+            setPaginationToken(null);
+            setIsTruncated(false);
+          }
           setListedView(view);
+          setIsSearching(false);
           listRequest.current.pending = false;
         }
         return false;
@@ -488,6 +519,7 @@ const StorageBrowser: React.FC = () => {
 
     if (!selectedLocation.available) {
       console.warn('[StorageBrowser] Location unavailable, showing empty view');
+      setIsSearching(false);
       setDirectories([]);
       setFiles([]);
       setListedView(viewKey);
@@ -512,12 +544,10 @@ const StorageBrowser: React.FC = () => {
   React.useEffect(() => {
     if (!selectedLocation?.available || selectedLocation.id !== locationId) return;
     const reload = () => {
-      if (JSON.stringify(listedSearch.current) === serverSearch) return;
-      setPaginationToken(null);
+      if (JSON.stringify(requestedSearch.current) === serverSearch) return;
       paginationOffsetRef.current = 0;
       setPaginationOffset(0);
-      setIsTruncated(false);
-      setListedView(null);
+      setIsSearching(true);
       refreshFiles(selectedLocation, path);
     };
     if (!serverSearchActive) {
@@ -534,19 +564,10 @@ const StorageBrowser: React.FC = () => {
     size: t('table.columns.size'),
   };
 
-  // Filter files by name and path
-  const filteredFiles = files.filter(
-    (file) =>
-      file.name.toLowerCase().includes(searchObjectText.toLowerCase()) ||
-      file.path.toLowerCase().includes(searchObjectText.toLowerCase()),
-  );
-
-  // Filter directories by name and path
-  const filteredDirectories = directories.filter(
-    (dir) =>
-      dir.name.toLowerCase().includes(searchObjectText.toLowerCase()) ||
-      dir.path.toLowerCase().includes(searchObjectText.toLowerCase()),
-  );
+  // Filter by name, as the server does: a match in the path would take every row of a folder
+  const foldedSearch = foldName(searchObjectText);
+  const filteredFiles = files.filter((file) => foldName(file.name).includes(foldedSearch));
+  const filteredDirectories = directories.filter((dir) => foldName(dir.name).includes(foldedSearch));
 
   // Sorting state
   const [activeSortIndex, setActiveSortIndex] = React.useState<number | null>(null);
@@ -1684,7 +1705,9 @@ const StorageBrowser: React.FC = () => {
       Folder creation
     */
   const [newFolderName, setNewFolderName] = React.useState('');
-  const [newFolderNameRulesVisibility, setNewFolderNameRulesVisibility] = React.useState(false);
+  const newFolderProblem = newFolderName
+    ? getFolderNameProblem(newFolderName, selectedLocation?.type, currentPath)
+    : null;
 
   const [isCreateFolderModalOpen, setIsCreateFolderModalOpen] = React.useState(false);
   const handleCreateFolderModalToggle = (_event: KeyboardEvent | React.MouseEvent) => {
@@ -1692,30 +1715,14 @@ const StorageBrowser: React.FC = () => {
   };
 
   // Validate folder name using centralized validation utility
-  const validateFolderName = (folderName: string, storageType?: 's3' | 'local'): boolean => {
-    return validateS3ObjectName(folderName, storageType);
-  };
-
-  React.useEffect(() => {
-    if (newFolderName.length > 0) {
-      setNewFolderNameRulesVisibility(!validateFolderName(newFolderName, selectedLocation?.type));
-    } else {
-      setNewFolderNameRulesVisibility(false);
-    }
-  }, [newFolderName, selectedLocation?.type]);
-
   const handleNewFolderCreate = async () => {
-    if (!validateFolderName(newFolderName, selectedLocation?.type)) {
+    if (!newFolderName || newFolderProblem) {
       return;
     }
 
     try {
       // Properly join path with separator to avoid concatenating folder names
-      const newPath = currentPath
-        ? currentPath.endsWith('/')
-          ? currentPath + newFolderName
-          : currentPath + '/' + newFolderName
-        : newFolderName;
+      const newPath = folderPath(currentPath, newFolderName);
       await storageService.createDirectory(locationId!, newPath);
 
       notifySuccess(t('createFolder.success'), t('createFolder.successMessage', { folderName: newFolderName }));
@@ -2161,12 +2168,21 @@ const StorageBrowser: React.FC = () => {
 
   React.useEffect(() => {
     if (!isAutoLoading || isLoadingMore) return;
-    // The server limits its searches; otherwise only the first page waits, for the typing to end
-    const delay = serverSearchActive ? 1500 : autoPages === 0 ? 1000 : 10;
+    // The server limits its "contains" searches; otherwise only the first page waits, for the typing to end
+    const delay = serverSearchActive && searchMode === 'contains' ? 1500 : autoPages === 0 ? 1000 : 10;
     const timer = setTimeout(handleLoadMore, delay);
     return () => clearTimeout(timer);
     // listedFiles: a list loaded again may have the same token, and has to be searched on all the same
-  }, [isAutoLoading, isLoadingMore, serverSearchActive, autoPages, searchObjectText, listedFiles, handleLoadMore]);
+  }, [
+    isAutoLoading,
+    isLoadingMore,
+    serverSearchActive,
+    searchMode,
+    autoPages,
+    searchObjectText,
+    listedFiles,
+    handleLoadMore,
+  ]);
 
   // Map items to mobile card format
   const mobileCardItems: MobileCardItem[] = React.useMemo(() => {
@@ -2604,10 +2620,16 @@ const StorageBrowser: React.FC = () => {
               </Card>
             ) : filteredDirectories.length === 0 && filteredFiles.length === 0 && searchObjectText ? (
               <Card component="div">
-                <EmptyState icon={SearchIcon} titleText={t('emptyState.noSearchResults')}>
-                  <EmptyStateBody>
-                    {t('emptyState.noSearchResultsDescription', { searchText: searchObjectText })}
-                  </EmptyStateBody>
+                {/* "No files match" only once everything has been searched */}
+                <EmptyState
+                  icon={SearchIcon}
+                  titleText={t(isTruncated || searchLimit ? 'emptyState.noResultsSoFar' : 'emptyState.noSearchResults')}
+                >
+                  {!isTruncated && !searchLimit && (
+                    <EmptyStateBody>
+                      {t('emptyState.noSearchResultsDescription', { searchText: searchObjectText })}
+                    </EmptyStateBody>
+                  )}
                   <EmptyStateFooter>
                     <Button variant="secondary" onClick={() => setSearchObjectText('')}>
                       {t('search.clear')}
@@ -2824,7 +2846,21 @@ const StorageBrowser: React.FC = () => {
               </Card>
             )}
             {/* Pagination Controls */}
-            {isTruncated && !serverSearchActive && (
+            {searchLimit && !isInitialLoading && (
+              <Alert variant="warning" isInline title={t('search.limit.title')} className="pf-u-margin-top-md">
+                <p>
+                  {t(searchLimit.isNextPage ? 'search.limit.nextPage' : 'search.limit.firstPage', {
+                    seconds: searchLimit.seconds,
+                  })}
+                </p>
+                {!searchLimit.isNextPage && (
+                  <Button variant="link" isInline onClick={reloadFiles}>
+                    {t('search.limit.retry')}
+                  </Button>
+                )}
+              </Alert>
+            )}
+            {isTruncated && !isInitialLoading && (
               <Flex direction={{ default: 'row' }} className="pf-u-margin-top-md">
                 <FlexItem>
                   <Button
@@ -2835,7 +2871,7 @@ const StorageBrowser: React.FC = () => {
                   >
                     {isLoadingMore
                       ? t('pagination.loading')
-                      : `${t('pagination.loadMore')} (${paginationToken ? t('pagination.moreAvailable') : t('pagination.lastPage')})`}
+                      : `${t('pagination.loadMore')} (${t('pagination.moreAvailable')})`}
                   </Button>
                 </FlexItem>
               </Flex>
@@ -2853,10 +2889,12 @@ const StorageBrowser: React.FC = () => {
                 </FlexItem>
               </Flex>
             )}
-            {!serverSearchActive && searchObjectText.length >= 3 && isTruncated && (
+            {searchObjectText && isTruncated && !isInitialLoading && !deepSearchActive && (
               <Flex direction={{ default: 'column' }} className="pf-u-margin-top-md">
                 <FlexItem>
-                  <Content component={ContentVariants.p}>{t('search.clientFiltering')}</Content>
+                  <Content component={ContentVariants.p}>
+                    {t(serverSearchActive ? 'search.moreToSearch' : 'search.loadedOnly')}
+                  </Content>
                 </FlexItem>
               </Flex>
             )}
@@ -3033,7 +3071,7 @@ const StorageBrowser: React.FC = () => {
           <Form
             onSubmit={(event) => {
               event.preventDefault();
-              if (newFolderName.length > 0 && !newFolderNameRulesVisibility) {
+              if (newFolderName.length > 0 && !newFolderProblem) {
                 handleNewFolderCreate();
               }
             }}
@@ -3051,36 +3089,27 @@ const StorageBrowser: React.FC = () => {
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') {
                     event.preventDefault();
-                    if (newFolderName.length > 0 && !newFolderNameRulesVisibility) {
+                    if (newFolderName.length > 0 && !newFolderProblem) {
                       handleNewFolderCreate();
                     }
                   }
                 }}
-                validated={newFolderNameRulesVisibility ? 'error' : 'default'}
+                validated={newFolderProblem ? 'error' : 'default'}
               />
             </FormGroup>
           </Form>
-          <Content hidden={!newFolderNameRulesVisibility}>
+          {newFolderProblem && (
             <Content component={ContentVariants.small} className="bucket-name-rules">
-              {t('createFolder.rules.header')}
-              <ul>
-                <li>{t('createFolder.rules.unique')}</li>
-                <li>{t('createFolder.rules.dots')}</li>
-                <li>
-                  {selectedLocation?.type === 's3'
-                    ? t('createFolder.rules.s3Chars')
-                    : t('createFolder.rules.localChars')}
-                </li>
-              </ul>
+              {t(`createFolder.problems.${newFolderProblem}`)}
             </Content>
-          </Content>
+          )}
         </ModalBody>
         <ModalFooter>
           <Button
             key="create"
             variant="primary"
             onClick={handleNewFolderCreate}
-            isDisabled={newFolderName.length < 1 || newFolderNameRulesVisibility}
+            isDisabled={newFolderName.length < 1 || !!newFolderProblem}
           >
             {tCommon('common.actions.create')}
           </Button>
@@ -3283,25 +3312,25 @@ const StorageBrowser: React.FC = () => {
                   const uploadedFile = uploadedFiles.find((f) => f.path === file.path);
                   const status =
                     uploadedFile?.loadResult === 'success'
-                      ? 'completed'
+                      ? t('upload.status.completed')
                       : uploadedFile?.loadResult === 'danger'
-                        ? 'failed'
+                        ? t('upload.status.failed')
                         : uploadPercentages[progressKey]?.waiting
                           ? t('upload.waiting')
                           : progressValue > 0
-                            ? 'uploading'
-                            : 'queued';
+                            ? t('upload.status.uploading')
+                            : t('upload.status.queued');
 
                   return (
                     <MultipleFileUploadStatusItem
                       file={file}
                       key={file.path}
-                      fileName={file.path + (status ? ' - ' + status : '')}
+                      fileName={`${file.path} - ${status}`}
                       onClearClick={() => handleRemoveFile(file.path)}
                       progressHelperText={createHelperText(file)}
                       customFileHandler={() => {}}
                       progressValue={progressValue}
-                      progressVariant={status === 'completed' ? 'success' : undefined}
+                      progressVariant={uploadedFile?.loadResult === 'success' ? 'success' : undefined}
                     />
                   );
                 })}

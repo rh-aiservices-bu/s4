@@ -28,7 +28,7 @@
   },
   "search": {
     "placeholder": "搜索文件和文件夹",
-    "filterPlaceholder": "筛选文件（至少3个字符进行服务端搜索）…",
+    "filterPlaceholder": "筛选文件（至少3个字符进行服务端搜索）\u2026",
     "mode": {
       "contains": "包含",
       "startsWith": "开头为"
@@ -39,7 +39,14 @@
     "clear": "清除搜索",
     "deepSearchActive": "深度搜索进行中... 已扫描 {{count}} 个额外页面...",
     "cancel": "取消",
-    "clientFiltering": "客户端筛选已启用。结果可能不完整。如果未找到匹配项，将自动触发深度搜索。"
+    "moreToSearch": "尚未搜索完所有文件，可能还有更多结果。",
+    "loadedOnly": "仅搜索目前已加载的文件。选择\"加载更多\"可继续搜索。",
+    "limit": {
+      "title": "已达到搜索次数上限",
+      "nextPage": "显示目前找到的文件。请在 {{seconds}} 秒后再次尝试\"加载更多\"。",
+      "firstPage": "搜索尚未执行：仅显示已加载文件中的匹配项。请在 {{seconds}} 秒后重试。",
+      "retry": "重新搜索"
+    }
   },
   "actions": {
     "upload": "上传",
@@ -117,6 +124,12 @@
     "stopped": {
       "title": "上传已停止",
       "message": "您离开了文件夹或页面。已停止的未完成上传数：{{count}}。已发送完毕的文件仍可能已被存储。"
+    },
+    "status": {
+      "queued": "排队中",
+      "uploading": "上传中",
+      "completed": "已完成",
+      "failed": "失败"
     }
   },
   "createFolder": {
@@ -127,12 +140,12 @@
     "success": "文件夹已创建",
     "successMessage": "文件夹 \"{{folderName}}\" 已成功创建。",
     "failed": "文件夹创建失败",
-    "rules": {
-      "header": "文件夹名称要求：",
-      "dots": "不能是“.”或“..”",
-      "unique": "必须唯一",
-      "s3Chars": "只能包含字母（a-z、A-Z）、数字（0-9）和以下特殊字符：! . - _ * ' ( )。不允许使用空格",
-      "localChars": "只能包含字母（a-z、A-Z）、数字（0-9）、点（.）、下划线（_）和连字符（-）。不允许使用空格和特殊字符"
+    "problems": {
+      "relative": "\".\" 和 \"..\" 不能用作文件夹名称。",
+      "emptyPart": "文件夹名称不能为空：请删除多余的 \"/\"。",
+      "unsupported": "名称中包含无法存储的字符。",
+      "backslash": "本地存储不允许在名称中使用 \"\\\"。",
+      "tooLong": "名称过长。"
     }
   },
   "delete": {
@@ -233,7 +246,8 @@
     "folderEmpty": "此文件夹为空",
     "folderEmptyDescription": "上传文件或创建文件夹以开始使用。",
     "noSearchResults": "没有匹配搜索的文件",
-    "noSearchResultsDescription": "未找到与\u201c{{searchText}}\u201d匹配的文件或文件夹。"
+    "noSearchResultsDescription": "未找到与“{{searchText}}”匹配的文件或文件夹。",
+    "noResultsSoFar": "暂无匹配项"
   },
   "tooltips": {
     "viewFile": "查看此文件。",
@@ -245,8 +259,7 @@
   "pagination": {
     "loadMore": "加载更多",
     "loading": "加载中\u2026",
-    "moreAvailable": "还有更多",
-    "lastPage": "最后一页"
+    "moreAvailable": "还有更多"
   },
   "notes": {
     "fileViewerLimit": "文件查看器仅对小于 1MB 的文件和受支持的类型启用。",

@@ -519,7 +519,7 @@ getBucketNameRules(): string[]
 ```typescript
 validateS3ObjectName(name: string, storageType?: 'local' | 's3'): boolean
 getObjectNameRules(): string[]
-getFolderNameRules(storageType: 'local' | 's3'): string[]
+getFolderNameProblem(name: string, storageType?: 'local' | 's3', parent?: string): FolderNameProblem | null
 ```
 
 **AWS-Compliant Rules**:

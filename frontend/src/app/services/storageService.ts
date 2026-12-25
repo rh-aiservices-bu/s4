@@ -542,9 +542,11 @@ class StorageService {
         });
         assertUploaded(typeof response.data?.message === 'string');
       } else {
-        // Local storage requires base64-encoded paths
-        const encodedPath = base64Encode(path);
-        await apiClient.post(`/local/directories/${locationId}/${encodedPath}`);
+        // The server creates one level at a time: it refuses a folder whose parent is missing
+        const parts = path.split('/').filter(Boolean);
+        for (let depth = 1; depth <= parts.length; depth++) {
+          await apiClient.post(`/local/directories/${locationId}/${base64Encode(parts.slice(0, depth).join('/'))}`);
+        }
       }
     } catch (error) {
       console.error(`Failed to create directory ${locationId}/${path}:`, error);

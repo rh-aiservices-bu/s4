@@ -39,7 +39,14 @@
     "clear": "Suche löschen",
     "deepSearchActive": "Tiefensuche aktiv... {{count}} zusätzliche Seite(n) durchsucht...",
     "cancel": "Abbrechen",
-    "clientFiltering": "Clientseitige Filterung aktiv. Ergebnisse können unvollständig sein. Tiefensuche wird automatisch ausgelöst, wenn keine Treffer gefunden werden."
+    "moreToSearch": "Noch wurden nicht alle Dateien durchsucht. Es kann weitere Ergebnisse geben.",
+    "loadedOnly": "Nur die bisher geladenen Dateien werden durchsucht. Wählen Sie „Mehr laden\", um weiter zu suchen.",
+    "limit": {
+      "title": "Suchlimit erreicht",
+      "nextPage": "Die bisher gefundenen Dateien werden angezeigt. Versuchen Sie „Mehr laden\" in {{seconds}} Sekunden erneut.",
+      "firstPage": "Die Suche wurde nicht ausgeführt: Angezeigt werden nur Treffer unter den bereits geladenen Dateien. Versuchen Sie es in {{seconds}} Sekunden erneut.",
+      "retry": "Erneut suchen"
+    }
   },
   "actions": {
     "upload": "Hochladen",
@@ -117,6 +124,12 @@
     "stopped": {
       "title": "Hochladen angehalten",
       "message": "Sie haben den Ordner oder die Seite verlassen. Angehaltene, nicht abgeschlossene Uploads: {{count}}. Eine bereits gesendete Datei ist möglicherweise trotzdem gespeichert."
+    },
+    "status": {
+      "queued": "in Warteschlange",
+      "uploading": "wird hochgeladen",
+      "completed": "abgeschlossen",
+      "failed": "fehlgeschlagen"
     }
   },
   "createFolder": {
@@ -127,12 +140,12 @@
     "success": "Ordner erstellt",
     "successMessage": "Ordner \"{{folderName}}\" wurde erfolgreich erstellt.",
     "failed": "Ordnererstellung fehlgeschlagen",
-    "rules": {
-      "header": "Ordnernamen müssen:",
-      "dots": "nicht „.“ oder „..“ lauten",
-      "unique": "einzigartig sein",
-      "s3Chars": "nur Buchstaben (a-z, A-Z), Ziffern (0-9) und diese Sonderzeichen enthalten: ! . - _ * ' ( ). Leerzeichen sind nicht erlaubt",
-      "localChars": "nur Buchstaben (a-z, A-Z), Ziffern (0-9), Punkte (.), Unterstriche (_) und Bindestriche (-) enthalten. Leerzeichen und Sonderzeichen sind nicht erlaubt"
+    "problems": {
+      "relative": "„.\" und „..\" können nicht als Ordnernamen verwendet werden.",
+      "emptyPart": "Ein Ordnername darf nicht leer sein: Entfernen Sie den überzähligen „/\".",
+      "unsupported": "Der Name enthält ein Zeichen, das nicht gespeichert werden kann.",
+      "backslash": "Der lokale Speicher erlaubt kein „\\\" in Namen.",
+      "tooLong": "Der Name ist zu lang."
     }
   },
   "delete": {
@@ -169,7 +182,7 @@
     "huggingface": {
       "title": "Modell von Hugging Face importieren",
       "modelId": "Modell-ID",
-      "modelIdPlaceholder": "z.\u00a0B. meta-llama/Meta-Llama-3-8B",
+      "modelIdPlaceholder": "z. B. meta-llama/Meta-Llama-3-8B",
       "token": "HuggingFace Token (optional)",
       "tokenPlaceholder": "hf_...",
       "destination": "Ziel",
@@ -233,7 +246,8 @@
     "folderEmpty": "Dieser Ordner ist leer",
     "folderEmptyDescription": "Laden Sie Dateien hoch oder erstellen Sie Ordner, um zu beginnen.",
     "noSearchResults": "Keine Dateien entsprechen Ihrer Suche",
-    "noSearchResultsDescription": "Keine Dateien oder Ordner gefunden, die \u201E{{searchText}}\u201C entsprechen."
+    "noSearchResultsDescription": "Keine Dateien oder Ordner gefunden, die „{{searchText}}“ entsprechen.",
+    "noResultsSoFar": "Bisher keine Treffer"
   },
   "tooltips": {
     "viewFile": "Diese Datei anzeigen.",
@@ -245,8 +259,7 @@
   "pagination": {
     "loadMore": "Mehr laden",
     "loading": "Wird geladen…",
-    "moreAvailable": "weitere verfügbar",
-    "lastPage": "letzte Seite"
+    "moreAvailable": "weitere verfügbar"
   },
   "notes": {
     "fileViewerLimit": "Die Dateivorschau ist nur für Dateien kleiner als 1 MB und unterstützte Dateitypen aktiviert.",

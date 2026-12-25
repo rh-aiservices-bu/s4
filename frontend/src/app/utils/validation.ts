@@ -54,62 +54,82 @@ export const validateS3BucketName = (name: string, existingBuckets?: string[]): 
   return true;
 };
 
+/** Why a folder name cannot be used; the message is `createFolder.problems.<problem>` */
+export type FolderNameProblem = 'relative' | 'emptyPart' | 'unsupported' | 'backslash' | 'tooLong';
+
+const byteLength = (text: string): number => new TextEncoder().encode(text).length;
+
+/** The path of a folder of this name in `parent`, which may or may not end in a slash */
+export const folderPath = (parent: string, name: string): string => {
+  const folder = name.replace(/\/+$/, '');
+  return parent ? `${parent.replace(/\/$/, '')}/${folder}` : folder;
+};
+
+/** Local storage refuses a path that leads out of it once URL-decoded */
+const decodesToTraversal = (path: string): boolean => {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    return false;
+  }
+  if (decoded === path) return false;
+  let depth = 0;
+  for (const part of decoded.split('/')) {
+    if (part === '..') depth -= 1;
+    else if (part !== '' && part !== '.') depth += 1;
+    if (depth < 0) return true;
+  }
+  return decoded.startsWith('/');
+};
+
 /**
- * Validates S3 object (file/folder) names
+ * Checks a name for a new folder. A name may be in any script and hold spaces and special
+ * characters; "/" makes folders inside folders. Refused is what the server does not accept.
  *
- * Object names cannot:
- * - Be empty or contain only whitespace
- * - Contain null characters
- * - Start with ../
- * - Be . or ..
- *
- * @param name - Object name to validate
- * @param storageType - Optional storage type for type-specific validation
- * @returns true if valid, false otherwise
+ * @param name - The name as typed
+ * @param storageType - Local storage has rules of its own
+ * @param parent - Path of the folder it is created in, which counts towards the length
+ * @returns null if the name can be used
+ */
+export const getFolderNameProblem = (
+  name: string,
+  storageType?: 's3' | 'local',
+  parent = '',
+): FolderNameProblem | null => {
+  // A null character, or half of a character pair
+  if (name.includes('\0') || /\p{Surrogate}/u.test(name)) return 'unsupported';
+
+  const parts = name.replace(/\/+$/, '').split('/');
+  if (parts.some((part) => part === '')) return 'emptyPart';
+  if (parts.some((part) => part === '.' || part === '..')) return 'relative';
+
+  const path = folderPath(parent, name);
+  if (storageType === 'local') {
+    if (name.includes('\\')) return 'backslash';
+    if (decodesToTraversal(path)) return 'relative';
+    // The longest file name of the usual file systems
+    if (parts.some((part) => byteLength(part) > 255)) return 'tooLong';
+  } else if (byteLength(`${path}/.s3keep`) > 1024) {
+    // The longest key of S3. The folder is made by uploading this object.
+    return 'tooLong';
+  }
+
+  return null;
+};
+
+/**
+ * Validates S3 object (file/folder) names, see getFolderNameProblem
  *
  * @example
  * ```ts
- * validateS3ObjectName('folder/file.txt'); // true
+ * validateS3ObjectName('folder/файл (1).txt'); // true
  * validateS3ObjectName(''); // false (empty)
- * validateS3ObjectName('..'); // false (not allowed)
- * validateS3ObjectName('../file.txt'); // false (cannot start with ../)
+ * validateS3ObjectName('../file.txt'); // false (relative)
  * ```
  */
-export const validateS3ObjectName = (name: string, storageType?: 's3' | 'local'): boolean => {
-  // Cannot be empty
-  if (!name || name.trim().length === 0) {
-    return false;
-  }
-
-  // Cannot contain null characters
-  if (name.includes('\0')) {
-    return false;
-  }
-
-  // Cannot start with ../
-  if (name.startsWith('../')) {
-    return false;
-  }
-
-  // Cannot be . or ..
-  if (name === '.' || name === '..') {
-    return false;
-  }
-
-  // Storage-type-specific validation (no spaces allowed in either)
-  if (storageType) {
-    const validCharacters =
-      storageType === 's3'
-        ? /^[a-zA-Z0-9!.\-_*'()/]+$/ // S3: letters, numbers, and safe special chars including /
-        : /^[a-zA-Z0-9._/-]+$/; // Local/PVC: only letters, numbers, dots, underscores, hyphens, /
-
-    if (!validCharacters.test(name)) {
-      return false;
-    }
-  }
-
-  return true;
-};
+export const validateS3ObjectName = (name: string, storageType?: 's3' | 'local'): boolean =>
+  getFolderNameProblem(name, storageType) === null;
 
 /**
  * Gets human-readable validation rules for S3 bucket names
@@ -162,25 +182,3 @@ export const getObjectNameRules = (): string[] => [
   'Object names cannot be . or ..',
   'Object names should not start with ../',
 ];
-
-/**
- * Gets human-readable validation rules for folder names
- *
- * @param storageType - Storage type (s3 or local) for type-specific rules
- * @returns Array of validation rule strings
- */
-export const getFolderNameRules = (storageType?: 's3' | 'local'): string[] => {
-  const baseRules = [
-    'Folder names cannot be empty',
-    'Folder names cannot contain spaces',
-    'Folder names cannot be . or ..',
-  ];
-
-  if (storageType === 's3') {
-    return [...baseRules, "Folder names can contain letters, numbers, and special characters: ! . - _ * ' ( )"];
-  } else if (storageType === 'local') {
-    return [...baseRules, 'Folder names can only contain letters, numbers, dots (.), underscores (_), and hyphens (-)'];
-  }
-
-  return baseRules;
-};

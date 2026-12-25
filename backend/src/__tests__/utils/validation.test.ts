@@ -127,35 +127,37 @@ describe('validateQuery', () => {
   });
 
   describe('invalid queries - length violations', () => {
+    const message = 'Query length must be between 1 and 1024 bytes.';
+
     it('should reject empty string', () => {
-      expect(validateQuery('')).toBe('Query length must be between 1 and 256 characters.');
+      expect(validateQuery('')).toBe(message);
     });
 
-    it('should reject too long queries', () => {
-      const tooLong = 'a'.repeat(257);
-      expect(validateQuery(tooLong)).toBe('Query length must be between 1 and 256 characters.');
+    it('should reject queries longer than a key can be, counted in bytes', () => {
+      expect(validateQuery('a'.repeat(1024))).toBeNull();
+      expect(validateQuery('a'.repeat(1025))).toBe(message);
+      expect(validateQuery('я'.repeat(512))).toBeNull();
+      expect(validateQuery('я'.repeat(513))).toBe(message);
     });
   });
 
-  describe('invalid queries - special characters', () => {
-    it('should reject HTML/script tags', () => {
-      expect(validateQuery('<script>')).toBe('Query contains invalid characters.');
-      expect(validateQuery('<div>')).toBe('Query contains invalid characters.');
+  describe('anything a name can hold', () => {
+    it.each([
+      'файл',
+      '日本語',
+      'café',
+      'cafe\u0301',
+      'a file (1) 100% +#?&=',
+      '<script>',
+      '../passwd',
+      'test/path',
+      'test:value@[0]',
+    ])('can be searched for: %s', (query) => {
+      expect(validateQuery(query)).toBeNull();
     });
 
-    it('should reject path traversal sequences', () => {
-      expect(validateQuery('../../etc')).toBe('Query contains invalid characters.');
-      expect(validateQuery('../passwd')).toBe('Query contains invalid characters.');
-    });
-
-    it('should reject special characters not in allowlist', () => {
-      expect(validateQuery('test()')).toBe('Query contains invalid characters.');
-      expect(validateQuery('test+query')).toBe('Query contains invalid characters.');
-      expect(validateQuery('test=value')).toBe('Query contains invalid characters.');
-      expect(validateQuery('test/path')).toBe('Query contains invalid characters.');
-      expect(validateQuery('test:value')).toBe('Query contains invalid characters.');
-      expect(validateQuery('test@example')).toBe('Query contains invalid characters.');
-      expect(validateQuery('test[0]')).toBe('Query contains invalid characters.');
+    it('but no null character', () => {
+      expect(validateQuery('a\0b')).toBe('Query contains invalid characters.');
     });
   });
 });

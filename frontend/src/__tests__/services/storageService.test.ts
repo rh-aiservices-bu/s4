@@ -447,6 +447,21 @@ describe('StorageService', () => {
     });
   });
 
+  describe('createDirectory below folders that do not exist yet', () => {
+    it('creates local folders one level at a time', async () => {
+      mockedApiClient.get.mockResolvedValueOnce({ data: { buckets: [] } }).mockResolvedValueOnce({
+        data: { locations: [{ id: 'local-0', name: 'data', type: 'local', available: true }] },
+      });
+      mockedApiClient.post.mockResolvedValue({ data: { created: true } });
+
+      await storageService.createDirectory('local-0', 'a/b/c');
+
+      expect(mockedApiClient.post.mock.calls.map(([url]) => url)).toEqual(
+        ['a', 'a/b', 'a/b/c'].map((path) => `/local/directories/local-0/${urlSafe(path)}`),
+      );
+    });
+  });
+
   describe('checkConflicts', () => {
     beforeEach(() => {
       // Mock getLocation for checkConflicts tests
