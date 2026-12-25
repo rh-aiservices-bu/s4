@@ -19,6 +19,7 @@ import {
 } from '../../../utils/config';
 import { updateTransferQueueConcurrency } from '../../../utils/transferQueue';
 import { sanitizeErrorForLogging } from '../../../utils/errorLogging';
+import { proxiesFor, shouldBypassProxy } from '../../../utils/proxy';
 import { REDACTED_SECRET, maskProxyUrl, resolveProxyUrl, resolveSecret } from '../../../utils/secretRedaction';
 import { HttpProxyAgent } from 'http-proxy-agent';
 import { HttpsProxyAgent } from 'https-proxy-agent';
@@ -146,7 +147,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       });
     }
     try {
-      const { httpProxy, httpsProxy } = getProxyConfig();
+      const { httpProxy, httpsProxy } = proxiesFor(endpoint, getProxyConfig());
       const s3ClientOptions: any = {
         region: region,
         endpoint: endpoint,
@@ -254,7 +255,8 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       return reply.code(HttpStatus.BAD_REQUEST).send(noSavedToken);
     }
     try {
-      const { httpsProxy } = getProxyConfig();
+      const whoAmIUrl = 'https://huggingface.co/api/whoami-v2?';
+      const { httpsProxy } = proxiesFor(whoAmIUrl, getProxyConfig());
       const axiosOptions: AxiosRequestConfig = {
         headers: {
           Authorization: `Bearer ${hfToken}`,
@@ -266,7 +268,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         axiosOptions.httpsAgent = new HttpsProxyAgent(httpsProxy);
       }
 
-      const response = await axios.get('https://huggingface.co/api/whoami-v2?', axiosOptions);
+      const response = await axios.get(whoAmIUrl, axiosOptions);
       if (response.status === 200) {
         reply.send({
           message: 'Connection successful',
@@ -419,6 +421,14 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       return reply.code(HttpStatus.BAD_REQUEST).send(resolved);
     }
     const { httpProxy, httpsProxy } = resolved;
+    // A direct request would say nothing about the proxy, so none is sent
+    const proxyForTestUrl = url.protocol === 'https:' ? httpsProxy : url.protocol === 'http:' ? httpProxy : '';
+    if (proxyForTestUrl && shouldBypassProxy(testUrl)) {
+      return reply.code(HttpStatus.BAD_REQUEST).send({
+        error: 'ProxyNotUsed',
+        message: `Proxy not tested: ${url.host} is reached directly, because it is a loopback address or listed in NO_PROXY. Use a different test URL.`,
+      });
+    }
     req.log.info(
       {
         httpProxy: httpProxy ? '[REDACTED]' : 'none',

@@ -645,7 +645,7 @@ The write waits for the webhook, up to about 5 minutes if it never answers. Run 
 
 ### Test Endpoint and Delivery Disagree
 
-The test is sent by the S4 backend and deliveries by the storage engine, so certificate trust and proxy use can differ. The test event is named `s3:TestEvent`; receivers that route on `eventName` may treat it differently.
+The test is sent by the S4 backend and deliveries by the storage engine, so certificate trust can differ. Both take the same proxy route. The test event is named `s3:TestEvent`; receivers that route on `eventName` may treat it differently.
 
 ## Performance Issues
 

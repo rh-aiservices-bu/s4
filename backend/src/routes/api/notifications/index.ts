@@ -22,6 +22,7 @@ import {
   NotificationError,
   saveNotifications,
 } from '../../../utils/rgwNotifications';
+import { engineProxyFor } from '../../../utils/proxy';
 
 /**
  * For the whole exchange. Longer than the slowness worth reporting: RGW waits for
@@ -236,6 +237,8 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         validateStatus: () => true, // Accept any HTTP status
         maxRedirects: 0, // RGW does not follow redirects either
         httpsAgent,
+        // The route the storage engine takes. Set here, as axios would choose differently
+        proxy: engineProxyFor(endpoint),
       });
       await readResponse(response.data, signal);
       const responseTimeMs = Date.now() - start;

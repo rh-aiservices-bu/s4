@@ -293,6 +293,10 @@ curl -X POST http://localhost:5000/api/settings/test-proxy \
 `httpProxy` and `httpsProxy` accept `***REDACTED***` under the same rules as the update
 endpoint. A `testUrl` that is not a valid URL fails with `400 InvalidTestUrl`.
 
+If a proxy is given for the protocol of `testUrl`, but the URL is
+[reached without a proxy](../deployment/configuration.md#hosts-reached-without-a-proxy) (a loopback
+address, or listed in `NO_PROXY`), no request is sent and the test fails with `400 ProxyNotUsed`.
+
 ---
 
 ## Performance Settings

@@ -448,15 +448,20 @@ describe('Configuration', () => {
   describe('Invalid proxy URL', () => {
     it('does not write the URL, which may hold a password, to the log', () => {
       const spy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      // A NO_PROXY of the shell would keep the proxy agent from being created
+      const { no_proxy, NO_PROXY } = process.env;
+      delete process.env.no_proxy;
+      delete process.env.NO_PROXY;
       try {
         updateProxyConfig('http://user:http-pw@[bad', 'http://user:https-pw@[bad');
-        updateS3Config('key', 'secret', 'us-east-1', 'http://localhost:7480', '');
+        updateS3Config('key', 'secret', 'us-east-1', 'http://s3.example.test', '');
         expect(spy).toHaveBeenCalled();
         // util.inspect, unlike JSON.stringify, shows the `input` property of a URL error
         expect(inspect(spy.mock.calls, { depth: null })).not.toMatch(/http-pw|https-pw/);
       } finally {
         updateProxyConfig('', '');
         spy.mockRestore();
+        Object.assign(process.env, { ...(no_proxy && { no_proxy }), ...(NO_PROXY && { NO_PROXY }) });
       }
     });
   });

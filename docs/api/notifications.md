@@ -231,6 +231,15 @@ The mounted copy replaces the bundle of the image, so build it again after upgra
 
 The storage engine reads the proxy variables of the container: `HTTPS_PROXY` applies to `https://` webhooks and the lowercase `http_proxy` to `http://` ones (uppercase `HTTP_PROXY` is ignored). `ALL_PROXY` applies to both. List hosts that must be reached directly in `NO_PROXY`. These are the variables the container was started with; proxy settings changed in the web UI do not reach the storage engine.
 
+The storage engine reads `NO_PROXY` by the rules of libcurl (`no_proxy` wins if both are set), which differ from [those of the web server](../deployment/configuration.md#hosts-reached-without-a-proxy):
+
+- `localhost` and other loopback URLs go through the proxy unless they are listed, each name or address as written in the webhook URL.
+- A host name entry also covers its subdomains, with or without a leading dot. `*.example.com` and entries with a port match nothing.
+- `*` stands for every host only if it is the whole value.
+- Separate entries with commas. A space without a comma ends the list.
+
+The endpoint test of the web UI takes the same route as a delivery: it reads these variables by these rules, not those of the web server.
+
 ## Using the CLI and the UI Together
 
 Both work on the same rules, and the UI shows each rule's ID and topic ARN.

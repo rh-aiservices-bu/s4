@@ -148,6 +148,30 @@ HTTPS_PROXY=http://proxy.corp.example.com:8080
 NO_PROXY=localhost,127.0.0.1,.cluster.local
 ```
 
+#### Hosts Reached Without a Proxy
+
+The web server always connects directly to `localhost`, `127.0.0.0/8` and `::1`, so the built-in storage
+engine needs no entry. Other hosts are excluded with `no_proxy` or `NO_PROXY` (the lowercase one wins if
+both are set). This applies to proxies from the environment and to proxies saved in Settings, for S3
+requests, Hugging Face, the GitHub star count and the S3, Hugging Face and proxy tests.
+
+The webhook endpoint test is different: it takes the route the storage engine will take, so that loopback
+addresses are not exempt and `NO_PROXY` is read differently. It uses the environment variables only:
+proxies saved in Settings do not apply to it. See [notification proxies](../api/notifications.md#proxies).
+
+Entries are separated by commas or spaces:
+
+| Entry                                          | Reached directly                                       |
+| ---------------------------------------------- | ------------------------------------------------------ |
+| `example.com`, `.example.com`, `*.example.com` | `example.com` and all its subdomains (case is ignored) |
+| `10.1.2.3`, `fd00::1`                          | That IP address                                        |
+| `10.0.0.0/8`, `fd00::/8`                       | IP addresses in the block                              |
+| `example.com:9000`, `[fd00::1]:9000`           | Only that port (80 and 443 if the URL names none)      |
+| `*`                                            | Everything                                             |
+
+Host names are not resolved: an address or block matches only a URL written with an IP address. Other
+wildcards, such as `10.*`, are not supported.
+
 ### CORS Configuration
 
 | Variable          | Default                                                       | Required | Description                                  |
