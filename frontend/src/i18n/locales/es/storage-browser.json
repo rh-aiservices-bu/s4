@@ -172,6 +172,13 @@
       "successMessage": "La carpeta \"{{folderName}}\" y todo su contenido se han eliminado correctamente.",
       "failed": "Error al eliminar la carpeta"
     },
+    "link": {
+      "title": "¿Eliminar el enlace?",
+      "message": "Solo se elimina el enlace. Aquello a lo que apunta se conserva. Esta acción no se puede deshacer.",
+      "confirm": "Eliminar enlace",
+      "success": "Enlace eliminado",
+      "successMessage": "El enlace \"{{folderName}}\" se ha eliminado."
+    },
     "selected": {
       "title": "¿Eliminar elementos seleccionados?",
       "message": "¿Está seguro de que desea eliminar {{count}} elemento(s)? Esta acción no se puede deshacer.",
@@ -221,6 +228,7 @@
   "selection": {
     "count": "{{count}} elementos seleccionados",
     "filesAndFolders": "{{files}} archivos, {{folders}} carpetas seleccionados",
+    "filesFoldersAndLinks": "{{files}} archivos, {{folders}} carpetas y {{links}} enlaces a carpetas seleccionados",
     "files_one": "{{count}} archivo",
     "files_other": "{{count}} archivos",
     "folders_one": "{{count}} carpeta",
@@ -270,6 +278,7 @@
     "largeDownloadWarning": "La descarga de archivos grandes puede fallar."
   },
   "aria": {
+    "link": "Enlace",
     "breadcrumb": "Ruta de navegación",
     "selectFile": "Seleccionar el archivo {{name}}",
     "selectFolder": "Seleccionar la carpeta {{name}}",

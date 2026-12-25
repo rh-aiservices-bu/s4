@@ -172,6 +172,13 @@
       "successMessage": "La cartella \"{{folderName}}\" e tutto il suo contenuto sono stati eliminati con successo.",
       "failed": "Eliminazione della cartella non riuscita"
     },
+    "link": {
+      "title": "Eliminare il collegamento?",
+      "message": "Viene eliminato solo il collegamento. Ciò a cui punta rimane. Questa azione non può essere annullata.",
+      "confirm": "Elimina collegamento",
+      "success": "Collegamento eliminato",
+      "successMessage": "Il collegamento \"{{folderName}}\" è stato eliminato."
+    },
     "selected": {
       "title": "Eliminare gli elementi selezionati?",
       "message": "Stai per eliminare {{count}} elemento/i. Questa azione non può essere annullata.",
@@ -221,6 +228,7 @@
   "selection": {
     "count": "{{count}} elementi selezionati",
     "filesAndFolders": "{{files}} file, {{folders}} cartelle selezionate",
+    "filesFoldersAndLinks": "{{files}} file, {{folders}} cartelle e {{links}} collegamenti a cartelle selezionati",
     "files_one": "{{count}} file",
     "files_other": "{{count}} file",
     "folders_one": "{{count}} cartella",
@@ -270,6 +278,7 @@
     "largeDownloadWarning": "Il download di file di grandi dimensioni potrebbe non riuscire."
   },
   "aria": {
+    "link": "Collegamento",
     "breadcrumb": "Percorso di navigazione",
     "selectFile": "Seleziona il file {{name}}",
     "selectFolder": "Seleziona la cartella {{name}}",

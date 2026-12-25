@@ -33,6 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   collector, treat the key as exposed and change it. Changing `AWS_SECRET_ACCESS_KEY` alone does not do that on an
   existing volume, see
   [Changing the S3 key of an existing volume](docs/deployment/configuration.md#changing-the-s3-key-of-an-existing-volume).
+- **Local storage no longer creates folders or files outside its locations.** Uploads, transfers, imports and new
+  folders now check where a path leads, symbolic links included, before they create anything.
+- Local storage no longer reports the size, date, resolved path or existence of what a link outside a location points
+  to, and refuses a `..` that follows a link in a path.
 - **The Hugging Face token now stays with Hugging Face.** When a file download of an import was redirected to
   another host, such as the storage host that serves large files, the token was sent along. It is now only sent over
   HTTPS to the Hugging Face host. Gated and private models download as before.
@@ -81,6 +85,29 @@ Upgrading from 0.4.x or 0.5.0: read
 
 ### Fixed
 
+- **Deleting a symbolic link on local storage deleted the file or folder it pointed to** and left the link behind
+  (#190). Only the link is deleted now. New folders can also be created several levels deep.
+- **Symbolic links on local storage were missing from the file browser.** They are shown now: a link to a folder inside
+  the storage location opens like a folder, and view, download and copy of a broken link or one that leads outside
+  say why they fail.
+- **Copying a folder silently left out its links**, so a Hugging Face snapshot folder copied nothing. Links to files
+  inside the storage location are now copied as normal files; for the other links the transfer dialog says how many
+  were left out, and why.
+- **Overwriting a symbolic link with a transfer or import replaces the link**, broken or not, instead of failing or
+  writing into the file it pointed to, which other links may share.
+- A storage location that is itself a link, or is configured with a trailing or double slash, works.
+- A rejected upload no longer leaves empty folders behind.
+- The transfer conflict check finds files behind a link to a folder at the destination, which `overwrite` replaced
+  without asking.
+- Mistakes such as a name that is already taken, a path below a file or a refused transfer are answered with the
+  matching `4xx` status instead of `500`.
+- Uploading onto a symbolic link says that the name is taken.
+- Copying an empty S3 folder to local storage creates the folder, also for empty folders inside a larger copy.
+- A `.s3keep` file with content is copied as it is. Copying it from S3 to local storage left it out, and from local
+  storage to S3 emptied it.
+- One subfolder of local storage that may not be read no longer stops the copy of the whole folder: it is left out, and
+  the transfer dialog says so.
+- A name that is too long is answered `400` instead of `500`.
 - The dialogs act on exactly what they show: keyboard shortcuts such as Ctrl+A no longer work on the page behind a
   dialog, and "Delete selected" deletes what its dialog listed. A second click no longer starts a second copy or
   import, a new "Create Folder" dialog is no longer ignored while an earlier request is unanswered, and Escape in the

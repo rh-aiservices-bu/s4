@@ -1,6 +1,15 @@
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
-import { FileEntry, StorageType, TransferItem, TransferRequest, storageService } from '@app/services/storageService';
+import { TFunction } from 'i18next';
+import {
+  FileEntry,
+  SkippedLinks,
+  StorageType,
+  TransferItem,
+  TransferRequest,
+  storageService,
+} from '@app/services/storageService';
+import { describeSkippedLinks } from './skippedLinks';
 import { DestinationPicker } from './DestinationPicker';
 import { ConflictResolutionModal } from './ConflictResolutionModal';
 import { TransferProgress } from './TransferProgress';
@@ -20,6 +29,12 @@ import { notifyError, notifySuccess } from '@app/utils/notifications';
 import { useOncePerDialog } from '@app/hooks/useOncePerDialog';
 import config from '@app/config';
 import { formatBytes } from '@app/utils/format';
+
+// What the server says, which tells more than the status code in the message of the error
+const serverMessage = (error: unknown, t: TFunction): string => {
+  const data = (error as { response?: { data?: { error?: string; message?: string } } }).response?.data;
+  return data?.message || data?.error || (error instanceof Error ? error.message : t('errors.unknown'));
+};
 
 interface TransferActionProps {
   sourceLocationId: string;
@@ -113,6 +128,8 @@ export const TransferAction: React.FC<TransferActionProps> = ({ isOpen, onClose,
   const [conflictingFiles, setConflictingFiles] = React.useState<string[]>([]);
   const [nonConflictingFiles, setNonConflictingFiles] = React.useState<string[]>([]);
 
+  const [skippedLinks, setSkippedLinks] = React.useState<SkippedLinks>();
+
   // Reset state when modal opens
   React.useEffect(() => {
     if (isOpen) {
@@ -121,6 +138,7 @@ export const TransferAction: React.FC<TransferActionProps> = ({ isOpen, onClose,
       setDestinationPath('');
       setJobId(null);
       setSseUrl(null);
+      setSkippedLinks(undefined);
     }
   }, [isOpen]);
 
@@ -146,6 +164,8 @@ export const TransferAction: React.FC<TransferActionProps> = ({ isOpen, onClose,
       );
       if (attempt !== givenUp.current) return;
 
+      setSkippedLinks(conflictResponse.skippedLinks);
+
       // Store large folder warning data
       if (conflictResponse.warning) {
         setShowLargeFolderWarning(true);
@@ -170,7 +190,7 @@ export const TransferAction: React.FC<TransferActionProps> = ({ isOpen, onClose,
       }
     } catch (error) {
       console.error('Failed to check conflicts:', error);
-      notifyError(t('conflicts.checkError'), error instanceof Error ? error.message : t('errors.unknown'));
+      notifyError(t('conflicts.checkError'), serverMessage(error, t));
     }
   };
 
@@ -247,7 +267,9 @@ export const TransferAction: React.FC<TransferActionProps> = ({ isOpen, onClose,
       );
     } catch (error) {
       console.error('Failed to initiate transfer:', error);
-      notifyError(t('notifications.startError'), error instanceof Error ? error.message : t('errors.unknown'));
+      // With nothing but skipped links in the folders, there is nothing to start: say why
+      const skipped = (error as { response?: { data?: { skippedLinks?: SkippedLinks } } }).response?.data?.skippedLinks;
+      notifyError(t('notifications.startError'), skipped ? describeSkippedLinks(t, skipped) : serverMessage(error, t));
       onClose();
     }
   };
@@ -293,7 +315,16 @@ export const TransferAction: React.FC<TransferActionProps> = ({ isOpen, onClose,
         />
       )}
 
-      {step === 'progress' && <TransferProgress isOpen={true} jobId={jobId} sseUrl={sseUrl} onClose={handleCancel} />}
+      {step === 'progress' && (
+        <TransferProgress
+          isOpen={true}
+          jobId={jobId}
+          sseUrl={sseUrl}
+          onClose={handleCancel}
+          skippedLinks={skippedLinks}
+          originalItems={buildTransferItems()}
+        />
+      )}
 
       {showLargeFolderWarning && largeFolderWarningData && (
         <Modal

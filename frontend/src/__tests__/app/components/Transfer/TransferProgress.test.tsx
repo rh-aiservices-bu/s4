@@ -333,6 +333,37 @@ describe('TransferProgress', () => {
     });
   });
 
+  it('says how many links were not copied and why, and stays open', async () => {
+    jest.useFakeTimers();
+    const onClose = jest.fn();
+    render(
+      <TransferProgress
+        isOpen={true}
+        jobId="job-123"
+        sseUrl="x"
+        onClose={onClose}
+        skippedLinks={{ broken: 2, outside: 1 }}
+      />,
+    );
+    await waitFor(() => expect(mockCreateAuthenticatedEventSource).toHaveBeenCalled());
+
+    act(() => {
+      mockEventSource.simulateMessage({
+        jobId: 'job-123',
+        status: 'completed',
+        progress: { totalFiles: 1, completedFiles: 1, failedFiles: 0, percentage: 100 },
+        files: [{ file: 'a.txt', status: 'completed', loaded: 1, total: 1 }],
+      });
+      jest.advanceTimersByTime(5000);
+    });
+
+    expect(
+      screen.getByText(/3 link\(s\) not copied: 2 broken, 1 leading outside the storage location/),
+    ).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    jest.useRealTimers();
+  });
+
   describe('the progress stream', () => {
     const state = (status: string) => ({
       jobId: 'job-123',

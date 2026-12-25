@@ -172,6 +172,13 @@
       "successMessage": "폴더 \"{{folderName}}\"과(와) 모든 내용이 성공적으로 삭제되었습니다.",
       "failed": "폴더 삭제 실패"
     },
+    "link": {
+      "title": "링크를 삭제하시겠습니까?",
+      "message": "링크만 삭제됩니다. 링크가 가리키는 대상은 남습니다. 이 작업은 취소할 수 없습니다.",
+      "confirm": "링크 삭제",
+      "success": "링크 삭제됨",
+      "successMessage": "링크 \"{{folderName}}\"이(가) 삭제되었습니다."
+    },
     "selected": {
       "title": "선택한 항목을 삭제하시겠습니까?",
       "message": "{{count}}개 항목을 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
@@ -221,6 +228,7 @@
   "selection": {
     "count": "{{count}}개 항목 선택됨",
     "filesAndFolders": "파일 {{files}}개, 폴더 {{folders}}개 선택됨",
+    "filesFoldersAndLinks": "파일 {{files}}개, 폴더 {{folders}}개, 폴더 링크 {{links}}개 선택됨",
     "files_one": "{{count}}개 파일",
     "files_other": "{{count}}개 파일",
     "folders_one": "{{count}}개 폴더",
@@ -270,6 +278,7 @@
     "largeDownloadWarning": "대용량 파일 다운로드는 실패할 수 있습니다."
   },
   "aria": {
+    "link": "링크",
     "breadcrumb": "탐색 경로",
     "selectFile": "{{name}} 파일 선택",
     "selectFolder": "{{name}} 폴더 선택",

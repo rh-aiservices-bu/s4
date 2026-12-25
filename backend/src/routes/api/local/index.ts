@@ -5,16 +5,24 @@ import { pipeline } from 'stream/promises';
 import { base64Decode, decodeName } from '../../../utils/encoding';
 import {
   validatePath,
+  validateEntryPath,
+  createDirectoryInside,
+  createParentDirectories,
+  planNewFile,
+  nameOnDisk,
   getStorageLocations,
   listDirectory,
-  createDirectory,
   deleteFileOrDirectory,
   getFileMetadata,
   streamFile,
   streamFileWithSize,
   checkFileSize,
   uploadTempPath,
+  removeTempFile,
   publishNewFile,
+  leadsNowhere,
+  BadRequestError,
+  ConflictError,
   SecurityError,
   NotFoundError,
   PermissionError,
@@ -28,6 +36,7 @@ import { validateFileType } from '../../../utils/fileValidation';
 import { checkQuota, updateQuota, rememberCounted, releaseCounted } from '../../../utils/quotaManager';
 import { checkRateLimit, getRateLimitResetTime } from '../../../utils/rateLimit';
 import { HttpStatus } from '../../../utils/httpStatus';
+import { asConfigured } from '../../../utils/locationPaths';
 import { attachmentDisposition } from '../../../utils/sanitization';
 import { formatBytes } from '../../../utils/formatting';
 import { discardBody } from '../../../utils/streamHelpers';
@@ -38,6 +47,15 @@ import { LocalStorageParams, LocalQueryParams } from '../../../types';
  * Error handler for local storage operations
  */
 function handleError(error: any, reply: FastifyReply) {
+  if (typeof error.message === 'string') {
+    error.message = asConfigured(error.message);
+  }
+  if (error instanceof BadRequestError) {
+    return reply.code(HttpStatus.BAD_REQUEST).send({ error: 'Bad Request', message: error.message });
+  }
+  if (error instanceof ConflictError) {
+    return reply.code(HttpStatus.CONFLICT).send({ error: 'Conflict', message: error.message });
+  }
   if (error instanceof SecurityError) {
     return reply.code(HttpStatus.FORBIDDEN).send({ error: 'Forbidden', message: error.message });
   }
@@ -61,8 +79,17 @@ function handleError(error: any, reply: FastifyReply) {
   if (error.code === 'ENOSPC' || error.code === 'EDQUOT') {
     return reply.code(HttpStatus.INSUFFICIENT_STORAGE).send({ error: 'Insufficient Storage', message: 'Disk full' });
   }
-  if (error.code === 'ENOENT') {
+  if (leadsNowhere(error)) {
     return reply.code(HttpStatus.NOT_FOUND).send({ error: 'Not Found', message: error.message });
+  }
+  if (error.code === 'EXDEV') {
+    // Only a folder that was replaced during the request can be on another file system
+    return reply
+      .code(HttpStatus.CONFLICT)
+      .send({ error: 'Conflict', message: 'The folder was changed during the upload, try again' });
+  }
+  if (error.code === 'ENAMETOOLONG') {
+    return reply.code(HttpStatus.BAD_REQUEST).send({ error: 'Bad Request', message: 'Name too long' });
   }
   if (error.code === 'EACCES' || error.code === 'EPERM') {
     return reply.code(HttpStatus.FORBIDDEN).send({ error: 'Permission Denied', message: error.message });
@@ -317,7 +344,8 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       const relativePath = encodedPath ? base64Decode(encodedPath) : '';
 
       const absolutePath = await validatePath(locationId, relativePath, true);
-      const { files, totalCount } = await listDirectory(absolutePath, limit, offset);
+      const root = await validatePath(locationId);
+      const { files, totalCount } = await listDirectory(absolutePath, limit, offset, root);
 
       let parentPath = null;
       if (relativePath) {
@@ -371,6 +399,11 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     const { locationId } = req.params;
     const encodedPath = req.params['*'] || '';
 
+    const reject = (statusCode: number, body: { error: string; message?: string }) => {
+      discardBody(req.raw);
+      return reply.code(statusCode).send(body);
+    };
+
     try {
       // Decode base64-encoded path from frontend
       const relativePath = encodedPath ? base64Decode(encodedPath) : '';
@@ -378,29 +411,9 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       // For local storage, relativePath is the full file path (including filename)
       // This matches the S3 API behavior where the path specifies the exact destination
 
-      // First, ensure parent directory structure exists (before validation)
-      // This is critical for folder uploads with nested paths like "folderA/subfolderB/file.ext"
-      const parentRelativePath = path.dirname(relativePath);
-
-      if (parentRelativePath && parentRelativePath !== '.') {
-        // Get validated base path
-        const basePath = await validatePath(locationId, '.');
-
-        // Construct parent absolute path
-        const normalizedParent = path.normalize(parentRelativePath);
-        const parentAbsolutePath = path.join(basePath, normalizedParent);
-
-        // Security check: ensure parent doesn't escape base
-        if (!parentAbsolutePath.startsWith(basePath + path.sep) && parentAbsolutePath !== basePath) {
-          throw new SecurityError(`Path escapes allowed directory: ${parentRelativePath}`);
-        }
-
-        // Create directory structure recursively
-        await fs.mkdir(parentAbsolutePath, { recursive: true });
-      }
-
-      // Now validate the full file path (will succeed because parent exists)
-      const absolutePath = await validatePath(locationId, relativePath);
+      // Nothing is created before the upload is known to be acceptable: folders are not removed
+      // again, as another upload may be using them by then
+      const { filePath, existingFolder, taken } = await planNewFile(locationId, relativePath);
 
       const maxSize = getMaxFileSizeBytes();
 
@@ -409,48 +422,41 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         // Without a limit of its own the plugin cuts files at Fastify's body limit (1 MiB)
         data = await req.file({ limits: { fileSize: maxSize } });
       } catch (_fileError: any) {
-        return reply.code(HttpStatus.BAD_REQUEST).send({ error: 'Bad Request', message: 'No file provided' });
+        return reject(HttpStatus.BAD_REQUEST, { error: 'Bad Request', message: 'No file provided' });
       }
 
       if (!data) {
-        return reply.code(HttpStatus.BAD_REQUEST).send({ error: 'Bad Request', message: 'No file provided' });
+        return reject(HttpStatus.BAD_REQUEST, { error: 'Bad Request', message: 'No file provided' });
       }
 
-      // Validate file type using the filename from the path
-      const filename = path.basename(absolutePath);
+      // Validate file type using the filename from the path: the name that the file will get, which
+      // is not that of the target when something with this name is a link
+      const filename = path.basename(filePath);
       const { allowed, reason } = validateFileType(filename);
       if (!allowed) {
-        discardBody(req.raw);
-        return reply.code(HttpStatus.BAD_REQUEST).send({
+        return reject(HttpStatus.BAD_REQUEST, {
           error: 'InvalidFileType',
           message: reason,
         });
       }
 
-      // Use absolutePath directly as the full file path (not joining with data.filename)
-      const filePath = absolutePath;
-
-      // Check if file exists (conflict detection)
-      try {
-        await fs.access(filePath);
-        discardBody(req.raw);
-        return reply.code(HttpStatus.CONFLICT).send({ error: 'Conflict', message: 'File already exists' });
-      } catch {
-        // File doesn't exist, continue with upload
+      // Conflict detection. A link that leads nowhere takes the name too
+      if (taken) {
+        return reject(HttpStatus.CONFLICT, { error: 'Conflict', message: 'File already exists' });
       }
 
       // The size is not known yet: the storage quota is checked once the file has arrived
       const quotaCheck = checkQuota(locationId, 0, 1);
       if (!quotaCheck.allowed) {
-        discardBody(req.raw);
-        return reply.code(HttpStatus.PAYLOAD_TOO_LARGE).send({
+        return reject(HttpStatus.PAYLOAD_TOO_LARGE, {
           error: 'QuotaExceeded',
           message: quotaCheck.reason,
         });
       }
 
-      // Write to a temporary file, so that a failed upload leaves nothing under the real name
-      const tempPath = uploadTempPath(filePath);
+      // Write to a temporary file, so that a failed upload leaves nothing under the real name. It is
+      // in a folder that exists: the folders of the file are made when it is about to be stored
+      const tempPath = uploadTempPath(path.join(existingFolder, filename));
       let rejection: { statusCode: number; error: string; message?: string } | undefined;
       try {
         await pipeline(data.file, createWriteStream(tempPath, { flags: 'wx' }));
@@ -473,6 +479,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
           updateQuota(locationId, size, 1);
           let published = false;
           try {
+            await createParentDirectories(locationId, relativePath);
             published = await publishNewFile(tempPath, filePath);
           } finally {
             if (!published) {
@@ -486,7 +493,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
           }
         }
       } finally {
-        await fs.rm(tempPath, { force: true });
+        await removeTempFile(tempPath);
       }
 
       // Only the first file of a request is stored. Any further one has to be read, or a client
@@ -559,7 +566,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       // Must be returned: otherwise Fastify ends the response before the stream is read
       return reply
         .type('application/octet-stream')
-        .header('Content-Disposition', attachmentDisposition(metadata.name))
+        .header('Content-Disposition', attachmentDisposition(await nameOnDisk(locationId, relativePath)))
         .header('Content-Length', size)
         .send(stream);
     } catch (error: any) {
@@ -582,7 +589,8 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       // Decode base64-encoded path from frontend
       const relativePath = encodedPath ? base64Decode(encodedPath) : '';
 
-      const absolutePath = await validatePath(locationId, relativePath);
+      // The entry itself: a link is deleted, not what it points to
+      const absolutePath = await validateEntryPath(locationId, relativePath);
 
       // "a/.." and the like name the location itself
       if (absolutePath === (await validatePath(locationId))) {
@@ -591,16 +599,19 @@ export default async (fastify: FastifyInstance): Promise<void> => {
           .send({ error: 'Bad Request', message: 'A storage location cannot be deleted.' });
       }
 
-      const stats = await fs.stat(absolutePath);
-      if (stats.isDirectory()) {
+      // The entry itself, as deleteFileOrDirectory sees it. Folders and links can be on the way to
+      // another location, which must stay reachable
+      const stats = await fs.lstat(absolutePath);
+      if (stats.isDirectory() || stats.isSymbolicLink()) {
         const locations = getLocalStoragePaths();
         const held = await findLocationIn(absolutePath, locations);
         if (held !== -1) {
+          const what = stats.isDirectory()
+            ? 'This folder cannot be deleted: it is, or contains, the storage location'
+            : 'This link cannot be deleted: it is on the way to the storage location';
           return reply.code(HttpStatus.BAD_REQUEST).send({
             error: 'Bad Request',
-            message:
-              `This folder cannot be deleted: it is, or contains, the storage location local-${held} ` +
-              `(${locations[held]}).`,
+            message: `${what} local-${held} (${locations[held]}).`,
           });
         }
       }
@@ -651,8 +662,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       // Decode base64-encoded path from frontend
       const relativePath = encodedPath ? base64Decode(encodedPath) : '';
 
-      const absolutePath = await validatePath(locationId, relativePath);
-      await createDirectory(absolutePath);
+      await createDirectoryInside(locationId, relativePath);
 
       return { created: true, path: relativePath };
     } catch (error: any) {

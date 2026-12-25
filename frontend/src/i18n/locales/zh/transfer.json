@@ -96,6 +96,16 @@
       "cancelError": "无法取消传输"
     }
   },
+  "skippedLinks": {
+    "title": "{{count}} 个链接未复制",
+    "folder": "{{count}} 个指向文件夹或特殊文件",
+    "broken": "{{count}} 个已损坏",
+    "loop": "{{count}} 个循环指向自身",
+    "outside": "{{count}} 个指向存储位置之外",
+    "unreadable": "{{count}} 个指向无法读取的内容",
+    "unreadableFolders_one": "{{count}} 个文件夹因无法读取而未复制",
+    "unreadableFolders_other": "{{count}} 个文件夹因无法读取而未复制"
+  },
   "actions": {
     "cancel": "取消",
     "close": "关闭",
