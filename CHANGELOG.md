@@ -41,7 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   work against port 7480 and share their configuration with the UI (#172). The UI and API
   offer specific events, a certificate verification setting, rule IDs and topic ARNs, the
   response time of the endpoint test, and show rules they cannot edit as read-only.
-- `make test-integration` runs notification tests against the real storage engine image.
+- `make test-integration` runs notification and listing tests against the real storage engine image.
 
 ### Changed
 
@@ -75,6 +75,12 @@ Upgrading from 0.4.x or 0.5.0: read
 
 ### Fixed
 
+- **Files went missing from lists after many multipart uploads** (the way large files are sent), or with
+  more than about 100 buckets: a bucket could list only some of its files or look empty, even one you had
+  not uploaded to, so copying a folder could leave files out. The files were safe, and a restart brought
+  them back into the lists. It now takes about 100,000 multipart uploads since the last
+  start instead of a few hundred or less; see
+  [Troubleshooting](docs/operations/troubleshooting.md#files-missing-from-lists).
 - **Deleting one object also deleted every object whose name started with it**, with the delete button as well as
   through `DELETE /api/objects/<bucket>/<name>`: deleting `report` also removed `report.pdf` and everything in
   `report-2025/`. **If you deleted files with an earlier version, check those buckets** for missing objects. Only a
@@ -85,6 +91,20 @@ Upgrading from 0.4.x or 0.5.0: read
 - A `DELETE /api/objects/<bucket>/<name>` request whose name was not valid base64 removed all objects
   of the bucket, and the same request to `/api/local/files/<location>/<name>` removed everything in the
   local storage location. API routes that need a name now answer 400 when it is empty or not base64.
+- **Data loss: cleaning up a cancelled Hugging Face import deleted files that the import had not written.**
+  **Delete All Downloaded Files** (`POST /api/transfer/:jobId/cleanup`) deleted the destination of every file of the
+  job: files that were there before the import, including ones it had not reached yet, and after a cancelled transfer
+  also files it had skipped, and the originals of files it had copied under a new name (the copies stayed).
+  **If you used this button, or called the endpoint, with a destination that already held files of the same names,
+  check that destination and restore what is missing.** Cleanup now deletes only files the job added. Files that
+  replaced an existing one, or changed since, are kept ([details](docs/api/transfer.md#clean-up-transfer)).
+- A cancelled transfer or import no longer leaves a partial local file, or destroys the file it was about to replace,
+  and an upload from local storage to a bucket now stops when the job is cancelled.
+  Overwriting a local file now needs free space for the whole new file, and fails with the old file intact if there
+  is none. A restart during a job can leave hidden `.s4-upload-<uuid>.tmp` files
+  ([as for uploads](docs/api/local.md#upload-file)). If the S3 credentials may not read objects, every object counts
+  as replaced, so cleanup deletes none.
+- Cancelling a transfer could crash the web server with an unhandled stream error (it restarted by itself).
 - **Files over 1 MiB uploaded to local storage were cut** to their first 1,048,576 bytes, and the
   upload was reported as successful. **Upload every such file again** that was uploaded to local
   storage with an earlier version (delete or rename the cut copy first). Cut files are exactly
@@ -129,12 +149,15 @@ Upgrading from 0.4.x or 0.5.0: read
 - **Local storage read `%` followed by two hex digits in a name as an encoded character**: `a%20b.txt`
   was not found, or viewing, downloading or deleting it reached `a b.txt` instead. Names are now taken
   as they are.
-- Local files and folders whose names use decomposed Unicode (as made by macOS) are found under that
-  name, and folders with such names can be uploaded.
-- Unknown addresses under `/api` answer `404` with a JSON error, for every method, instead of the web
-  page with status `200`. API clients that send standard Base64 must encode `/` as `%2F`, or use URL-safe
-  Base64.
-- Object keys up to the S3 limit of 1024 bytes fit in an address.
+- Local storage converted names in decomposed Unicode (as made by macOS) to the composed form, so two
+  files differing only in that form became one, and existing files with decomposed names were not found.
+  Names are now kept as spelled.
+- Folders with two dots in their name, such as `v1..2`, can be opened.
+- Unknown addresses under `/api` answer `404` with a JSON error that says how to encode names, for every
+  method. `GET` already answered `404`; other methods got the web page with status `200`. API clients that
+  send standard Base64 must encode `/` as `%2F`, or use URL-safe Base64.
+- Object keys up to the S3 limit of 1024 bytes fit in an address. The built-in storage engine itself
+  refuses much shorter keys: 230 ASCII characters worked and 250 failed, and other scripts fit fewer.
 - **Uploading several files could freeze the web page or leave files shown as queued**, and cancelling a single
   file upload did not stop it. The page now takes progress and result from the upload itself, and Cancel stops the
   upload. A file already sent whole may still be stored: the page then says so and reloads the list.

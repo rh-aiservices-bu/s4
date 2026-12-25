@@ -1680,14 +1680,19 @@ const StorageBrowser: React.FC = () => {
 
   // Type for cancelled job info (from transfer API)
   interface CancelledJobFile {
-    destinationPath: string;
-    status: string;
+    writtenPath?: string; // "type:locationId/path" of what the import wrote
+    cleanup?: 'delete' | 'keep'; // 'keep': it replaced a file that was there before
   }
   interface CancelledJobInfo {
     files?: CancelledJobFile[];
+    stopped?: boolean; // false while transfers can still write
   }
   const [cancelledJobInfo, setCancelledJobInfo] = React.useState<CancelledJobInfo | null>(null);
   const [isDeletingFiles, setIsDeletingFiles] = React.useState(false);
+  const filesToDelete = cancelledJobInfo?.files?.filter((file) => file.cleanup === 'delete') ?? [];
+  const replacedCount = cancelledJobInfo?.files?.filter((file) => file.cleanup === 'keep').length ?? 0;
+  const stillStopping = cancelledJobInfo?.stopped === false;
+  const [isCancelling, setIsCancelling] = React.useState(false);
 
   const handleImportModelModalToggle = (_event: KeyboardEvent | React.MouseEvent) => {
     setIsImportModelModalOpen(!isImportModelModalOpen);
@@ -1981,6 +1986,7 @@ const StorageBrowser: React.FC = () => {
       return;
     }
 
+    setIsCancelling(true);
     try {
       // Cancel the job via API
       await apiClient.delete(`/transfer/${currentImportJobId}`);
@@ -2002,6 +2008,20 @@ const StorageBrowser: React.FC = () => {
         t('notifications.modelImport.cancelFailed'),
         err.response?.data?.message || t('notifications.modelImport.cancelFailedMessage'),
       );
+    } finally {
+      setIsCancelling(false);
+    }
+  };
+
+  // Asks again what a cancelled import has written, while its transfers were still stopping
+  const handleCheckCancelledJob = async () => {
+    try {
+      const response = await apiClient.get(`/transfer/${currentImportJobId}`);
+      setCancelledJobInfo(response.data);
+    } catch (error: unknown) {
+      console.error('Failed to check the cancelled import:', error);
+      const err = error as { response?: { data?: { message?: string } } };
+      notifyWarning(t('notifications.cleanupFailed.title'), err.response?.data?.message || (error as Error).message);
     }
   };
 
@@ -2021,9 +2041,15 @@ const StorageBrowser: React.FC = () => {
     // User chose to delete - call cleanup endpoint
     setIsDeletingFiles(true);
     try {
-      await apiClient.post(`/transfer/${currentImportJobId}/cleanup`);
+      const { data } = await apiClient.post(`/transfer/${currentImportJobId}/cleanup`);
 
-      notifySuccess(t('notifications.filesDeleted.title'), t('notifications.filesDeleted.message'));
+      if (data.errors?.length) {
+        notifyWarning(t('notifications.cleanupFailed.title'), t('notifications.cleanupFailed.message'));
+      } else {
+        const deleted = t('notifications.filesDeleted.message', { count: data.filesDeleted });
+        const kept = data.filesKept ? ` ${t('notifications.filesDeleted.kept', { count: data.filesKept })}` : '';
+        notifySuccess(t('notifications.filesDeleted.title'), deleted + kept);
+      }
 
       // Refresh file browser
       if (selectedLocation && selectedLocation.available) {
@@ -3224,7 +3250,7 @@ const StorageBrowser: React.FC = () => {
             {t('import.huggingface.importButton')}
           </Button>
           {currentImportJobId !== null && (
-            <Button key="cancel-import" variant="danger" onClick={handleCancelImport}>
+            <Button key="cancel-import" variant="danger" onClick={handleCancelImport} isDisabled={isCancelling}>
               {t('import.huggingface.cancelImport')}
             </Button>
           )}
@@ -3348,34 +3374,54 @@ const StorageBrowser: React.FC = () => {
         <ModalHeader labelId="cleanup-files-modal-title" title={t('import.cleanup.title')} titleIconVariant="warning" />
         <ModalBody>
           <Content>
-            <Content component={ContentVariants.p}>{t('import.cleanup.message')}</Content>
-            <ul>
-              {cancelledJobInfo?.files?.map((file: CancelledJobFile, index: number) => (
-                <li key={index}>
-                  {file.destinationPath.split('/').pop()} - {file.status}
-                </li>
-              ))}
-            </ul>
-            <Content component={ContentVariants.p}>{t('import.cleanup.keepOrDelete')}</Content>
+            {stillStopping && <Content component={ContentVariants.p}>{t('import.cleanup.stillStopping')}</Content>}
+            {filesToDelete.length > 0 && (
+              <Content component={ContentVariants.p}>
+                {t('import.cleanup.message', { count: filesToDelete.length })}
+              </Content>
+            )}
+            {filesToDelete.length === 0 && !stillStopping && (
+              <Content component={ContentVariants.p}>{t('import.cleanup.nothingToDelete')}</Content>
+            )}
+            {filesToDelete.length > 0 && (
+              <ul>
+                {filesToDelete.map((file) => (
+                  <li key={file.writtenPath}>{file.writtenPath?.replace(/^[^/]*\//, '')}</li>
+                ))}
+              </ul>
+            )}
+            {replacedCount > 0 && (
+              <Content component={ContentVariants.p}>{t('import.cleanup.replaced', { count: replacedCount })}</Content>
+            )}
+            {filesToDelete.length > 0 && !stillStopping && (
+              <Content component={ContentVariants.p}>{t('import.cleanup.keepOrDelete')}</Content>
+            )}
           </Content>
         </ModalBody>
         <ModalFooter>
-          <Button
-            key="delete"
-            variant="danger"
-            onClick={() => handleCleanupDecision(true)}
-            isLoading={isDeletingFiles}
-            isDisabled={isDeletingFiles}
-          >
-            {t('import.cleanup.deleteAll')}
-          </Button>
+          {stillStopping && (
+            <Button key="check" variant="secondary" onClick={handleCheckCancelledJob}>
+              {t('import.cleanup.checkAgain')}
+            </Button>
+          )}
+          {filesToDelete.length > 0 && !stillStopping && (
+            <Button
+              key="delete"
+              variant="danger"
+              onClick={() => handleCleanupDecision(true)}
+              isLoading={isDeletingFiles}
+              isDisabled={isDeletingFiles}
+            >
+              {t('import.cleanup.deleteAll')}
+            </Button>
+          )}
           <Button
             key="keep"
             variant="primary"
             onClick={() => handleCleanupDecision(false)}
             isDisabled={isDeletingFiles}
           >
-            {t('import.cleanup.keepFiles')}
+            {filesToDelete.length > 0 ? t('import.cleanup.keepFiles') : tCommon('common.actions.close')}
           </Button>
         </ModalFooter>
       </Modal>

@@ -187,9 +187,15 @@
     },
     "cleanup": {
       "title": "Import annulé – Nettoyer les fichiers ?",
-      "message": "L'import a été annulé. Les fichiers suivants ont été téléchargés :",
+      "message_one": "L'importation a été annulée. Elle a ajouté {{count}} fichier :",
+      "message_other": "L'importation a été annulée. Elle a ajouté {{count}} fichiers :",
+      "nothingToDelete": "L'importation a été annulée. Elle n'a ajouté aucun fichier, il n'y a donc rien à supprimer.",
+      "replaced_one": "{{count}} fichier déjà présent a été remplacé par le téléchargement. Il est conservé, car l'ancien contenu ne peut pas être restauré.",
+      "replaced_other": "{{count}} fichiers déjà présents ont été remplacés par des téléchargements. Ils sont conservés, car l'ancien contenu ne peut pas être restauré.",
       "keepOrDelete": "Voulez-vous conserver ou supprimer ces fichiers ?",
-      "deleteAll": "Supprimer tous les fichiers téléchargés",
+      "stillStopping": "Des transferts sont encore en cours d'arrêt, des fichiers peuvent donc encore arriver. Vérifiez à nouveau avant de supprimer.",
+      "checkAgain": "Vérifier à nouveau",
+      "deleteAll": "Supprimer les fichiers ajoutés",
       "keepFiles": "Conserver les fichiers"
     }
   },
@@ -330,7 +336,10 @@
     },
     "filesDeleted": {
       "title": "Fichiers supprimés",
-      "message": "Tous les fichiers téléchargés ont été supprimés."
+      "message_one": "{{count}} fichier supprimé.",
+      "message_other": "{{count}} fichiers supprimés.",
+      "kept_one": "{{count}} fichier a été conservé car il a remplacé un fichier ou a été modifié depuis.",
+      "kept_other": "{{count}} fichiers ont été conservés car ils ont remplacé des fichiers ou ont été modifiés depuis."
     },
     "cleanupFailed": {
       "title": "Échec du nettoyage",

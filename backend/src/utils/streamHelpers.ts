@@ -84,9 +84,12 @@ export function multipartSettings(maxBytes: number): { partSize: number; queueSi
  *
  * @param upload - AWS SDK Upload instance
  * @param onProgress - Optional callback for upload progress (receives bytes loaded)
- * @returns Promise that resolves when upload completes
+ * @returns The ETag of the stored object, when the upload completes
  */
-export async function uploadWithCleanup(upload: Upload, onProgress?: (loaded: number) => void): Promise<void> {
+export async function uploadWithCleanup(
+  upload: Upload,
+  onProgress?: (loaded: number) => void,
+): Promise<string | undefined> {
   const listener = onProgress
     ? (progress: { loaded?: number }) => {
         onProgress(progress.loaded || 0);
@@ -97,7 +100,7 @@ export async function uploadWithCleanup(upload: Upload, onProgress?: (loaded: nu
     if (listener) {
       upload.on('httpUploadProgress', listener);
     }
-    await upload.done();
+    return (await upload.done())?.ETag;
   } finally {
     // Critical: Remove event listener to prevent memory leak
     if (listener) {

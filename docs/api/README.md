@@ -335,8 +335,8 @@ Rate limits are hardcoded and stored in-memory. Exceeded limits return HTTP 429 
 - [Transfer API](transfer.md)
   - `POST /transfer` - Create transfer job
   - `GET /transfer/progress/:jobId` - Transfer progress (SSE)
-  - `POST /transfer/cancel/:jobId` - Cancel transfer
-  - `POST /transfer/cleanup/:jobId` - Clean up transfer
+  - `DELETE /transfer/:jobId` - Cancel transfer
+  - `POST /transfer/:jobId/cleanup` - Delete the files a cancelled transfer added
   - `POST /transfer/check-conflicts` - Check for conflicts
 
 ### Settings

@@ -6,7 +6,6 @@ import path from 'path';
 import {
   GetObjectCommand,
   HeadObjectCommand,
-  DeleteObjectCommand,
   PutObjectCommand,
   ListObjectsV2Command,
   S3ServiceException,
@@ -45,6 +44,15 @@ import {
   FileInfo,
   DirectoryListing,
 } from '../../../utils/directoryListing';
+import {
+  destroyOnAbort,
+  recordS3Write,
+  removeWritten,
+  assertReplaceable,
+  s3ObjectExists,
+  s3ObjectState,
+  writeLocalFile,
+} from '../../../utils/transferWrites';
 import { sanitizeError, sanitizeErrorForLogging } from '../../../utils/errorLogging';
 import { formatBytes } from '../../../utils/formatting';
 import { transferRequestSchema, conflictCheckRequestSchema } from '../../../schemas';
@@ -182,47 +190,43 @@ async function ensureDirectoryExists(dirPath: string): Promise<void> {
 }
 
 /**
- * Check if a file exists at the given location
+ * What is at the given location. 'unknown' if it cannot be told, which counts as not existing for
+ * conflict resolution, but never as free for cleanup
  */
-async function checkExists(type: string, locationId: string, filePath: string): Promise<boolean> {
+async function checkDestination(type: string, locationId: string, filePath: string) {
   try {
     if (type === 'local') {
       const absolutePath = await validatePath(locationId, filePath);
       await fs.access(absolutePath);
-      return true;
+      return 'exists';
     } else if (type === 's3') {
-      const { s3Client } = getS3Config();
-      const command = new HeadObjectCommand({
-        Bucket: locationId,
-        Key: filePath,
-      });
-
-      await transferQueue.getMetadataLimiter()(() => s3Client.send(command));
-      return true;
+      return await transferQueue.getMetadataLimiter()(() => s3ObjectState(locationId, filePath));
     }
-    return false;
+    return 'unknown';
   } catch {
-    return false;
+    return 'unknown';
   }
 }
 
 /**
  * Find a non-conflicting filename by appending -1, -2, etc.
  */
-async function findNonConflictingName(type: string, locationId: string, filePath: string): Promise<string> {
+async function findNonConflictingName(type: string, locationId: string, filePath: string) {
   const dir = path.dirname(filePath);
   const ext = path.extname(filePath);
   const baseName = path.basename(filePath, ext);
 
   let counter = 1;
   let testPath = filePath;
+  let state = await checkDestination(type, locationId, testPath);
 
-  while (await checkExists(type, locationId, testPath)) {
+  while (state === 'exists') {
     testPath = path.join(dir, `${baseName}-${counter}${ext}`);
     counter++;
+    state = await checkDestination(type, locationId, testPath);
   }
 
-  return testPath;
+  return { path: testPath, state };
 }
 
 /**
@@ -344,6 +348,7 @@ async function transferS3ToLocal(
 
   // NOW validate the full path (parent exists, so validation succeeds)
   const absolutePath = await validatePath(locationId, destPath);
+  await assertReplaceable(absolutePath);
 
   let response;
   try {
@@ -396,30 +401,19 @@ async function transferS3ToLocal(
     },
   });
 
-  // Add abort handling to both streams
-  if (abortSignal) {
-    const abortHandler = () => {
-      const abortError = new Error('Transfer cancelled');
-      // Destroy both the source stream and transform stream
-      // JUSTIFICATION: AWS SDK types `response.Body` as their internal Readable type,
-      // but runtime object is Node.js Readable with destroy() method. SDK types don't
-      // expose destroy() despite actual runtime support. Runtime type check ensures safety.
-      if (response.Body && typeof (response.Body as any).destroy === 'function') {
-        (response.Body as any).destroy(abortError);
-      }
-      progressTransform.destroy(abortError);
-    };
-    abortSignal.addEventListener('abort', abortHandler);
-    progressTransform.on('close', () => {
-      abortSignal.removeEventListener('abort', abortHandler);
-    });
-  }
-
   // Memory profiling: Before pipeline
   logMemory(`[S3→Local] Before pipeline: ${fileName}`);
 
   const { createWriteStream } = await import('fs');
-  await pipeline(response.Body as Readable, progressTransform, createWriteStream(absolutePath));
+  const destination = `local:${locationId}/${destPath}`;
+  await writeLocalFile(fileJob, destination, absolutePath, abortSignal, async (tempPath) => {
+    const release = destroyOnAbort(abortSignal, response.Body, progressTransform);
+    try {
+      await pipeline(response.Body as Readable, progressTransform, createWriteStream(tempPath));
+    } finally {
+      release();
+    }
+  });
 
   // Memory profiling: Transfer complete
   logMemory(`[S3→Local] Complete: ${fileName}`);
@@ -435,6 +429,8 @@ async function transferLocalToS3(
   key: string,
   fileJob: TransferFileJob,
   onProgress: (loaded: number) => void,
+  abortSignal: AbortSignal,
+  knownReplaced?: boolean,
 ): Promise<void> {
   const { s3Client } = getS3Config();
 
@@ -451,7 +447,10 @@ async function transferLocalToS3(
       ContentLength: 0,
     });
 
-    await s3Client.send(command);
+    const replaced = knownReplaced ?? (await s3ObjectExists(bucket, key));
+    abortSignal.throwIfAborted();
+    const { ETag } = await s3Client.send(command);
+    await recordS3Write(fileJob, bucket, key, replaced, ETag);
     fileJob.size = 0;
     onProgress(0);
     return;
@@ -472,7 +471,10 @@ async function transferLocalToS3(
   // Memory profiling: File size obtained
   logMemory(`[Local→S3] File size: ${fileName} (${sizeInMB} MB)`);
 
+  const replaced = knownReplaced ?? (await s3ObjectExists(bucket, key));
+
   const { createReadStream } = await import('fs');
+  abortSignal.throwIfAborted();
   const fileStream = createReadStream(absolutePath);
 
   const upload = new Upload({
@@ -495,8 +497,16 @@ async function transferLocalToS3(
   // Memory profiling: Before upload
   logMemory(`[Local→S3] Before upload: ${fileName}`);
 
-  // Use uploadWithCleanup to ensure event listeners are removed
-  await uploadWithCleanup(upload, throttledProgress);
+  // Use uploadWithCleanup to ensure event listeners are removed. A cancel destroys the source
+  // rather than the upload, so that the upload only fails if nothing was stored
+  const release = destroyOnAbort(abortSignal, fileStream);
+  let etag: string | undefined;
+  try {
+    etag = await uploadWithCleanup(upload, throttledProgress);
+  } finally {
+    release();
+  }
+  await recordS3Write(fileJob, bucket, key, replaced, etag);
 
   // Ensure 100% progress is reported at completion
   if (fileJob.size > lastReported) {
@@ -571,25 +581,16 @@ async function transferLocalToLocal(
   logMemory(`[Local→Local] Before pipeline: ${fileName}`);
 
   const { createReadStream, createWriteStream } = await import('fs');
-  const readStream = createReadStream(sourceAbsolute);
-  const writeStream = createWriteStream(destAbsolute);
-
-  // Add abort handling to all streams
-  if (abortSignal) {
-    const abortHandler = () => {
-      const abortError = new Error('Transfer cancelled');
-      // Destroy all streams in the pipeline
-      readStream.destroy(abortError);
-      progressTransform.destroy(abortError);
-      writeStream.destroy(abortError);
-    };
-    abortSignal.addEventListener('abort', abortHandler);
-    progressTransform.on('close', () => {
-      abortSignal.removeEventListener('abort', abortHandler);
-    });
-  }
-
-  await pipeline(readStream, progressTransform, writeStream);
+  await writeLocalFile(fileJob, `local:${destLoc}/${destPath}`, destAbsolute, abortSignal, async (tempPath) => {
+    const readStream = createReadStream(sourceAbsolute);
+    const writeStream = createWriteStream(tempPath);
+    const release = destroyOnAbort(abortSignal, readStream, progressTransform, writeStream);
+    try {
+      await pipeline(readStream, progressTransform, writeStream);
+    } finally {
+      release();
+    }
+  });
 
   // Memory profiling: Transfer complete
   logMemory(`[Local→Local] Complete: ${fileName}`);
@@ -609,6 +610,7 @@ async function transferS3ToS3(
   fileJob: TransferFileJob,
   onProgress: (loaded: number) => void,
   abortSignal: AbortSignal,
+  knownReplaced?: boolean,
 ): Promise<void> {
   // Memory profiling: Start of S3→S3 transfer
   const fileName = path.basename(sourceKey);
@@ -630,6 +632,8 @@ async function transferS3ToS3(
   // Memory profiling: File size obtained
   const sizeInMB = (fileJob.size / (1024 * 1024)).toFixed(2);
   logMemory(`[S3→S3] File size: ${fileName} (${sizeInMB} MB)`);
+
+  const replaced = knownReplaced ?? (await s3ObjectExists(destBucket, destKey));
 
   // Stream from source bucket via GetObject (with retry + abort support)
   let response;
@@ -672,7 +676,14 @@ async function transferS3ToS3(
     }
   };
 
-  await uploadWithCleanup(upload, throttledProgress);
+  const release = destroyOnAbort(abortSignal, response.Body);
+  let etag: string | undefined;
+  try {
+    etag = await uploadWithCleanup(upload, throttledProgress);
+  } finally {
+    release();
+  }
+  await recordS3Write(fileJob, destBucket, destKey, replaced, etag);
 
   // Ensure 100% progress is reported at completion
   if (fileJob.size > lastReported) {
@@ -700,26 +711,31 @@ async function executeTransfer(
 
   // Handle conflict resolution
   let finalDestPath = destPath;
+  // Whether something has the final name, if conflict resolution has looked it up already
+  let replaced: boolean | undefined;
   if (conflictResolution === 'skip') {
-    const exists = await checkExists(destType, destLoc, destPath);
-    if (exists) {
+    const state = await checkDestination(destType, destLoc, destPath);
+    if (state === 'exists') {
       // Skip this file - mark as completed
       fileJob.size = 0;
       return;
     }
+    replaced = state !== 'free';
   } else if (conflictResolution === 'rename') {
-    finalDestPath = await findNonConflictingName(destType, destLoc, destPath);
+    const found = await findNonConflictingName(destType, destLoc, destPath);
+    finalDestPath = found.path;
+    replaced = found.state !== 'free';
   }
 
   // Execute transfer based on source/destination types
   if (sourceType === 's3' && destType === 'local') {
     await transferS3ToLocal(sourceLoc, sourcePath, destLoc, finalDestPath, fileJob, onProgress, abortSignal);
   } else if (sourceType === 'local' && destType === 's3') {
-    await transferLocalToS3(sourceLoc, sourcePath, destLoc, finalDestPath, fileJob, onProgress);
+    await transferLocalToS3(sourceLoc, sourcePath, destLoc, finalDestPath, fileJob, onProgress, abortSignal, replaced);
   } else if (sourceType === 'local' && destType === 'local') {
     await transferLocalToLocal(sourceLoc, sourcePath, destLoc, finalDestPath, fileJob, onProgress, abortSignal);
   } else if (sourceType === 's3' && destType === 's3') {
-    await transferS3ToS3(sourceLoc, sourcePath, destLoc, finalDestPath, fileJob, onProgress, abortSignal);
+    await transferS3ToS3(sourceLoc, sourcePath, destLoc, finalDestPath, fileJob, onProgress, abortSignal, replaced);
   } else {
     throw new Error(`Unsupported transfer combination: ${sourceType} → ${destType}`);
   }
@@ -1006,30 +1022,6 @@ async function listDestinationFiles(destination: ConflictCheckRequest['destinati
   }
 
   return files;
-}
-
-/**
- * Delete a file from S3 or local storage
- */
-async function deleteFile(type: string, locationId: string, filePath: string): Promise<void> {
-  if (type === 's3') {
-    const { s3Client } = getS3Config();
-    const command = new DeleteObjectCommand({
-      Bucket: locationId,
-      Key: filePath,
-    });
-    await s3Client.send(command);
-  } else if (type === 'local') {
-    try {
-      const absolutePath = await validatePath(locationId, filePath);
-      await fs.unlink(absolutePath);
-    } catch (error: any) {
-      // Ignore if file doesn't exist or already deleted
-      if (error.code !== 'ENOENT') {
-        throw error;
-      }
-    }
-  }
 }
 
 /**
@@ -1494,7 +1486,12 @@ export default async (fastify: FastifyInstance): Promise<void> => {
           loaded: f.loaded,
           status: f.status,
           error: f.error,
+          // What a cleanup does with what this job wrote; absent if it wrote nothing
+          writtenPath: f.written?.path,
+          cleanup: f.written && (f.written.replaced ? 'keep' : 'delete'),
         })),
+        // false while a cancelled job can still write
+        stopped: job.status === 'cancelled' ? transferQueue.isStopped(jobId) : undefined,
         createdAt: job.createdAt,
         startedAt: job.startedAt,
         completedAt: job.completedAt,
@@ -1515,7 +1512,9 @@ export default async (fastify: FastifyInstance): Promise<void> => {
 
     try {
       const cancelled = transferQueue.cancelJob(jobId);
-      return reply.code(HttpStatus.OK).send({ cancelled });
+      // Waits, so that what the job has written is known when this answers
+      const stopped = cancelled ? await transferQueue.waitForInFlight(jobId) : undefined;
+      return reply.code(HttpStatus.OK).send({ cancelled, stopped });
     } catch (error: any) {
       fastify.log.error(sanitizeErrorForLogging(error));
       return reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send({ error: error.message || 'Cancel failed' });
@@ -1524,7 +1523,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
 
   /**
    * POST /:jobId/cleanup
-   * Delete all files from a cancelled job
+   * Delete the files a cancelled job added. Files it replaced, and files changed since, are kept
    */
   fastify.post<{ Params: { jobId: string } }>('/:jobId/cleanup', async (request, reply) => {
     const { jobId } = request.params;
@@ -1542,29 +1541,48 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         });
       }
 
-      // Delete all files from this job (both completed and partial)
+      if (!(await transferQueue.waitForInFlight(jobId))) {
+        return reply.code(HttpStatus.CONFLICT).send({
+          error: 'JobStillStopping',
+          message: 'Transfers of this job are still stopping, try again later',
+        });
+      }
+
+      let filesDeleted = 0;
+      let filesKept = 0;
       const errors: string[] = [];
       for (const file of job.files) {
+        const { written } = file;
+        if (!written) {
+          continue;
+        }
+        if (written.replaced) {
+          filesKept++;
+          continue;
+        }
+        // Taken before the first await: a second call must not delete or count it again
+        file.written = undefined;
         try {
-          const [type, locationId, filePath] = parseTransferPath(file.destinationPath);
-          await deleteFile(type, locationId, filePath);
+          const result = await removeWritten(written);
+          if (result === 'deleted') filesDeleted++;
+          if (result === 'changed') filesKept++;
         } catch (error: any) {
-          fastify.log.error(sanitizeErrorForLogging(error), `Failed to delete file ${file.destinationPath}:`);
-          errors.push(`${file.destinationPath}: ${error.message}`);
+          file.written = written;
+          fastify.log.error(sanitizeErrorForLogging(error), `Failed to delete file ${written.path}:`);
+          errors.push(`${written.path}: ${error.message}`);
         }
       }
 
       if (errors.length > 0) {
         return reply.code(HttpStatus.MULTI_STATUS).send({
           message: 'Cleanup completed with errors',
+          filesDeleted,
+          filesKept,
           errors,
         });
       }
 
-      return reply.code(HttpStatus.OK).send({
-        message: 'All files cleaned up successfully',
-        filesDeleted: job.files.length,
-      });
+      return reply.code(HttpStatus.OK).send({ message: 'Cleanup completed', filesDeleted, filesKept });
     } catch (error: any) {
       fastify.log.error(sanitizeErrorForLogging(error));
       return reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send({ error: error.message || 'Cleanup failed' });

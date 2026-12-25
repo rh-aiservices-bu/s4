@@ -216,8 +216,8 @@ See [Bucket Notifications](#bucket-notifications).
 
 - `POST /` - Create transfer job
 - `GET /progress/:jobId` - SSE endpoint for transfer progress (requires ticket)
-- `POST /cancel/:jobId` - Cancel transfer job
-- `POST /cleanup/:jobId` - Clean up completed transfer
+- `DELETE /:jobId` - Cancel transfer job
+- `POST /:jobId/cleanup` - Delete the files a cancelled job added
 - `POST /check-conflicts` - Check for destination conflicts
 
 ### Settings Routes (`/api/settings`)

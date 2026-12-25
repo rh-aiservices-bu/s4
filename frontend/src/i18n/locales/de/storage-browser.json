@@ -187,9 +187,15 @@
     },
     "cleanup": {
       "title": "Import abgebrochen – Dateien bereinigen?",
-      "message": "Der Import wurde abgebrochen. Folgende Dateien wurden heruntergeladen:",
+      "message_one": "Der Import wurde abgebrochen. Er hat {{count}} Datei hinzugefügt:",
+      "message_other": "Der Import wurde abgebrochen. Er hat {{count}} Dateien hinzugefügt:",
+      "nothingToDelete": "Der Import wurde abgebrochen. Er hat keine Dateien hinzugefügt, es gibt also nichts zu löschen.",
+      "replaced_one": "{{count}} bereits vorhandene Datei wurde durch den Download ersetzt. Sie bleibt erhalten, da der alte Inhalt nicht wiederhergestellt werden kann.",
+      "replaced_other": "{{count}} bereits vorhandene Dateien wurden durch Downloads ersetzt. Sie bleiben erhalten, da der alte Inhalt nicht wiederhergestellt werden kann.",
       "keepOrDelete": "Möchten Sie diese Dateien behalten oder löschen?",
-      "deleteAll": "Alle heruntergeladenen Dateien löschen",
+      "stillStopping": "Übertragungen werden noch beendet, es können also noch Dateien ankommen. Prüfen Sie erneut, bevor Sie löschen.",
+      "checkAgain": "Erneut prüfen",
+      "deleteAll": "Hinzugefügte Dateien löschen",
       "keepFiles": "Dateien behalten"
     }
   },
@@ -330,7 +336,10 @@
     },
     "filesDeleted": {
       "title": "Dateien gelöscht",
-      "message": "Alle heruntergeladenen Dateien wurden gelöscht."
+      "message_one": "{{count}} Datei gelöscht.",
+      "message_other": "{{count}} Dateien gelöscht.",
+      "kept_one": "{{count}} Datei wurde behalten, weil sie eine Datei ersetzt hat oder seitdem geändert wurde.",
+      "kept_other": "{{count}} Dateien wurden behalten, weil sie Dateien ersetzt haben oder seitdem geändert wurden."
     },
     "cleanupFailed": {
       "title": "Bereinigung fehlgeschlagen",

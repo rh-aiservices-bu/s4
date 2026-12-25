@@ -357,7 +357,7 @@ npm run build          # Clean + TypeScript production build
 npm test               # Lint + type-check + jest
 npm run test:lint      # ESLint check
 npm run test:jest      # Jest tests with coverage
-npm run test:integration  # Notifications against the real RGW image (port 7480 free)
+npm run test:integration  # Notifications and listings against the real RGW image (port 7480 free)
 
 # Code quality
 npm run format         # Prettier format
