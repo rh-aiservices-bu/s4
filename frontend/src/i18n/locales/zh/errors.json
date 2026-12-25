@@ -24,6 +24,7 @@
     "message": "您没有权限访问此资源"
   },
   "validation": {
+    "invalidObjectName": "“.”和“..”不是有效的名称。",
     "title": "验证错误",
     "invalidInput": "请检查您的输入后重试"
   },

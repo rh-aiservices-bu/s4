@@ -24,6 +24,7 @@
     "message": "이 리소스에 접근할 권한이 없습니다"
   },
   "validation": {
+    "invalidObjectName": "\".\" 및 \"..\"은(는) 사용할 수 없는 이름입니다.",
     "title": "유효성 검사 오류",
     "invalidInput": "입력을 확인하고 다시 시도하세요"
   },

@@ -24,6 +24,7 @@
     "message": "No tiene permiso para acceder a este recurso"
   },
   "validation": {
+    "invalidObjectName": "«.» y «..» no son nombres válidos.",
     "title": "Error de validación",
     "invalidInput": "Verifique su entrada e inténtelo de nuevo"
   },

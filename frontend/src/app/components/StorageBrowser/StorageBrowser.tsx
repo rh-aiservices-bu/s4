@@ -836,7 +836,10 @@ const StorageBrowser: React.FC = () => {
   const handleDeleteSelectedConfirm = async () => {
     setIsDeletingSelected(true);
     try {
-      await Promise.all(Array.from(selectedItems).map((path) => storageService.deleteFile(locationId!, path)));
+      // Wait for every deletion, so that the refreshed list is right even if one is refused
+      const results = await Promise.allSettled(
+        Array.from(selectedItems).map((path) => storageService.deleteFile(locationId!, path)),
+      );
 
       // Refresh file list
       if (selectedLocation && selectedLocation.available) {
@@ -851,12 +854,22 @@ const StorageBrowser: React.FC = () => {
       }
       setSelectedItems(new Set());
 
+      const failed = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
+      if (failed) {
+        throw failed.reason;
+      }
+
       notifySuccess(t('delete.selected.success'), t('delete.selected.successMessage', { count: selectedItems.size }));
 
       setIsDeleteSelectedModalOpen(false);
     } catch (error) {
       console.error('Failed to delete selected items:', error);
-      notifyWarning(t('notifications.deleteFailed.title'), t('notifications.deleteFailed.message'));
+      const data = (error as { response?: { data?: { error?: string; message?: string } } }).response?.data;
+      notifyWarning(
+        t('notifications.deleteFailed.title'),
+        (data?.error === 'RelativeObjectName' && data.message) || t('notifications.deleteFailed.message'),
+      );
+      setIsDeleteSelectedModalOpen(false);
     } finally {
       setIsDeletingSelected(false);
     }
@@ -3168,6 +3181,7 @@ const StorageBrowser: React.FC = () => {
               {t('createFolder.rules.header')}
               <ul>
                 <li>{t('createFolder.rules.unique')}</li>
+                <li>{t('createFolder.rules.dots')}</li>
                 <li>
                   {selectedLocation?.type === 's3'
                     ? t('createFolder.rules.s3Chars')

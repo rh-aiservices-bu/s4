@@ -21,7 +21,7 @@ import { URL } from 'url';
 import { promisify } from 'util';
 import { promises as fs, createWriteStream } from 'fs';
 import path from 'path';
-import { base64Decode } from '../../../utils/encoding';
+import { base64Decode, decodeName } from '../../../utils/encoding';
 import { getHFConfig, getMaxFileSizeBytes, getProxyConfig, getS3Config } from '../../../utils/config';
 import { formatBytes } from '../../../utils/formatting';
 import { proxiesFor, shouldBypassProxy } from '../../../utils/proxy';
@@ -51,6 +51,7 @@ import { attachmentDisposition } from '../../../utils/sanitization';
 import { HttpStatus } from '../../../utils/httpStatus';
 import { BucketParams, ObjectParams, ObjectPrefixParams, ObjectQueryParams, ObjectTagsBody } from '../../../types';
 import { handleS3Error } from '../../../utils/errorHandler';
+import { isInvalidObjectName, relativeNameError, unusableNameError } from '../../../utils/objectNames';
 import { putObjectTagsSchema } from '../../../schemas';
 
 const pipelineAsync = promisify(pipeline);
@@ -85,6 +86,22 @@ export default async (fastify: FastifyInstance): Promise<void> => {
    */
   fastify.addHook('onRequest', async (request: FastifyRequest, reply: FastifyReply) => {
     await authenticateUser(request, reply);
+  });
+
+  /**
+   * Name check for every route that takes one: an empty name must not reach a
+   * handler, where it would stand for a prefix that matches every object
+   */
+  fastify.addHook('preHandler', async (request: FastifyRequest, reply: FastifyReply) => {
+    const { bucketName, encodedKey } = request.params as Partial<ObjectParams>;
+    if (!bucketName || encodedKey === undefined) {
+      return;
+    }
+    const name = decodeName(encodedKey);
+    if (name === null || isInvalidObjectName(name)) {
+      await handleS3Error(name === null ? unusableNameError() : relativeNameError(), reply, request.log);
+      return reply;
+    }
   });
 
   /**
@@ -572,6 +589,11 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         await s3Client.send(deleteCommand);
         reply.send({ message: 'Object deleted successfully' });
         return;
+      }
+
+      // One such key refuses the whole deletion
+      if (objectsToDelete.some(({ Key }) => isInvalidObjectName(Key))) {
+        throw relativeNameError();
       }
 
       // Delete objects in batches of 1000 (S3 limit for bulk delete)

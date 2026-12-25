@@ -3,6 +3,7 @@ import { promises as fs } from 'fs';
 import path from 'path';
 import pLimit from 'p-limit';
 import { isUploadTempFile } from './localStorage';
+import { isInvalidNameError } from './objectNames';
 
 /**
  * IMPORTANT: Path Separator Handling
@@ -151,6 +152,10 @@ export async function listS3DirectoryRecursive(
       skippedSymlinks: [], // Not applicable for S3
     };
   } catch (err: any) {
+    // Answered as they are, with their own status
+    if (isInvalidNameError(err)) {
+      throw err;
+    }
     if (err instanceof S3ServiceException) {
       throw new ListingError(`S3 listing failed for bucket "${bucket}", prefix "${normalizedPrefix}": ${err.message}`);
     }

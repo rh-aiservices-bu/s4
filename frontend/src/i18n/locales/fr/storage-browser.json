@@ -125,6 +125,7 @@
     "failed": "Échec de la création du dossier",
     "rules": {
       "header": "Les noms de dossiers doivent :",
+      "dots": "ne pas être « . » ou « .. »",
       "unique": "être uniques",
       "s3Chars": "ne contenir que des lettres (a-z, A-Z), des chiffres (0-9) et ces caractères spéciaux : ! . - _ * ' ( ). Les espaces ne sont pas autorisés",
       "localChars": "ne contenir que des lettres (a-z, A-Z), des chiffres (0-9), des points (.), des underscores (_) et des tirets (-). Les espaces et caractères spéciaux ne sont pas autorisés"

@@ -24,6 +24,7 @@
     "message": "Sie haben keine Berechtigung, auf diese Ressource zuzugreifen"
   },
   "validation": {
+    "invalidObjectName": "„.“ und „..“ sind keine gültigen Namen.",
     "title": "Validierungsfehler",
     "invalidInput": "Bitte überprüfen Sie Ihre Eingabe und versuchen Sie es erneut"
   },

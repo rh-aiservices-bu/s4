@@ -24,6 +24,7 @@
     "message": "このリソースにアクセスする権限がありません"
   },
   "validation": {
+    "invalidObjectName": "「.」と「..」は名前として使用できません。",
     "title": "入力エラー",
     "invalidInput": "入力内容を確認してもう一度お試しください"
   },

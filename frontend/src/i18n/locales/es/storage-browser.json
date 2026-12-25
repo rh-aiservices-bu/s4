@@ -125,6 +125,7 @@
     "failed": "Error al crear la carpeta",
     "rules": {
       "header": "Los nombres de carpeta deben:",
+      "dots": "no ser «.» ni «..»",
       "unique": "ser únicos",
       "s3Chars": "contener solo letras (a-z, A-Z), números (0-9) y estos caracteres especiales: ! . - _ * ' ( ). Los espacios no están permitidos",
       "localChars": "contener solo letras (a-z, A-Z), números (0-9), puntos (.), guiones bajos (_) y guiones (-). Los espacios y caracteres especiales no están permitidos"

@@ -24,6 +24,7 @@
     "message": "Non hai i permessi per accedere a questa risorsa"
   },
   "validation": {
+    "invalidObjectName": "\".\" e \"..\" non sono nomi validi.",
     "title": "Errore di validazione",
     "invalidInput": "Controlla i dati inseriti e riprova"
   },

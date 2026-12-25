@@ -125,6 +125,7 @@
     "failed": "Folder Creation Failed",
     "rules": {
       "header": "Folder names must:",
+      "dots": "not be \".\" or \"..\"",
       "unique": "be unique",
       "s3Chars": "only contain letters (a-z, A-Z), numbers (0-9), and these special characters: ! . - _ * ' ( ). Spaces are not allowed",
       "localChars": "only contain letters (a-z, A-Z), numbers (0-9), dots (.), underscores (_), and hyphens (-). Spaces and special characters are not allowed"

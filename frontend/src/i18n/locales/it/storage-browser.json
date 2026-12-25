@@ -125,6 +125,7 @@
     "failed": "Creazione cartella non riuscita",
     "rules": {
       "header": "I nomi delle cartelle devono:",
+      "dots": "non essere \".\" o \"..\"",
       "unique": "essere univoci",
       "s3Chars": "contenere solo lettere (a-z, A-Z), numeri (0-9) e questi caratteri speciali: ! . - _ * ' ( ). Gli spazi non sono consentiti",
       "localChars": "contenere solo lettere (a-z, A-Z), numeri (0-9), punti (.), underscore (_) e trattini (-). Gli spazi e i caratteri speciali non sono consentiti"
