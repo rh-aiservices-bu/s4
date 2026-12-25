@@ -14,6 +14,14 @@ import transferRoutes from '../../routes/api/transfer';
 
 describe('ALLOWED_ORIGINS', () => {
   const original = process.env.ALLOWED_ORIGINS;
+  let listening: ReturnType<typeof Fastify> | undefined;
+
+  // Also after a failed test, or an open server keeps jest from ending
+  afterEach(async () => {
+    listening?.server.closeAllConnections();
+    await listening?.close();
+    listening = undefined;
+  });
 
   afterEach(() => {
     if (original === undefined) delete process.env.ALLOWED_ORIGINS;
@@ -76,6 +84,7 @@ describe('ALLOWED_ORIGINS', () => {
     await app.register(multipart);
     await app.register(objectsRoutes);
     await app.listen({ port: 0, host: '127.0.0.1' });
+    listening = app;
     const { port } = app.server.address() as AddressInfo;
     const key = Buffer.from('a').toString('base64');
     // An upload that has finished, so that the stream has something to send at once
@@ -95,9 +104,6 @@ describe('ALLOWED_ORIGINS', () => {
       });
       req.on('error', reject);
     });
-    app.server.closeAllConnections();
-    await app.close();
-
     expect(header).toBe(expected);
   });
 

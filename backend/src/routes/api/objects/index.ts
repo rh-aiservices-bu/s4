@@ -27,6 +27,7 @@ import { getHFConfig, getMaxFileSizeBytes, getProxyConfig, getS3Config } from '.
 import { formatBytes } from '../../../utils/formatting';
 import { proxiesFor, shouldBypassProxy } from '../../../utils/proxy';
 import { TunnelAgent } from '../../../utils/httpsProxyAgent';
+import { describeCertificateError } from '../../../utils/certificateError';
 import { resolveSecret } from '../../../utils/secretRedaction';
 import { logAccess } from '../../../utils/logAccess';
 import { validatePath, SecurityError } from '../../../utils/localStorage';
@@ -1034,7 +1035,11 @@ export default async (fastify: FastifyInstance): Promise<void> => {
           reject(new Error(`HTTP request failed: ${statusCode} ${res.statusMessage || 'Unknown error'}`));
         });
 
-        req.on('error', reject);
+        // The message of the failed file is what the user sees
+        req.on('error', (error) => {
+          const refused = describeCertificateError(error);
+          reject(refused ? new Error(refused.message) : error);
+        });
         req.end();
       });
     };
@@ -1266,6 +1271,8 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         modelInfo = await axios.get(modelInfoUrl, axiosOptions);
       } catch (error: any) {
         logHfFailure(req, 'Error fetching model info from HuggingFace', error, hfToken);
+        const refused = describeCertificateError(error);
+        if (refused) return reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send(refused);
         return reply.code(error.response?.status || 500).send({
           error: error.response?.data?.error || 'HuggingFace API error',
           message: error.response?.data?.error || 'Error fetching model info from HuggingFace',
@@ -1294,6 +1301,8 @@ export default async (fastify: FastifyInstance): Promise<void> => {
           await axios.get(whoAmIUrl, axiosOptions);
         } catch (error: any) {
           logHfFailure(req, 'HuggingFace token check failed', error, hfToken);
+          const refused = describeCertificateError(error);
+          if (refused) return reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send(refused);
           return reply.code(HttpStatus.UNAUTHORIZED).send({
             error: 'Unauthorized',
             message: 'This model requires a valid HuggingFace token to be downloaded, or you are not authorized.',

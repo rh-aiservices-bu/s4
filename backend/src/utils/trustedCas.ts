@@ -44,8 +44,23 @@ const readCertificates = (paths: string[], logger: Logger): string[] =>
     });
     const broken = content.split('-----BEGIN CERTIFICATE-----').length - 1 - valid.length;
     if (broken > 0) logger.warn({ path, broken }, 'CA bundle holds certificates that cannot be parsed');
+    else if (valid.length === 0 && content.trim() !== '') {
+      logger.warn({ path }, 'CA bundle ignored: it holds no certificate in PEM form (BEGIN CERTIFICATE)');
+    }
     return valid;
   });
+
+/**
+ * What TLS connections trust without this module. With --use-openssl-ca, Node.js does not
+ * list the authorities of OpenSSL (SSL_CERT_FILE, SSL_CERT_DIR and its own paths) as
+ * defaults, so that setting the defaults would drop them: they are its "system" list
+ */
+const trustedAlready = (): string[] => {
+  const defaults = tls.getCACertificates('default');
+  const listed = new Set(defaults);
+  if (tls.getCACertificates('bundled').every((certificate) => listed.has(certificate))) return defaults;
+  return [...defaults, ...tls.getCACertificates('system')];
+};
 
 /**
  * Trust the certificates of these bundles, in addition to the authorities that Node.js
@@ -55,7 +70,7 @@ export function trustCaBundles(logger: Logger, paths = CA_BUNDLE_PATHS): void {
   const found = readCertificates(paths, logger);
   if (found.length === 0) return;
 
-  const certificates = [...new Set([...tls.getCACertificates('default'), ...found])];
+  const certificates = [...new Set([...trustedAlready(), ...found])];
   if (typeof tls.setDefaultCACertificates === 'function') {
     // For every TLS connection that names no authorities of its own
     tls.setDefaultCACertificates(certificates);

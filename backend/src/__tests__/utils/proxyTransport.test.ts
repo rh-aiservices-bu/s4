@@ -19,6 +19,9 @@ const listen = (server: net.Server) =>
   new Promise<number>((resolve) => server.listen(0, () => resolve((server.address() as AddressInfo).port)));
 
 describe('a large upload through an HTTP proxy', () => {
+  let cleanUp: () => void = () => undefined;
+  afterEach(() => cleanUp());
+
   it('arrives as it was signed', async () => {
     let received: { headers: http.IncomingHttpHeaders; body: Buffer } | undefined;
     // Stands for the proxy and the server behind it: it sees what the client sent the proxy
@@ -40,6 +43,12 @@ describe('a large upload through an HTTP proxy', () => {
       credentials: { accessKeyId: 'key', secretAccessKey: 'secret' },
       requestHandler: new S3RequestHandler({ httpAgent: agent }),
     });
+    cleanUp = () => {
+      client.destroy();
+      agent.destroy();
+      proxy.closeAllConnections();
+      proxy.close();
+    };
     const body = randomBytes(6 * 1024 * 1024);
 
     await client.send(new PutObjectCommand({ Bucket: 'bucket', Key: 'key', Body: body }));
@@ -48,8 +57,6 @@ describe('a large upload through an HTTP proxy', () => {
     const hash = received!.headers['x-amz-content-sha256'];
     if (hash !== 'UNSIGNED-PAYLOAD') expect(hash).toBe(createHash('sha256').update(body).digest('hex'));
     expect(received!.headers.authorization).not.toMatch(/SignedHeaders=[^,]*expect/);
-    proxy.closeAllConnections();
-    proxy.close();
   }, 30000);
 });
 
@@ -57,6 +64,7 @@ describe('an HTTPS server given by address, through a proxy', () => {
   let dir: string;
   let proxy: http.Server;
   let proxyPort: number;
+  const sockets: net.Socket[] = [];
 
   // A self-signed certificate for the given names
   const certificate = (name: string, names: string) => {
@@ -91,6 +99,7 @@ describe('an HTTPS server given by address, through a proxy', () => {
           .on('error', reject);
       });
     } finally {
+      agent.destroy();
       server.closeAllConnections();
       server.close();
     }
@@ -99,13 +108,15 @@ describe('an HTTPS server given by address, through a proxy', () => {
   beforeAll(async () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 's4-tls-'));
     proxy = http.createServer();
-    proxy.on('connect', (req, client, head) => {
+    proxy.on('connect', (req, client: net.Socket, head) => {
+      sockets.push(client);
       const [host, port] = req.url!.split(':');
       const server = net.connect(Number(port), host, () => {
         client.write('HTTP/1.1 200 OK\r\n\r\n');
         server.write(head);
         client.pipe(server).pipe(client);
       });
+      sockets.push(server);
       server.on('error', () => client.destroy());
       client.on('error', () => server.destroy());
     });
@@ -113,6 +124,7 @@ describe('an HTTPS server given by address, through a proxy', () => {
   });
 
   afterAll(() => {
+    sockets.forEach((socket) => socket.destroy());
     proxy.closeAllConnections();
     proxy.close();
     fs.rmSync(dir, { recursive: true, force: true });

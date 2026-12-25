@@ -45,14 +45,16 @@ describe('CA bundles', () => {
     return new Promise<number>((resolve) => server.listen(0, () => resolve((server.address() as AddressInfo).port)));
   };
 
+  const sockets: net.Socket[] = [];
   const tunnel = (proxy: http.Server) =>
-    proxy.on('connect', (req, client, head) => {
+    proxy.on('connect', (req, client: net.Socket, head) => {
       const [host, port] = req.url!.split(':');
       const target = net.connect(Number(port), host, () => {
         client.write('HTTP/1.1 200 OK\r\n\r\n');
         target.write(head);
         client.pipe(target).pipe(client);
       });
+      sockets.push(client, target);
       target.on('error', () => client.destroy());
       client.on('error', () => target.destroy());
     });
@@ -100,6 +102,7 @@ describe('CA bundles', () => {
 
   afterAll(() => {
     tls.setDefaultCACertificates(defaults);
+    sockets.forEach((socket) => socket.destroy());
     servers.forEach((server) => {
       (server as http.Server).closeAllConnections();
       server.close();
@@ -115,6 +118,38 @@ describe('CA bundles', () => {
     expect(set).not.toHaveBeenCalled();
     expect(https.globalAgent.options.ca).toBeUndefined();
     set.mockRestore();
+  });
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it.each([
+    ['a DER certificate', () => new X509Certificate(fs.readFileSync(file('ca.pem'))).raw],
+    [
+      'a TRUSTED CERTIFICATE block',
+      () => '-----BEGIN TRUSTED CERTIFICATE-----\nAA==\n-----END TRUSTED CERTIFICATE-----\n',
+    ],
+    ['other text', () => 'not a certificate'],
+  ])('warns about a file that holds only %s', (_label, content) => {
+    fs.writeFileSync(file('unusable.crt'), content());
+    logger.warn.mockClear();
+
+    trustCaBundles(logger, [file('unusable.crt')]);
+
+    expect(logger.warn).toHaveBeenCalledWith({ path: file('unusable.crt') }, expect.stringContaining('PEM'));
+  });
+
+  // As with --use-openssl-ca, where SSL_CERT_FILE and SSL_CERT_DIR are not listed as defaults
+  it('keeps the authorities of OpenSSL when Node.js does not list them as defaults', () => {
+    const [bundled, extra, system] = [defaults[0], defaults[1], fs.readFileSync(file('other.pem'), 'utf-8')];
+    const lists = jest.spyOn(tls, 'getCACertificates').mockImplementation((type) => {
+      if (type === 'bundled') return [bundled];
+      return type === 'system' ? [system] : [extra];
+    });
+    const set = jest.spyOn(tls, 'setDefaultCACertificates').mockImplementation(() => undefined);
+
+    trustCaBundles(logger, [file('ca.pem')]);
+
+    expect(set).toHaveBeenCalledWith([extra, system, fs.readFileSync(file('ca.pem'), 'utf-8').trim()]);
   });
 
   it('refuses the private authority until its bundle is loaded', async () => {

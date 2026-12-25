@@ -9,8 +9,16 @@ jest.mock('axios');
 const mockSeen: { url: string; token?: string }[] = [];
 let mockPort = 0;
 
-const mockRequest = (protocol: string) => (options: any, onResponse: any) =>
-  jest.requireActual('http').request(
+// Set to make every request fail with this code, as a refused certificate does
+let mockFailure: string | undefined;
+
+const mockRequest = (protocol: string) => (options: any, onResponse: any) => {
+  if (mockFailure) {
+    const request = new (jest.requireActual('events').EventEmitter)();
+    request.end = () => request.emit('error', Object.assign(new Error('refused'), { code: mockFailure }));
+    return request;
+  }
+  return jest.requireActual('http').request(
     {
       ...options,
       agent: undefined,
@@ -23,6 +31,7 @@ const mockRequest = (protocol: string) => (options: any, onResponse: any) =>
     },
     onResponse,
   );
+};
 
 jest.mock('https', () => ({ ...jest.requireActual('https'), request: mockRequest('https:') }));
 jest.mock('http', () => ({ ...jest.requireActual('http'), request: mockRequest('http:') }));
@@ -73,6 +82,7 @@ describe('Hugging Face token on redirects', () => {
   });
 
   afterAll((done) => {
+    server.closeAllConnections();
     server.close(done);
   });
 
@@ -127,6 +137,51 @@ describe('Hugging Face token on redirects', () => {
     expect(logged.join('')).toContain('"status":401');
     expect(logged.join('')).toContain('Invalid credentials: [REDACTED]');
     expect(logged.join('')).not.toContain(TOKEN);
+    await app.close();
+  });
+
+  afterEach(() => {
+    mockFailure = undefined;
+  });
+
+  it.each(['model info', 'token check'])('says that a certificate was refused (%s)', async (call) => {
+    const refusal = Object.assign(new Error('refused'), { code: 'CERT_HAS_EXPIRED' });
+    (axios.get as jest.Mock).mockImplementation(async (url: string) => {
+      if (call === 'model info' || url.includes('whoami')) throw refusal;
+      return { data: { gated: 'auto', siblings: [{ rfilename: 'model.bin' }] } };
+    });
+    const app = Fastify();
+    await app.register(objectsRoutes);
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/huggingface-import',
+      payload: { bucketName: 'bucket', modelId: 'org/model', hfToken: TOKEN },
+    });
+
+    expect(response.statusCode).toBe(500);
+    expect(response.json()).toEqual({ error: 'CERT_HAS_EXPIRED', message: expect.stringContaining('it has expired') });
+    await app.close();
+  });
+
+  it('says so on the file of an import whose download fails on a certificate', async () => {
+    (axios.get as jest.Mock).mockResolvedValue({ data: { gated: false, siblings: [{ rfilename: 'model.bin' }] } });
+    s3.on(HeadObjectCommand).rejects(Object.assign(new Error('NotFound'), { name: 'NotFound' }));
+    const queued = jest.spyOn(transferQueue, 'queueJob').mockClear().mockReturnValue('job');
+    const app = Fastify();
+    await app.register(objectsRoutes);
+    await app.inject({
+      method: 'POST',
+      url: '/huggingface-import',
+      payload: { bucketName: 'b', modelId: 'org/model' },
+    });
+    const [, files, download] = queued.mock.calls[0];
+    mockFailure = 'SELF_SIGNED_CERT_IN_CHAIN';
+
+    await expect(download(files[0] as any, jest.fn(), new AbortController().signal)).rejects.toThrow(
+      'SELF_SIGNED_CERT_IN_CHAIN',
+    );
+
     await app.close();
   });
 });

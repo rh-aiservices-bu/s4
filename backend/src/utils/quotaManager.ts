@@ -179,13 +179,17 @@ const countedFiles = new Map<string, Map<string, number>>();
 /**
  * Remember a file that an upload has counted with updateQuota, so that deleting it frees
  * what it took and nothing else. A path that was counted before (the file went away without
- * S4) is counted once, with its new size
+ * S4) is counted once, with its new size, whichever location counted it
  */
 export function rememberCounted(locationId: string, filePath: string, size: number): void {
   const files = countedFiles.get(locationId) ?? new Map<string, number>();
   countedFiles.set(locationId, files);
-  const earlier = files.get(filePath);
-  if (earlier !== undefined) updateQuota(locationId, -earlier, -1);
+  countedFiles.forEach((counted, countedIn) => {
+    const earlier = counted.get(filePath);
+    if (earlier === undefined) return;
+    counted.delete(filePath);
+    updateQuota(countedIn, -earlier, -1);
+  });
   files.set(filePath, size);
 }
 

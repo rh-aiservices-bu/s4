@@ -255,7 +255,8 @@ wildcards, such as `10.*`, are not supported.
 ### Private Certificate Authorities
 
 If an HTTPS S3 endpoint, or an `https://` proxy, uses a certificate from a private authority, mount that authority's
-certificate (PEM) into the container at `/etc/pki/tls/certs/odh-trusted-ca-bundle.crt` and restart S4:
+certificate in PEM form (`-----BEGIN CERTIFICATE-----`; DER and `TRUSTED CERTIFICATE` files are ignored, with a
+warning at start) into the container at `/etc/pki/tls/certs/odh-trusted-ca-bundle.crt` and restart S4:
 
 ```bash
 # Docker/Podman: add to your usual `run` options (`,Z` is for SELinux)

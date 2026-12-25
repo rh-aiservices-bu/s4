@@ -113,6 +113,28 @@ describe('Local storage upload', () => {
     expect(getQuotaStatus('local-0').currentFileCount).toBe(before + 1);
   });
 
+  it('counts a file once that went away without S4 and was uploaded through an outer location', async () => {
+    const inner = path.join(dir, 'inner');
+    fs.mkdirSync(inner);
+    updateLocalStoragePaths([dir, inner]);
+    const used = () => [0, 1].map((i) => getQuotaStatus(`local-${i}`).currentFileCount);
+    const [outerBefore, innerBefore] = used();
+    const send = async (location: number, name: string) => {
+      const form = new FormData();
+      form.append('file', Buffer.from('x'), { filename: 'twice.bin' });
+      const url = `/api/local/files/local-${location}/${Buffer.from(name).toString('base64')}`;
+      expect(
+        (await app.inject({ method: 'POST', url, headers: form.getHeaders(), payload: form.getBuffer() })).statusCode,
+      ).toBe(200);
+    };
+
+    await send(1, 'twice.bin');
+    fs.rmSync(path.join(inner, 'twice.bin'));
+    await send(0, 'inner/twice.bin');
+
+    expect(used()).toEqual([outerBefore + 1, innerBefore]);
+  });
+
   it('frees only what uploads have counted when files are deleted', async () => {
     const used = () => {
       const { currentFileCount, currentStorageBytes } = getQuotaStatus('local-0');
