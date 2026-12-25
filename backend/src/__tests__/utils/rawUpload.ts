@@ -38,7 +38,7 @@ export const sendThenRead = (port: number, url: string, size: number, extraFileS
         `Content-Length: ${body.length}\r\n\r\n`,
     );
     socket.write(body, () => {
-      socket.once('data', (data) => done(Number(data.toString().split(' ')[1])));
+      socket.once('data', (data) => done(Number(String(data).split(' ')[1])));
       socket.resume();
     });
   });

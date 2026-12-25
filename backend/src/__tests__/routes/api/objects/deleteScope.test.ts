@@ -41,9 +41,7 @@ const server = http.createServer((req, res) => {
       res.writeHead(403).end('<Error><Code>AccessDenied</Code><Message>no</Message></Error>');
     } else if (url.searchParams.has('delete')) {
       const errors: string[] = [];
-      for (const [, k] of Buffer.concat(chunks)
-        .toString()
-        .matchAll(/<Key>(.*?)<\/Key>/g)) {
+      for (const [, k] of String(Buffer.concat(chunks)).matchAll(/<Key>(.*?)<\/Key>/g)) {
         if (locked.has(k)) {
           errors.push(`<Error><Key>${k}</Key>${code ? `<Code>${code}</Code>` : ''}</Error>`);
         } else {

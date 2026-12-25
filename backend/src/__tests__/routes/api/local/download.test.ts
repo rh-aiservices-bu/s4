@@ -28,7 +28,7 @@ jest.mock('fs', () => {
 });
 
 jest.mock('@fastify/static', () => {
-  const plugin = async () => {};
+  const plugin = async (): Promise<void> => undefined;
   (plugin as any)[Symbol.for('skip-override')] = true;
   return { __esModule: true, default: plugin };
 });
@@ -75,7 +75,7 @@ describe('GET /api/local/download/:locationId/* (assembled application, real fil
         const req = http.get({ host: '127.0.0.1', port, path: urlFor(name, route), agent: false }, (res) => {
           const chunks: Buffer[] = [];
           res.on('data', (chunk) => chunks.push(chunk));
-          res.on('error', () => {}); // a cut connection shows as complete: false
+          res.on('error', () => undefined); // a cut connection shows as complete: false
           res.on('close', () =>
             resolve({
               status: res.statusCode as number,
@@ -123,7 +123,7 @@ describe('GET /api/local/download/:locationId/* (assembled application, real fil
     const response = await get(name);
 
     expect(response.status).toBe(200);
-    expect(response.body.toString()).toBe('content');
+    expect(String(response.body)).toBe('content');
     const header = String(response.headers['content-disposition']);
     const [, ascii, encoded] = header.match(/^attachment; filename="([^"]*)"; filename\*=UTF-8''([^'()*; ]*)$/) ?? [];
     expect(ascii).toBe(fallback);
@@ -138,7 +138,7 @@ describe('GET /api/local/download/:locationId/* (assembled application, real fil
     for (const route of ['download', 'view']) {
       const response = await get('huge', route);
       expect(response.status).toBe(413);
-      expect(JSON.parse(response.body.toString()).error).toBe('Payload Too Large');
+      expect(JSON.parse(String(response.body)).error).toBe('Payload Too Large');
     }
   });
 
@@ -148,7 +148,7 @@ describe('GET /api/local/download/:locationId/* (assembled application, real fil
     const response = await get('folder');
 
     expect(response.status).toBe(400);
-    expect(JSON.parse(response.body.toString()).message).toBe('Path is a directory');
+    expect(JSON.parse(String(response.body)).message).toBe('Path is a directory');
   });
 
   it('cuts the connection when reading fails part-way, so the file cannot pass for complete', async () => {
@@ -199,9 +199,9 @@ describe('GET /api/local/download/:locationId/* (assembled application, real fil
     });
 
     const bodyStart = received.indexOf('\r\n\r\n') + 4;
-    expect(received.subarray(0, bodyStart).toString()).toContain(`content-length: ${size}\r\n`);
+    expect(String(received.subarray(0, bodyStart))).toContain(`content-length: ${size}\r\n`);
     expect(received.subarray(bodyStart, bodyStart + size).equals(Buffer.alloc(size, 'a'))).toBe(true);
-    expect(received.subarray(bodyStart + size, bodyStart + size + 15).toString()).toBe('HTTP/1.1 200 OK');
+    expect(String(received.subarray(bodyStart + size, bodyStart + size + 15))).toBe('HTTP/1.1 200 OK');
   });
 
   it('closes the file when the client goes away', async () => {

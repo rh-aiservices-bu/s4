@@ -44,7 +44,7 @@ jest.mock('fs', () => {
 });
 
 jest.mock('@fastify/static', () => {
-  const plugin = async () => {};
+  const plugin = async (): Promise<void> => undefined;
   (plugin as any)[Symbol.for('skip-override')] = true;
   return { __esModule: true, default: plugin };
 });
@@ -80,6 +80,7 @@ beforeEach(() => {
 
 afterEach(() => jest.useRealTimers());
 
+// eslint-disable-next-line no-restricted-syntax -- the API takes keys in this form
 const encode = (name: string) => Buffer.from(name).toString('base64url');
 
 const refusal = () =>
