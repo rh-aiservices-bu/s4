@@ -126,7 +126,6 @@
       "saveFailed": "Impossibile salvare la notifica",
       "deleteFailed": "Impossibile rimuovere la notifica",
       "testFailed": "Endpoint non raggiungibile",
-      "endpointRequired": "L'URL dell'endpoint è obbligatorio",
       "endpointInvalid": "L'endpoint deve iniziare con http:// o https://",
       "eventsRequired": "È necessario selezionare almeno un tipo di evento",
       "inBucket": "Bucket {{bucket}}: {{message}}"

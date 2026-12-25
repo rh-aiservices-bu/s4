@@ -126,7 +126,6 @@
       "saveFailed": "保存通知失败",
       "deleteFailed": "删除通知失败",
       "testFailed": "端点不可达",
-      "endpointRequired": "端点 URL 为必填项",
       "endpointInvalid": "端点必须以 http:// 或 https:// 开头",
       "eventsRequired": "至少需要选择一个事件类型",
       "inBucket": "Bucket {{bucket}}：{{message}}"

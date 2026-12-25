@@ -126,7 +126,6 @@
       "saveFailed": "Error al guardar la notificación",
       "deleteFailed": "Error al eliminar la notificación",
       "testFailed": "Endpoint inaccesible",
-      "endpointRequired": "La URL del endpoint es obligatoria",
       "endpointInvalid": "El endpoint debe comenzar con http:// o https://",
       "eventsRequired": "Se debe seleccionar al menos un tipo de evento",
       "inBucket": "Bucket {{bucket}}: {{message}}"

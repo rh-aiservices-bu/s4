@@ -126,7 +126,6 @@
       "saveFailed": "Benachrichtigung konnte nicht gespeichert werden",
       "deleteFailed": "Benachrichtigung konnte nicht entfernt werden",
       "testFailed": "Endpunkt nicht erreichbar",
-      "endpointRequired": "Endpunkt-URL ist erforderlich",
       "endpointInvalid": "Endpunkt muss mit http:// oder https:// beginnen",
       "eventsRequired": "Mindestens ein Ereignistyp muss ausgewählt werden",
       "inBucket": "Bucket {{bucket}}: {{message}}"

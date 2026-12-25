@@ -126,7 +126,6 @@
       "saveFailed": "Échec de l'enregistrement de la notification",
       "deleteFailed": "Échec de la suppression de la notification",
       "testFailed": "Point de terminaison inaccessible",
-      "endpointRequired": "L'URL du point de terminaison est requise",
       "endpointInvalid": "Le point de terminaison doit commencer par http:// ou https://",
       "eventsRequired": "Au moins un type d'événement doit être sélectionné",
       "inBucket": "Bucket {{bucket}} : {{message}}"

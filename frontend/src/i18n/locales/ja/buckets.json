@@ -126,7 +126,6 @@
       "saveFailed": "通知の保存に失敗しました",
       "deleteFailed": "通知の削除に失敗しました",
       "testFailed": "エンドポイント到達不能",
-      "endpointRequired": "エンドポイント URL は必須です",
       "endpointInvalid": "エンドポイントは http:// または https:// で始まる必要があります",
       "eventsRequired": "少なくとも 1 つのイベントタイプを選択してください",
       "inBucket": "Bucket {{bucket}}：{{message}}"
