@@ -112,7 +112,8 @@
     "successMessage": "El archivo \"{{fileName}}\" se ha subido correctamente.",
     "failed": "Error al subir el archivo",
     "abortError": "Error al cancelar la subida",
-    "abortErrorMessage": "No se pudo cancelar el proceso de subida."
+    "abortErrorMessage": "No se pudo cancelar el proceso de subida.",
+    "waiting": "En espera"
   },
   "createFolder": {
     "title": "Crear una nueva carpeta",

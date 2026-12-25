@@ -106,3 +106,139 @@ describe.each(['s3', 'local'] as const)('uploading to %s storage', (type) => {
     expect(createAuthenticatedEventSource).not.toHaveBeenCalled();
   });
 });
+
+/** An upload that stays unanswered until its request is dropped */
+const unanswered = (sent: Map<string, AbortSignal>) =>
+  service.uploadFile.mockImplementation(
+    (_location, path, _file, options) =>
+      new Promise((_resolve, reject) => {
+        sent.set(path, options?.signal as AbortSignal);
+        options?.signal?.addEventListener('abort', () => reject(new Error('canceled')));
+        if (path === 'done.txt') _resolve();
+      }),
+  );
+
+const limited = { response: { status: 429, data: { retryAfter: 1 } } };
+
+describe('the multiple file dialog', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  const names = ['done.txt', 'first.txt', 'second.txt', 'queued.txt', 'last.txt'];
+  const drop = async () => {
+    const dialog = await open('s3', 'Upload Multiple Files');
+    await userEvent.upload(fileInput(dialog), names.map(file));
+    return dialog;
+  };
+  /** The × of one file */
+  const remove = (dialog: HTMLElement, name: string) =>
+    userEvent.click(
+      within(
+        within(dialog)
+          .getByText(new RegExp(`^${name} - `))
+          .closest('li') as HTMLElement,
+      ).getByRole('button', {
+        name: 'Remove from list',
+      }),
+    );
+
+  it('stops the upload of a removed file, running or queued, and keeps the others', async () => {
+    const sent = new Map<string, AbortSignal>();
+    unanswered(sent);
+    const dialog = await drop();
+    await waitFor(() => expect([...sent.keys()]).toEqual(['done.txt', 'first.txt', 'second.txt']));
+
+    await remove(dialog, 'queued.txt');
+    await remove(dialog, 'first.txt');
+
+    expect(sent.get('first.txt')?.aborted).toBe(true);
+    expect(sent.get('second.txt')?.aborted).toBe(false);
+    await waitFor(() => expect(sent.has('last.txt')).toBe(true));
+    expect(sent.has('queued.txt')).toBe(false);
+    expect(within(dialog).getByText('done.txt - completed')).toBeInTheDocument();
+    expect(within(dialog).queryByText(/first\.txt|queued\.txt/)).not.toBeInTheDocument();
+
+    await remove(dialog, 'done.txt');
+    expect(within(dialog).queryByText(/done\.txt/)).not.toBeInTheDocument();
+    expect(notifyWarning).not.toHaveBeenCalled();
+  });
+
+  it('stops every upload when closed', async () => {
+    const sent = new Map<string, AbortSignal>();
+    unanswered(sent);
+    const dialog = await drop();
+    await waitFor(() => expect(sent.size).toBe(3));
+
+    await userEvent.click(within(dialog).getAllByRole('button', { name: 'Close' }).pop() as HTMLElement);
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(sent.get('first.txt')?.aborted).toBe(true);
+    expect(sent.get('second.txt')?.aborted).toBe(true);
+    expect([...sent.keys()]).toEqual(['done.txt', 'first.txt', 'second.txt']);
+    expect(notifyWarning).not.toHaveBeenCalled();
+  });
+
+  it('pauses the queue when the server refuses for now, then finishes it', async () => {
+    let refusing = true;
+    service.uploadFile.mockImplementation(async () => {
+      if (refusing) throw limited;
+    });
+    const dialog = await drop();
+
+    expect(await within(dialog).findByText('done.txt - Waiting')).toBeInTheDocument();
+    expect(within(dialog).getByText('queued.txt - queued')).toBeInTheDocument();
+    // Only the two that were in flight have been sent
+    expect(service.uploadFile).toHaveBeenCalledTimes(2);
+    refusing = false;
+
+    for (const name of names) {
+      expect(await within(dialog).findByText(`${name} - completed`, {}, { timeout: 3000 })).toBeInTheDocument();
+    }
+    expect(service.uploadFile).toHaveBeenCalledTimes(names.length + 2);
+    expect(notifyWarning).not.toHaveBeenCalled();
+  });
+
+  it('sends a file again when it is added again', async () => {
+    service.uploadFile.mockRejectedValueOnce({ response: { data: { message: 'refused' } } });
+    service.uploadFile.mockResolvedValue(undefined);
+    const dialog = await open('s3', 'Upload Multiple Files');
+    await userEvent.upload(fileInput(dialog), file('again.txt'));
+    await within(dialog).findByText('again.txt - failed');
+
+    await userEvent.upload(fileInput(dialog), file('again.txt'));
+
+    expect(await within(dialog).findByText('again.txt - completed')).toBeInTheDocument();
+    expect(service.uploadFile).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('the single file dialog', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  const startRefused = async () => {
+    const dialog = await open('local', 'Upload Single File');
+    await userEvent.upload(fileInput(dialog), file('one.txt'));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Upload' }));
+    expect(await within(dialog).findByText('Waiting')).toBeInTheDocument();
+    return dialog;
+  };
+
+  it('waits and sends again', async () => {
+    service.uploadFile.mockRejectedValueOnce(limited).mockResolvedValue(undefined);
+    await startRefused();
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), { timeout: 3000 });
+    expect(service.uploadFile).toHaveBeenCalledTimes(2);
+    expect(notifyWarning).not.toHaveBeenCalled();
+  });
+
+  it('can be cancelled while waiting', async () => {
+    service.uploadFile.mockRejectedValue(limited);
+    const dialog = await startRefused();
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+
+    expect(service.uploadFile).toHaveBeenCalledTimes(1);
+    expect(notifyWarning).not.toHaveBeenCalled();
+  });
+});

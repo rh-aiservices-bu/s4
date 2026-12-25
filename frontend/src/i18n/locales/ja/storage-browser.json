@@ -112,7 +112,8 @@
     "successMessage": "ファイル \"{{fileName}}\" が正常にアップロードされました。",
     "failed": "ファイルのアップロードに失敗しました",
     "abortError": "アップロード中止エラー",
-    "abortErrorMessage": "アップロード処理の中止に失敗しました。"
+    "abortErrorMessage": "アップロード処理の中止に失敗しました。",
+    "waiting": "待機中"
   },
   "createFolder": {
     "title": "新しいフォルダを作成",

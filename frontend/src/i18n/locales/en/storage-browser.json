@@ -112,7 +112,8 @@
     "successMessage": "File \"{{fileName}}\" has been successfully uploaded.",
     "failed": "File Upload Failed",
     "abortError": "Error Aborting Upload",
-    "abortErrorMessage": "Failed to abort the upload process."
+    "abortErrorMessage": "Failed to abort the upload process.",
+    "waiting": "Waiting"
   },
   "createFolder": {
     "title": "Create a new folder",

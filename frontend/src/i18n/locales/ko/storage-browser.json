@@ -112,7 +112,8 @@
     "successMessage": "파일 \"{{fileName}}\"이(가) 성공적으로 업로드되었습니다.",
     "failed": "파일 업로드 실패",
     "abortError": "업로드 중단 오류",
-    "abortErrorMessage": "업로드 프로세스를 중단하지 못했습니다."
+    "abortErrorMessage": "업로드 프로세스를 중단하지 못했습니다.",
+    "waiting": "대기 중"
   },
   "createFolder": {
     "title": "새 폴더 생성",

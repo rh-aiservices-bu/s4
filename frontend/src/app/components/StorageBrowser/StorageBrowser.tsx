@@ -71,6 +71,7 @@ import pLimit from 'p-limit';
 import { FileEntry, StorageLocation, storageService } from '@app/services/storageService';
 import { TransferAction } from '@app/components/Transfer';
 import { formatBytes } from '@app/utils/format';
+import { UploadPause, uploadWhenAllowed } from '@app/utils/uploadQueue';
 import { copyText } from '@app/utils/clipboard';
 import { MobileCardItem, MobileCardView, ResponsiveTableWrapper } from '@app/components/ResponsiveTable';
 import { DEFAULT_PAGE_SIZE, getAvailablePageSizes, snapToNearestPreset } from '@app/utils/paginationPresets';
@@ -1028,6 +1029,8 @@ const StorageBrowser: React.FC = () => {
 
   interface UploadPercentage {
     loaded: number;
+    /** Held back until the server takes uploads again */
+    waiting?: boolean;
   }
 
   interface UploadPercentages {
@@ -1057,6 +1060,13 @@ const StorageBrowser: React.FC = () => {
       },
     }));
   };
+
+  const setUploadWaiting = (key: string, waiting: boolean) => {
+    setUploadPercentages((prevPercentages) => ({ ...prevPercentages, [key]: { loaded: 0, waiting } }));
+  };
+
+  // Shared by all uploads: the server limits them together
+  const uploadPause = React.useRef<UploadPause>({ until: 0 });
 
   /*
       Single file upload
@@ -1112,13 +1122,20 @@ const StorageBrowser: React.FC = () => {
 
     // Upload using storageService with progress callback
     // Note: storageService handles base64 encoding internally for local storage
-    storageService
-      .uploadFile(locationId, fullPath, singleFileUploadValue, {
+    uploadWhenAllowed(
+      () =>
+        storageService.uploadFile(locationId, fullPath, singleFileUploadValue, {
+          signal: controller.signal,
+          onProgress: (percentCompleted) => {
+            updateProgress(singleFilename, percentCompleted);
+          },
+        }),
+      {
+        pause: uploadPause.current,
         signal: controller.signal,
-        onProgress: (percentCompleted) => {
-          updateProgress(singleFilename, percentCompleted);
-        },
-      })
+        onWaiting: (waiting) => setUploadWaiting(singleFilename, waiting),
+      },
+    )
       .then(() => {
         const oldFileName = singleFilename;
         notifySuccess(t('upload.success'), t('upload.successMessage', { fileName: oldFileName }));
@@ -1161,12 +1178,16 @@ const StorageBrowser: React.FC = () => {
   const [statusIcon, setStatusIcon] = React.useState('inProgress');
 
   const [isUploadFilesModalOpen, setIsUploadFilesModalOpen] = React.useState(false);
+  // One per file, by its path in the list, to stop its upload whether it is queued or running
+  const uploadControllers = React.useRef(new Map<string, AbortController>());
 
   const handleUploadFilesModalToggle = (_event: KeyboardEvent | React.MouseEvent) => {
     setIsUploadFilesModalOpen(!isUploadFilesModalOpen);
   };
 
   const handleUploadFilesClose = (_event: KeyboardEvent | React.MouseEvent) => {
+    uploadControllers.current.forEach((controller) => controller.abort());
+    uploadControllers.current.clear();
     setIsUploadFilesModalOpen(false);
     setCurrentFiles([]);
     setUploadedFiles([]);
@@ -1234,17 +1255,15 @@ const StorageBrowser: React.FC = () => {
 
   // remove files from both state arrays based on their paths
   const removeFiles = (pathsOfFilesToRemove: string[]) => {
-    const newCurrentFiles = currentFiles.filter(
-      (currentFile) => !pathsOfFilesToRemove.some((path) => path === currentFile.path),
-    );
+    setCurrentFiles((prevFiles) => prevFiles.filter((file) => !pathsOfFilesToRemove.includes(file.path)));
+    setUploadedFiles((prevFiles) => prevFiles.filter((file) => !pathsOfFilesToRemove.includes(file.path as string)));
+  };
 
-    setCurrentFiles(newCurrentFiles);
-
-    const newUploadedFiles = uploadedFiles.filter(
-      (uploadedFile) => !pathsOfFilesToRemove.some((path) => path === uploadedFile.path),
-    );
-
-    setUploadedFiles(newUploadedFiles);
+  // The × on a file: stop its upload if it is not done, and take it off the list
+  const handleRemoveFile = (path: string) => {
+    uploadControllers.current.get(path)?.abort();
+    uploadControllers.current.delete(path);
+    removeFiles([path]);
   };
 
   const updateCurrentFiles = (files: ExtendedFile[]): void => {
@@ -1336,13 +1355,19 @@ const StorageBrowser: React.FC = () => {
     // Start the upload process, using limit to control the number of concurrent uploads
     const limit = pLimit(maxConcurrentTransfers);
 
-    const promises = fullDroppedFiles.map((file: ExtendedFile) => limit(() => handleFileUpload(file)));
+    const promises = fullDroppedFiles.map((file: ExtendedFile) => {
+      // A file added again replaces what was on the way under its path
+      uploadControllers.current.get(file.path)?.abort();
+      const controller = new AbortController();
+      uploadControllers.current.set(file.path, controller);
+      return limit(() => handleFileUpload(file, controller.signal));
+    });
 
     await Promise.all(promises);
   };
 
   // Processes a file upload
-  const handleFileUpload = async (file: File): Promise<void> => {
+  const handleFileUpload = async (file: File, signal: AbortSignal): Promise<void> => {
     if (!locationId || !selectedLocation) {
       console.error('[Upload] No location selected');
       return;
@@ -1357,20 +1382,23 @@ const StorageBrowser: React.FC = () => {
         : currentPath + '/' + filePath
       : filePath;
 
-    if (uploadPercentages[fullPath]) {
-      // File already in upload progress, skipping
-      return;
-    }
+    // Removed from the list while it was queued
+    if (signal.aborted) return;
 
     // Upload using storageService with progress callback
     // Note: storageService handles base64 encoding internally for local storage
-    await storageService
-      .uploadFile(locationId, fullPath, file, {
-        onProgress: (percentCompleted) => {
-          updateProgress(fullPath, percentCompleted);
-        },
-      })
+    await uploadWhenAllowed(
+      () =>
+        storageService.uploadFile(locationId, fullPath, file, {
+          signal,
+          onProgress: (percentCompleted) => {
+            updateProgress(fullPath, percentCompleted);
+          },
+        }),
+      { pause: uploadPause.current, signal, onWaiting: (waiting) => setUploadWaiting(fullPath, waiting) },
+    )
       .then(() => {
+        if (signal.aborted) return;
         setUploadedFiles((prevUploadedFiles) => {
           const fileExists = prevUploadedFiles.some((f) => f.path === fullFile.path && f.loadResult === 'success');
           if (!fileExists) {
@@ -1381,6 +1409,8 @@ const StorageBrowser: React.FC = () => {
         // Note: File list will be refreshed after all uploads complete
       })
       .catch((error) => {
+        // Stopped on purpose
+        if (signal.aborted) return;
         console.error('Error uploading file', error);
         notifyWarning(
           error.response?.data?.error || t('upload.failed'),
@@ -3235,6 +3265,13 @@ const StorageBrowser: React.FC = () => {
                 size={ProgressSize.sm}
               />
             </FlexItem>
+            {uploadPercentages[singleFilename]?.waiting && (
+              <FlexItem>
+                <HelperText isLiveRegion>
+                  <HelperTextItem>{t('upload.waiting')}</HelperTextItem>
+                </HelperText>
+              </FlexItem>
+            )}
           </Flex>
         </ModalBody>
         <ModalFooter>
@@ -3288,16 +3325,18 @@ const StorageBrowser: React.FC = () => {
                       ? 'completed'
                       : uploadedFile?.loadResult === 'danger'
                         ? 'failed'
-                        : progressValue > 0
-                          ? 'uploading'
-                          : 'queued';
+                        : uploadPercentages[progressKey]?.waiting
+                          ? t('upload.waiting')
+                          : progressValue > 0
+                            ? 'uploading'
+                            : 'queued';
 
                   return (
                     <MultipleFileUploadStatusItem
                       file={file}
                       key={file.path}
                       fileName={file.path + (status ? ' - ' + status : '')}
-                      onClearClick={() => removeFiles([file.path])}
+                      onClearClick={() => handleRemoveFile(file.path)}
                       progressHelperText={createHelperText(file)}
                       customFileHandler={() => {}}
                       progressValue={progressValue}

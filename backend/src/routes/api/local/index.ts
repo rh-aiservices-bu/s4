@@ -71,7 +71,9 @@ function handleError(error: any, reply: FastifyReply) {
 
 export default async (fastify: FastifyInstance): Promise<void> => {
   // 🔐 SECURITY: Rate limiting for expensive operations
-  const RATE_LIMIT_UPLOAD = 20; // requests per minute
+  // Every file of a folder is one request, so this has to leave room for large folders. The size
+  // of what can be written is bounded by the file size limit and the location's quota
+  const RATE_LIMIT_UPLOAD = 1000; // requests per minute
   const RATE_LIMIT_WINDOW_MS = 60000; // 1 minute
 
   /**

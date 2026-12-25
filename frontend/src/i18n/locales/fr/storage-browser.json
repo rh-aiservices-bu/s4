@@ -112,7 +112,8 @@
     "successMessage": "Le fichier « {{fileName}} » a été uploadé avec succès.",
     "failed": "Échec de l'upload du fichier",
     "abortError": "Erreur lors de l'annulation de l'upload",
-    "abortErrorMessage": "Impossible d'annuler le processus d'upload."
+    "abortErrorMessage": "Impossible d'annuler le processus d'upload.",
+    "waiting": "En attente"
   },
   "createFolder": {
     "title": "Créer un nouveau dossier",

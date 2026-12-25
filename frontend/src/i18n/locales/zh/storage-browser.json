@@ -112,7 +112,8 @@
     "successMessage": "文件 \"{{fileName}}\" 已成功上传。",
     "failed": "文件上传失败",
     "abortError": "中止上传时出错",
-    "abortErrorMessage": "无法中止上传过程。"
+    "abortErrorMessage": "无法中止上传过程。",
+    "waiting": "等待中"
   },
   "createFolder": {
     "title": "创建新文件夹",

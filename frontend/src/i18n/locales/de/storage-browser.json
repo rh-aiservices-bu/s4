@@ -112,7 +112,8 @@
     "successMessage": "Datei \"{{fileName}}\" wurde erfolgreich hochgeladen.",
     "failed": "Hochladen fehlgeschlagen",
     "abortError": "Fehler beim Abbrechen des Hochladens",
-    "abortErrorMessage": "Der Hochladevorgang konnte nicht abgebrochen werden."
+    "abortErrorMessage": "Der Hochladevorgang konnte nicht abgebrochen werden.",
+    "waiting": "Wartet"
   },
   "createFolder": {
     "title": "Neuen Ordner erstellen",

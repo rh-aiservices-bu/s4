@@ -139,6 +139,11 @@ Upgrading from 0.4.x or 0.5.0: read
   file upload did not stop it. The page now takes progress and result from the upload itself, a cancelled upload
   is not stored, and the upload progress and abort API routes now end their streams (with the new statuses
   `failed` and `unknown`) and stop only the named upload.
+- **Uploading more than 20 files a minute to local storage failed** for the rest. The limit is now 1000 a minute, and
+  beyond it the web page waits and continues by itself instead of marking files as failed.
+- In the dialog for uploading multiple files, removing a file or closing the dialog did not stop uploads: the file in
+  progress and the queued ones were still sent. Files already uploaded are kept.
+- A file added again to that dialog stayed "queued" and was not sent.
 
 ## [0.5.0] - 2026-12-20
 

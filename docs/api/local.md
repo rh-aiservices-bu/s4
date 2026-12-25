@@ -84,6 +84,8 @@ curl -X POST "http://localhost:5000/api/local/files/local-0/$path" \
 
 - `409 Conflict` - A file with this name already exists
 - `413 Payload Too Large` - The file is larger than `MAX_FILE_SIZE_GB` (default: 20), or the location's quota is exceeded
+- `429 Too Many Requests` - More than 1000 uploads a minute from one address. Send the file again after `retryAfter`
+  seconds
 - `507 Insufficient Storage` - The disk is full
 
 The file is written to a hidden temporary file (`.s4-upload-<uuid>.tmp`) in the destination directory and gets its
