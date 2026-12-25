@@ -147,10 +147,45 @@ describe('engineProxyFor', () => {
     ['127.0.0.1:1', 'http://127.0.0.1:1', false],
     ['10.0.0.0/0', 'http://127.0.0.1:1', false],
     ['127.0.0.0/33', 'http://127.0.0.1:1', false],
+    ['127.0.0.1/-1', 'http://127.0.0.1:1', false],
+    ['127.0.0.1/0', 'http://127.0.0.1:1', true],
+    ['127.0.0.0/8x', 'http://127.0.0.1:1', true],
   ])('with NO_PROXY=%s, reaches %s directly: %s', (noProxy, url, direct) => {
     Object.assign(process.env, { http_proxy: 'http://p:1', NO_PROXY: noProxy });
     expect(engineProxyFor(url) === false).toBe(direct);
   });
+
+  it.each([
+    'http://user:s3cr@t@proxy.test:3128',
+    'user:s3cr@t@proxy.test:3128',
+    'http://user:s3cret@proxy.test:3128\n',
+    'http://user:s3cret@proxy.test:3128\r\n',
+    'http://user:s3cret@proxy.test:3128 ',
+    ' http://user:s3cret@proxy.test:3128',
+    'http://user:s3 cret@proxy.test:3128',
+    'http://user:s3cr\x01t@proxy.test:3128',
+    'http://user:s3/cret@proxy.test:3128',
+    'http://user:s3?cret@proxy.test:3128',
+    'http://user:s3#cret@proxy.test:3128',
+    'http://user:12/s3cret@proxy.test:3128',
+    'http://us/er:s3cret@proxy.test:3128',
+  ])('refuses %j, as libcurl does, without repeating any of it', (value) => {
+    process.env.http_proxy = value;
+    expect(() => engineProxyFor('http://example.com')).toThrow(
+      /^The proxy variable of the container is not a valid URL: [a-z ,-]+$/i,
+    );
+  });
+
+  it.each(['50%', 'a%zz', 'a%4', 'p%w%', 'a\\b', 'p:w;=,&', 'p<w>^|{}"', 'pässw', 'a\u00a0b'])(
+    'takes the password %j as written, as libcurl does',
+    (password) => {
+      process.env.http_proxy = `http://user:${password}@proxy.test:3128`;
+      expect(engineProxyFor('http://example.com')).toMatchObject({
+        host: 'proxy.test',
+        auth: { username: 'user', password },
+      });
+    },
+  );
 
   it('takes the port and the decoded credentials from the variable', () => {
     process.env.http_proxy = 'user:p%40ss@proxy.test:3128';

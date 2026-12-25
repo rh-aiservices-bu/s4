@@ -378,6 +378,20 @@ describe('routes', () => {
     expect(proxied).toEqual(viaProxy ? [`POST ${endpoint}`] : []);
   });
 
+  it('the endpoint test fails, saying why, for a proxy variable that libcurl refuses', async () => {
+    process.env.http_proxy = `${proxyUrl.replace('//', '//user:s3cret@')}\n`;
+
+    const response = await post('/notifications/test-endpoint', { endpoint: `http://127.0.0.1:${port}/hook` });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toMatchObject({
+      success: false,
+      detail: expect.stringContaining('proxy variable of the container'),
+    });
+    expect(response.payload).not.toContain('s3cret');
+    expect([...served, ...proxied]).toEqual([]);
+  });
+
   it('the endpoint test tunnels an HTTPS loopback URL through HTTPS_PROXY, with its credentials', async () => {
     process.env.HTTPS_PROXY = proxyUrl.replace('//', '//user:pass@');
 

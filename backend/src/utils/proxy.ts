@@ -100,9 +100,9 @@ const engineReachesDirectly = (hostname: string): boolean => {
     if (entry && type) {
       const [network, prefix] = entry.split('/');
       const bits = type === 'ipv4' ? 32 : 128;
-      // libcurl takes a prefix of 0, or none, to mean the address itself
-      const length = Number(prefix) || bits;
-      if (ipType(network) === type && length <= bits) {
+      // libcurl reads the prefix as C's atoi does, and takes 0, or none, to mean the address itself
+      const length = parseInt(prefix ?? '', 10) || bits;
+      if (ipType(network) === type && length > 0 && length <= bits) {
         const block = new BlockList();
         block.addSubnet(network, length, type);
         if (block.check(hostname, type)) return true;
@@ -122,7 +122,8 @@ const engineReachesDirectly = (hostname: string): boolean => {
  *
  * @param url - Webhook URL, http or https
  * @returns the proxy in the form axios takes, or false for a direct connection
- * @throws if the URL or the proxy variable cannot be parsed
+ * @throws if the URL or the proxy variable cannot be parsed. The message never holds
+ * any part of the variable, which may contain a password
  */
 export const engineProxyFor = (url: string): AxiosProxyConfig | false => {
   const target = new URL(url);
@@ -134,7 +135,18 @@ export const engineProxyFor = (url: string): AxiosProxyConfig | false => {
     env.ALL_PROXY;
   if (!value || engineReachesDirectly(normalizeHost(target.hostname))) return false;
 
-  const withScheme = value.includes('://') ? value : `http://${value}`;
+  // libcurl refuses these, but URL accepts them or reads part of a password as the host
+  const rest = value.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '');
+  // eslint-disable-next-line no-control-regex
+  if (/[\x00-\x20\x7f]|@.*@|[/?#].*@/.test(rest)) {
+    throw new Error(
+      'The proxy variable of the container is not a valid URL: remove spaces and line breaks, and percent-encode its user name and password',
+    );
+  }
+  // libcurl takes these literally, but URL does not
+  const escaped = value.replace(/%(?![0-9a-f]{2})/gi, '%25').replace(/\\/g, '%5C');
+
+  const withScheme = escaped.includes('://') ? escaped : `http://${escaped}`;
   const proxy = new URL(withScheme);
   // libcurl's default port is 1080. URL drops an explicit 80 or 443, so look for it
   const defaultPort = proxy.protocol === 'https:' ? 443 : /:80\/?$/.test(withScheme) ? 80 : 1080;
