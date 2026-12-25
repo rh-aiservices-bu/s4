@@ -115,7 +115,11 @@
       "title": "Envoi annulé tardivement",
       "message": "« {{fileName}} » avait déjà été envoyé et a peut-être été enregistré. Vérifiez la liste des fichiers."
     },
-    "waiting": "En attente"
+    "waiting": "En attente",
+    "stopped": {
+      "title": "Envois arrêtés",
+      "message": "Vous avez quitté le dossier ou la page. Envois inachevés arrêtés : {{count}}. Un fichier déjà transmis peut tout de même avoir été enregistré."
+    }
   },
   "createFolder": {
     "title": "Créer un nouveau dossier",

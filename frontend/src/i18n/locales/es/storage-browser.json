@@ -115,7 +115,11 @@
       "title": "Subida cancelada tarde",
       "message": "«{{fileName}}» ya se había enviado, así que puede haberse guardado. Compruebe la lista de archivos."
     },
-    "waiting": "En espera"
+    "waiting": "En espera",
+    "stopped": {
+      "title": "Subidas detenidas",
+      "message": "Ha salido de la carpeta o de la página. Subidas sin terminar detenidas: {{count}}. Un archivo ya enviado puede haberse guardado de todos modos."
+    }
   },
   "createFolder": {
     "title": "Crear una nueva carpeta",

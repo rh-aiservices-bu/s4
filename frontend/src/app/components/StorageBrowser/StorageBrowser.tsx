@@ -1065,8 +1065,8 @@ const StorageBrowser: React.FC = () => {
     setUploadPercentages((prevPercentages) => ({ ...prevPercentages, [key]: { loaded: 0, waiting } }));
   };
 
-  // Shared by all uploads: the server limits them together
-  const uploadPause = React.useRef<UploadPause>({ until: 0 });
+  // Shared by all uploads to one kind of storage, which the server limits together
+  const uploadPauses = React.useRef<Record<'s3' | 'local', UploadPause>>({ s3: { until: 0 }, local: { until: 0 } });
 
   /*
       Single file upload
@@ -1094,9 +1094,32 @@ const StorageBrowser: React.FC = () => {
     setSingleFileUploadValue(file);
   };
 
-  // Once a file has been sent whole, cancelling cannot undo what the server may already be storing
+  // A file whose bytes have all gone may be stored although its request was dropped
   const lateReload = React.useRef<number>(undefined);
   React.useEffect(() => () => window.clearTimeout(lateReload.current), [locationId, currentPath]);
+
+  const reloadFiles = () => {
+    if (!selectedLocation) return;
+    refreshFiles(
+      selectedLocation,
+      currentPath,
+      paginationToken,
+      false,
+      undefined,
+      abortControllerRef.current || undefined,
+    );
+  };
+
+  // Show what is there after uploads were stopped, and say which of them may be there all the same
+  const reloadAfterStop = (namesSentWhole: string[]) => {
+    reloadFiles();
+    if (namesSentWhole.length === 0) return;
+    namesSentWhole.forEach((fileName) =>
+      notifyInfo(t('upload.cancelledLate.title'), t('upload.cancelledLate.message', { fileName })),
+    );
+    window.clearTimeout(lateReload.current);
+    lateReload.current = window.setTimeout(reloadFiles, 3000);
+  };
 
   const handleUploadFileCancel = (_event: React.MouseEvent) => {
     const controller = abortUploadController.current;
@@ -1104,23 +1127,7 @@ const StorageBrowser: React.FC = () => {
     // Dropping the request makes the server give up the upload, unless it has begun to store the file
     controller?.abort();
     resetSingleFileUploadPanel();
-    if (!controller || !selectedLocation) return;
-
-    // Show what is there
-    const reload = () =>
-      refreshFiles(
-        selectedLocation,
-        currentPath,
-        paginationToken,
-        false,
-        undefined,
-        abortControllerRef.current || undefined,
-      );
-    reload();
-    if (sentWhole) {
-      notifyInfo(t('upload.cancelledLate.title'), t('upload.cancelledLate.message', { fileName: singleFilename }));
-      lateReload.current = window.setTimeout(reload, 3000);
-    }
+    if (controller) reloadAfterStop(sentWhole ? [singleFilename] : []);
   };
 
   const handleUploadFileConfirm = (_event: React.MouseEvent) => {
@@ -1154,7 +1161,7 @@ const StorageBrowser: React.FC = () => {
           },
         }),
       {
-        pause: uploadPause.current,
+        pause: uploadPauses.current[selectedLocation.type],
         signal: controller.signal,
         onWaiting: (waiting) => setUploadWaiting(singleFilename, waiting),
       },
@@ -1201,35 +1208,74 @@ const StorageBrowser: React.FC = () => {
   const [statusIcon, setStatusIcon] = React.useState('inProgress');
 
   const [isUploadFilesModalOpen, setIsUploadFilesModalOpen] = React.useState(false);
-  // One per file, by its path in the list, to stop its upload whether it is queued or running
+  // One per unfinished file, by its path in the list, to stop its upload whether it is queued or running
   const uploadControllers = React.useRef(new Map<string, AbortController>());
+
+  const destinationOf = (listPath: string) => {
+    const filePath = listPath.replace(/^\//, '').replace(/^\.\//, ''); // remove leading slash in case of folder upload or ./ in case of files
+    // Ensure proper path joining with separator
+    if (!currentPath) return filePath;
+    return currentPath.endsWith('/') ? currentPath + filePath : currentPath + '/' + filePath;
+  };
+
+  /** Stops the uploads of these files that are not done, and returns those already sent whole */
+  const stopUploads = (listPaths: string[]) =>
+    listPaths.filter((listPath) => {
+      const controller = uploadControllers.current.get(listPath);
+      controller?.abort();
+      uploadControllers.current.delete(listPath);
+      return controller !== undefined && uploadPercentages[destinationOf(listPath)]?.loaded === 100;
+    });
 
   const handleUploadFilesModalToggle = (_event: KeyboardEvent | React.MouseEvent) => {
     setIsUploadFilesModalOpen(!isUploadFilesModalOpen);
   };
 
-  const handleUploadFilesClose = (_event: KeyboardEvent | React.MouseEvent) => {
-    uploadControllers.current.forEach((controller) => controller.abort());
-    uploadControllers.current.clear();
+  const closeUploadFilesModal = () => {
     setIsUploadFilesModalOpen(false);
     setCurrentFiles([]);
     setUploadedFiles([]);
     setUploadToS3Percentages({});
     setUploadPercentages({});
     setShowStatus(false);
-
-    // Refresh file browser to show newly uploaded files
-    if (selectedLocation && selectedLocation.available) {
-      refreshFiles(
-        selectedLocation,
-        currentPath,
-        paginationToken,
-        false,
-        undefined,
-        abortControllerRef.current || undefined,
-      );
-    }
   };
+
+  const handleUploadFilesClose = (_event: KeyboardEvent | React.MouseEvent) => {
+    const sentWhole = stopUploads([...uploadControllers.current.keys()]);
+    closeUploadFilesModal();
+    // Refresh file browser to show newly uploaded files
+    reloadAfterStop(sentWhole);
+  };
+
+  const notifyUploadsStopped = (count: number) => {
+    if (count > 0) notifyWarning(t('upload.stopped.title'), t('upload.stopped.message', { count }));
+  };
+
+  // The queue belongs to the folder it was filled in: leaving it, or the page, stops the queue
+  React.useEffect(() => {
+    const controllers = uploadControllers.current;
+    return () => {
+      const unfinished = controllers.size;
+      controllers.forEach((controller) => controller.abort());
+      controllers.clear();
+      // The progress of a single upload, which goes on, shares the state that this clears
+      if (!abortUploadController.current) closeUploadFilesModal();
+      notifyUploadsStopped(unfinished);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [locationId, path]); // Only refs, state setters and t are used
+
+  // A single upload goes on while one browses, but not without the page, where nothing could cancel it
+  React.useEffect(
+    () => () => {
+      const controller = abortUploadController.current;
+      if (!controller || controller.signal.aborted) return;
+      controller.abort();
+      notifyUploadsStopped(1);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [], // On unmount only
+  );
 
   if (!showStatus && currentFiles.length > 0) {
     setShowStatus(true);
@@ -1284,9 +1330,9 @@ const StorageBrowser: React.FC = () => {
 
   // The × on a file: stop its upload if it is not done, and take it off the list
   const handleRemoveFile = (path: string) => {
-    uploadControllers.current.get(path)?.abort();
-    uploadControllers.current.delete(path);
+    const sentWhole = stopUploads([path]);
     removeFiles([path]);
+    if (sentWhole.length > 0) reloadAfterStop(sentWhole);
   };
 
   const updateCurrentFiles = (files: ExtendedFile[]): void => {
@@ -1397,13 +1443,7 @@ const StorageBrowser: React.FC = () => {
     }
 
     const fullFile = file as ExtendedFile;
-    const filePath = fullFile.path.replace(/^\//, '').replace(/^\.\//, ''); // remove leading slash in case of folder upload or ./ in case of files
-    // Ensure proper path joining with separator
-    const fullPath = currentPath
-      ? currentPath.endsWith('/')
-        ? currentPath + filePath
-        : currentPath + '/' + filePath
-      : filePath;
+    const fullPath = destinationOf(fullFile.path);
 
     // Removed from the list while it was queued
     if (signal.aborted) return;
@@ -1418,7 +1458,11 @@ const StorageBrowser: React.FC = () => {
             updateProgress(fullPath, percentCompleted);
           },
         }),
-      { pause: uploadPause.current, signal, onWaiting: (waiting) => setUploadWaiting(fullPath, waiting) },
+      {
+        pause: uploadPauses.current[selectedLocation.type],
+        signal,
+        onWaiting: (waiting) => setUploadWaiting(fullPath, waiting),
+      },
     )
       .then(() => {
         if (signal.aborted) return;
@@ -1443,6 +1487,11 @@ const StorageBrowser: React.FC = () => {
           ...prevUploadedFiles,
           { loadError: error, fileName: fullFile.name, loadResult: 'danger', path: fullFile.path },
         ]);
+      })
+      .finally(() => {
+        if (uploadControllers.current.get(fullFile.path)?.signal === signal) {
+          uploadControllers.current.delete(fullFile.path);
+        }
       });
   };
 

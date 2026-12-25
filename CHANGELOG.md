@@ -169,6 +169,7 @@ Upgrading from 0.4.x or 0.5.0: read
 - In the dialog for uploading multiple files, removing a file or closing the dialog did not stop uploads: the file in
   progress and the queued ones were still sent. Files already uploaded are kept.
 - A file added again to that dialog stayed "queued" and was not sent.
+- Changing folder now stops the uploads of that dialog, and leaving the page stops all uploads; the page says so.
 
 ## [0.5.0] - 2026-12-20
 

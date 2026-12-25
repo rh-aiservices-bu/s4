@@ -3,9 +3,9 @@
  * cancelling drops that request.
  */
 import React from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, NavigateFunction, Route, Routes, useNavigate } from 'react-router-dom';
 import StorageBrowser from '@app/components/StorageBrowser/StorageBrowser';
 import { storageService } from '@app/services/storageService';
 import apiClient from '@app/utils/apiClient';
@@ -38,17 +38,29 @@ jest.mock('@app/utils/notifications', () => ({
 
 const service = storageService as jest.Mocked<typeof storageService>;
 
+/** Moves as the browser's Back button would, with a dialog open */
+let navigate: NavigateFunction;
+const Navigator = () => {
+  navigate = useNavigate();
+  return null;
+};
+
 const open = async (type: 's3' | 'local', button: string) => {
   service.getLocations.mockResolvedValue({
-    locations: [{ id: 'store', name: 'store', type, available: true }],
+    locations: [
+      { id: 'store', name: 'store', type, available: true },
+      { id: 'other', name: 'other', type: type === 's3' ? 'local' : 's3', available: true },
+    ],
     s3Status: { success: true },
     localStatus: { success: true },
   });
   service.listFiles.mockResolvedValue({ files: [] });
   render(
     <MemoryRouter initialEntries={['/browse/store']}>
+      <Navigator />
       <Routes>
         <Route path="/browse/:locationId?/:path?" element={<StorageBrowser />} />
+        <Route path="/buckets" element={<p>Buckets page</p>} />
       </Routes>
     </MemoryRouter>,
   );
@@ -197,6 +209,42 @@ describe('the multiple file dialog', () => {
     expect(notifyWarning).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['the page', '/buckets'],
+    ['the folder', `/browse/store/${btoa('dir/')}`],
+  ])('stops a waiting queue on leaving %s', async (_label, address) => {
+    service.uploadFile.mockRejectedValue(limited);
+    const dialog = await drop();
+    await within(dialog).findByText('done.txt - Waiting');
+
+    act(() => void navigate(address));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(service.uploadFile).toHaveBeenCalledTimes(2);
+    expect(notifyWarning).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['the ×', 'Close'])('reloads the list when %s comes after a whole file was sent', async (control) => {
+    service.uploadFile.mockImplementation(async (_location, _path, _file, options) => {
+      options?.onProgress?.(100);
+      await new Promise(() => undefined);
+    });
+    const dialog = await open('s3', 'Upload Multiple Files');
+    await userEvent.upload(fileInput(dialog), file('sent.txt'));
+    await within(dialog).findByText('sent.txt - uploading');
+    const listed = service.listFiles.mock.calls.length;
+
+    if (control === 'Close') {
+      await userEvent.click(within(dialog).getAllByRole('button', { name: 'Close' }).pop() as HTMLElement);
+    } else {
+      await remove(dialog, 'sent.txt');
+    }
+
+    await waitFor(() => expect(service.listFiles.mock.calls.length).toBeGreaterThan(listed));
+    expect(notifyInfo).toHaveBeenCalledTimes(1);
+  });
+
   it('pauses the queue when the server refuses for now, then finishes it', async () => {
     let refusing = true;
     service.uploadFile.mockImplementation(async () => {
@@ -249,6 +297,21 @@ describe('the single file dialog', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), { timeout: 3000 });
     expect(service.uploadFile).toHaveBeenCalledTimes(2);
     expect(notifyWarning).not.toHaveBeenCalled();
+  });
+
+  it('does not hold back uploads to the other kind of storage', async () => {
+    service.uploadFile.mockRejectedValueOnce({ response: { status: 429, data: { retryAfter: 60 } } });
+    service.uploadFile.mockResolvedValue(undefined);
+    const dialog = await startRefused();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+    act(() => void navigate('/browse/other'));
+    await userEvent.click((await screen.findAllByRole('button', { name: 'Upload Single File' }))[0]);
+    const next = await screen.findByRole('dialog');
+    await userEvent.upload(fileInput(next), file('two.txt'));
+    await userEvent.click(within(next).getByRole('button', { name: 'Upload' }));
+
+    await waitFor(() => expect(service.uploadFile).toHaveBeenCalledTimes(2));
   });
 
   it('can be cancelled while waiting', async () => {

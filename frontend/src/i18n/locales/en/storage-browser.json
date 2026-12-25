@@ -115,7 +115,11 @@
       "title": "Upload cancelled late",
       "message": "\"{{fileName}}\" had already been sent, so it may have been stored. Check the file list."
     },
-    "waiting": "Waiting"
+    "waiting": "Waiting",
+    "stopped": {
+      "title": "Uploads stopped",
+      "message": "You left the folder or page. Unfinished uploads stopped: {{count}}. A file that had already been sent may still be stored."
+    }
   },
   "createFolder": {
     "title": "Create a new folder",

@@ -115,7 +115,11 @@
       "title": "Upload annullato in ritardo",
       "message": "\"{{fileName}}\" era già stato inviato, quindi potrebbe essere stato salvato. Controlla l'elenco dei file."
     },
-    "waiting": "In attesa"
+    "waiting": "In attesa",
+    "stopped": {
+      "title": "Upload interrotti",
+      "message": "Hai lasciato la cartella o la pagina. Upload non completati interrotti: {{count}}. Un file già inviato potrebbe comunque essere stato salvato."
+    }
   },
   "createFolder": {
     "title": "Crea una nuova cartella",
