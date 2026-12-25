@@ -722,7 +722,7 @@ const AppLayout: React.FunctionComponent<IAppLayout> = ({ children }) => {
             {t('disclaimer.message')}
             <br />
             {t('disclaimer.moreDetails').split('{link}')[0]}
-            <a href="https://github.com/rh-aiservices-bu/s4/blob/main/LICENSE" target="_blank" rel="noreferrer">
+            <a href="https://github.com/rh-aiservices-bu/s4/blob/main/LICENSE.md" target="_blank" rel="noreferrer">
               {t('disclaimer.licenseLink')}
             </a>
             {t('disclaimer.moreDetails').split('{link}')[1] || ''}

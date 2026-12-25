@@ -375,16 +375,9 @@ See [API Examples](examples.md) for complete workflow examples using curl and aw
 
 ## CORS
 
-**Development Origins** (default):
-
-- `http://localhost:5000`
-- `http://localhost:8888`
-- `http://localhost:9000`
-- `http://127.0.0.1:5000`
-- `http://127.0.0.1:8888`
-- `http://127.0.0.1:9000`
-
-**Production**: Override via `ALLOWED_ORIGINS` environment variable (comma-separated).
+By default the origin of every request is allowed. Set `ALLOWED_ORIGINS` (comma-separated, for example
+`https://app.example.com`) to allow only those origins, see
+[CORS configuration](../deployment/configuration.md#cors-configuration).
 
 **Credentials**: CORS configured with `credentials: true` for cookie support.
 

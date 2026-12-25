@@ -117,7 +117,7 @@
   },
   "disclaimer": {
     "title": "Haftungsausschluss",
-    "message": "Diese Anwendung wird unter einer MIT-Lizenz \"wie besehen\" und ohne jegliche Gewährleistung bereitgestellt.",
+    "message": "Diese Anwendung wird unter der Apache-2.0-Lizenz \"wie besehen\" und ohne jegliche Gewährleistung bereitgestellt.",
     "licenseLink": "Lizenzdatei",
     "moreDetails": "Weitere Einzelheiten finden Sie in der {link}",
     "accept": "Akzeptieren"

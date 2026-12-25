@@ -117,7 +117,7 @@
   },
   "disclaimer": {
     "title": "면책 조항",
-    "message": "이 애플리케이션은 MIT 라이선스에 따라 어떠한 보증 없이 \"있는 그대로\" 제공됩니다.",
+    "message": "이 애플리케이션은 Apache 2.0 라이선스에 따라 어떠한 보증 없이 \"있는 그대로\" 제공됩니다.",
     "licenseLink": "라이선스 파일",
     "moreDetails": "자세한 내용은 {link}을 참조하세요",
     "accept": "동의"
