@@ -3,16 +3,55 @@
  * The application never proxies loopback itself, so the handler and agent are built here.
  */
 import { execFileSync } from 'child_process';
+import { createHash, randomBytes } from 'crypto';
 import fs from 'fs';
 import http from 'http';
 import https from 'https';
 import net, { AddressInfo } from 'net';
 import os from 'os';
 import path from 'path';
+import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { HttpProxyAgent } from 'http-proxy-agent';
 import { TunnelAgent } from '../../utils/httpsProxyAgent';
+import { S3RequestHandler } from '../../utils/requestHandler';
 
 const listen = (server: net.Server) =>
   new Promise<number>((resolve) => server.listen(0, () => resolve((server.address() as AddressInfo).port)));
+
+describe('a large upload through an HTTP proxy', () => {
+  it('arrives as it was signed', async () => {
+    let received: { headers: http.IncomingHttpHeaders; body: Buffer } | undefined;
+    // Stands for the proxy and the server behind it: it sees what the client sent the proxy
+    const proxy = http.createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk) => chunks.push(chunk));
+      req.on('end', () => {
+        received = { headers: req.headers, body: Buffer.concat(chunks) };
+        res.writeHead(200, { etag: '"e"' }).end();
+      });
+    });
+    const port = await listen(proxy);
+    const agent = new HttpProxyAgent<string>(`http://127.0.0.1:${port}`);
+    const client = new S3Client({
+      endpoint: 'http://192.0.2.1:7480',
+      region: 'us-east-1',
+      forcePathStyle: true,
+      maxAttempts: 1,
+      credentials: { accessKeyId: 'key', secretAccessKey: 'secret' },
+      requestHandler: new S3RequestHandler({ httpAgent: agent }),
+    });
+    const body = randomBytes(6 * 1024 * 1024);
+
+    await client.send(new PutObjectCommand({ Bucket: 'bucket', Key: 'key', Body: body }));
+
+    expect(received!.body.equals(body)).toBe(true);
+    const hash = received!.headers['x-amz-content-sha256'];
+    if (hash !== 'UNSIGNED-PAYLOAD') expect(hash).toBe(createHash('sha256').update(body).digest('hex'));
+    expect(received!.headers.authorization).not.toMatch(/SignedHeaders=[^,]*expect/);
+    proxy.closeAllConnections();
+    proxy.close();
+  }, 30000);
+});
 
 describe('an HTTPS server given by address, through a proxy', () => {
   let dir: string;
