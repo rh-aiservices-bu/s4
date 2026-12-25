@@ -36,6 +36,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The Hugging Face token now stays with Hugging Face.** When a file download of an import was redirected to
   another host, such as the storage host that serves large files, the token was sent along. It is now only sent over
   HTTPS to the Hugging Face host. Gated and private models download as before.
+- **The certificate of an HTTPS S3 endpoint given as an IP address is now checked against that address** when it is
+  reached through a proxy. It was compared with the proxy's host name, so a certificate for the proxy's name was
+  accepted and a certificate for the address was refused. This also applies to the proxy test in Settings.
 
 ### Added
 

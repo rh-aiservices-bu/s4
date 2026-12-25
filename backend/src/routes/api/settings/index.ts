@@ -24,6 +24,7 @@ import { REDACTED_SECRET, maskProxyUrl, resolveProxyUrl, resolveSecret } from '.
 import { HttpProxyAgent } from 'http-proxy-agent';
 import { HttpsProxyAgent } from 'https-proxy-agent';
 import { S3RequestHandler } from '../../../utils/requestHandler';
+import { TunnelAgent } from '../../../utils/httpsProxyAgent';
 import { logAccess } from '../../../utils/logAccess';
 import {
   updateS3ConfigSchema,
@@ -174,7 +175,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
 
       if (httpsProxy) {
         try {
-          agentConfig.httpsAgent = new HttpsProxyAgent<string>(httpsProxy);
+          agentConfig.httpsAgent = new TunnelAgent(httpsProxy);
         } catch (e: any) {
           // Log only error message, not full error object which may contain agent config
           req.log.error({ error: e?.message || String(e) }, 'Failed to create HttpsProxyAgent');
@@ -442,7 +443,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     try {
       if (url.protocol === 'https:') {
         if (httpsProxy) {
-          httpsAgentInstance = new HttpsProxyAgent(httpsProxy);
+          httpsAgentInstance = new TunnelAgent(httpsProxy);
         }
       } else if (url.protocol === 'http:') {
         if (httpProxy) {
