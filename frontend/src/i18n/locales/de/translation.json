@@ -129,5 +129,15 @@
   "auth": {
     "logOut": "Abmelden",
     "logIn": "Anmelden"
+  },
+  "appFrame": {
+    "notifications": "Benachrichtigungen",
+    "unread": "ungelesen",
+    "closeNotifications": "Benachrichtigungen schließen",
+    "notificationActions": "Aktionen für Benachrichtigung {{number}}",
+    "help": "Hilfe",
+    "masthead": "Kopfzeile",
+    "alertLabel": "Meldung ({{variant}}):",
+    "closeAlert": "Meldung schließen: {{title}}"
   }
 }

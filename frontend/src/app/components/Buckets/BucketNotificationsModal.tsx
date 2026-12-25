@@ -10,12 +10,12 @@ import {
   EmptyState,
   EmptyStateBody,
   ExpandableSection,
-  Modal,
   ModalBody,
   ModalFooter,
   ModalHeader,
   Skeleton,
 } from '@patternfly/react-core';
+import { Modal } from '@app/components/Modal/Modal';
 import { BellIcon } from '@patternfly/react-icons';
 import NotificationRuleForm from './NotificationRuleForm';
 import NotificationRulesTable from './NotificationRulesTable';

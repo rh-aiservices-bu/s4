@@ -270,6 +270,8 @@
     "largeDownloadWarning": "La descarga de archivos grandes puede fallar."
   },
   "aria": {
+    "selectAllRows": "Seleccionar todas las filas",
+    "selectRow": "Seleccionar la fila {{number}}",
     "folder": "Carpeta",
     "deleteFolder": "Eliminar la carpeta {{name}}",
     "viewFile": "Ver el archivo {{name}}",

@@ -270,6 +270,8 @@
     "largeDownloadWarning": "Der Download großer Dateien kann fehlschlagen."
   },
   "aria": {
+    "selectAllRows": "Alle Zeilen auswählen",
+    "selectRow": "Zeile {{number}} auswählen",
     "folder": "Ordner",
     "deleteFolder": "Ordner {{name}} löschen",
     "viewFile": "Datei {{name}} anzeigen",

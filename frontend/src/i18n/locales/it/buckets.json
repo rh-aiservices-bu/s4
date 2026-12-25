@@ -229,5 +229,12 @@
     "deleteBucket": "Elimina questo bucket.",
     "editNotification": "Modifica questa notifica.",
     "deleteNotification": "Rimuovi questa notifica."
+  },
+  "aria": {
+    "loadingLocations": "Caricamento delle posizioni di archiviazione",
+    "loadingLocationsTable": "Caricamento della tabella delle posizioni di archiviazione",
+    "locationsList": "Elenco delle posizioni di archiviazione",
+    "locationsListTable": "Tabella delle posizioni di archiviazione",
+    "namingRules": "Regole di denominazione"
   }
 }

@@ -270,6 +270,8 @@
     "largeDownloadWarning": "대용량 파일 다운로드는 실패할 수 있습니다."
   },
   "aria": {
+    "selectAllRows": "모든 행 선택",
+    "selectRow": "{{number}}행 선택",
     "folder": "폴더",
     "deleteFolder": "폴더 {{name}} 삭제",
     "viewFile": "파일 {{name}} 보기",

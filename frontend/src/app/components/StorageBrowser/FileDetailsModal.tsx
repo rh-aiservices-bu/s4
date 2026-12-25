@@ -11,7 +11,6 @@ import {
   FlexItem,
   Form,
   FormGroup,
-  Modal,
   ModalBody,
   ModalFooter,
   ModalHeader,
@@ -22,6 +21,7 @@ import {
   Tabs,
   TextInput,
 } from '@patternfly/react-core';
+import { Modal } from '@app/components/Modal/Modal';
 import { PlusCircleIcon, TimesIcon } from '@patternfly/react-icons';
 import apiClient from '@app/utils/apiClient';
 import { base64Encode } from '@app/utils/encoding';

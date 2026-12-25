@@ -15,7 +15,6 @@ import {
   Flex,
   FlexItem,
   Label,
-  Modal,
   ModalBody,
   ModalFooter,
   ModalHeader,
@@ -23,6 +22,7 @@ import {
   Skeleton,
   Spinner,
 } from '@patternfly/react-core';
+import { Modal } from '@app/components/Modal/Modal';
 import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 import { SyncIcon } from '@patternfly/react-icons';
 import { storageService } from '@app/services/storageService';

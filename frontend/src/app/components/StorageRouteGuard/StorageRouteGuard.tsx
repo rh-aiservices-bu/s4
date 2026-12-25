@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bullseye, Spinner } from '@patternfly/react-core';
@@ -19,6 +20,7 @@ import StorageBrowser from '@app/components/StorageBrowser/StorageBrowser';
  */
 const StorageRouteGuard: React.FC = () => {
   const navigate = useNavigate();
+  const { t } = useTranslation('buckets');
   const hasHandledRedirect = React.useRef(false);
 
   // Suppress notifications from hook - we handle them here
@@ -45,7 +47,7 @@ const StorageRouteGuard: React.FC = () => {
   if (loading) {
     return (
       <Bullseye>
-        <Spinner size="lg" aria-label="Loading storage locations" />
+        <Spinner size="lg" aria-label={t('aria.loadingLocations')} />
       </Bullseye>
     );
   }

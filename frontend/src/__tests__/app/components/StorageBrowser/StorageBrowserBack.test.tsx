@@ -200,3 +200,23 @@ it('says that a folder exists and keeps the dialog, and sends one request for tw
   await inDialog('Create');
   expect(service.createDirectory).toHaveBeenCalledTimes(2);
 });
+
+it('names the checkboxes of the table in the language of the page', async () => {
+  i18n.addResourceBundle('de', 'storage-browser', german);
+  service.listFiles.mockResolvedValue({ files: [{ name: 'a.txt', path: 'a.txt', type: 'file' }], totalCount: 1 });
+  render(
+    <MemoryRouter initialEntries={['/browse/aaa']}>
+      <Routes>
+        <Route path="/browse/:locationId?/:path?" element={<StorageBrowser />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  await screen.findAllByText('a.txt');
+  await act(() => i18n.changeLanguage('de'));
+  const all = screen.getByRole('checkbox', { name: 'Alle Zeilen auswählen' });
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Zeile 0 auswählen' }));
+  expect(all).toBeChecked();
+  await userEvent.click(all);
+  expect(screen.getByRole('checkbox', { name: 'Zeile 0 auswählen' })).not.toBeChecked();
+  await act(() => i18n.changeLanguage('en'));
+});

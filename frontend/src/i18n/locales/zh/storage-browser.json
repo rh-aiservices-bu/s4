@@ -270,6 +270,8 @@
     "largeDownloadWarning": "大文件的下载可能会失败。"
   },
   "aria": {
+    "selectAllRows": "选择所有行",
+    "selectRow": "选择第 {{number}} 行",
     "folder": "文件夹",
     "deleteFolder": "删除文件夹 {{name}}",
     "viewFile": "查看文件 {{name}}",

@@ -11,11 +11,11 @@ import {
   DescriptionListDescription,
   DescriptionListGroup,
   DescriptionListTerm,
-  Modal,
   ModalBody,
   ModalFooter,
   ModalHeader,
 } from '@patternfly/react-core';
+import { Modal } from '@app/components/Modal/Modal';
 import { notifyError, notifySuccess } from '@app/utils/notifications';
 import config from '@app/config';
 import { formatBytes } from '@app/utils/format';
@@ -164,7 +164,7 @@ export const TransferAction: React.FC<TransferActionProps> = ({ isOpen, onClose,
       }
     } catch (error) {
       console.error('Failed to check conflicts:', error);
-      notifyError(t('conflicts.checkError'), error instanceof Error ? error.message : 'Unknown error');
+      notifyError(t('conflicts.checkError'), error instanceof Error ? error.message : t('errors.unknown'));
     }
   };
 
@@ -240,7 +240,7 @@ export const TransferAction: React.FC<TransferActionProps> = ({ isOpen, onClose,
       );
     } catch (error) {
       console.error('Failed to initiate transfer:', error);
-      notifyError(t('notifications.startError'), error instanceof Error ? error.message : 'Unknown error');
+      notifyError(t('notifications.startError'), error instanceof Error ? error.message : t('errors.unknown'));
       onClose();
     }
   };

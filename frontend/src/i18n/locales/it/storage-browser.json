@@ -270,6 +270,8 @@
     "largeDownloadWarning": "Il download di file di grandi dimensioni potrebbe non riuscire."
   },
   "aria": {
+    "selectAllRows": "Seleziona tutte le righe",
+    "selectRow": "Seleziona la riga {{number}}",
     "folder": "Cartella",
     "deleteFolder": "Elimina la cartella {{name}}",
     "viewFile": "Visualizza il file {{name}}",

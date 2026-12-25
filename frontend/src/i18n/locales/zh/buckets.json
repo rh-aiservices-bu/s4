@@ -229,5 +229,12 @@
     "deleteBucket": "删除此存储桶。",
     "editNotification": "编辑此通知。",
     "deleteNotification": "删除此通知。"
+  },
+  "aria": {
+    "loadingLocations": "正在加载存储位置",
+    "loadingLocationsTable": "正在加载存储位置表",
+    "locationsList": "存储位置列表",
+    "locationsListTable": "存储位置表",
+    "namingRules": "命名规则"
   }
 }

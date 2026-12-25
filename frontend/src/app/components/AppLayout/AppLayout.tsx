@@ -27,7 +27,6 @@ import {
   MastheadToggle,
   MenuToggle,
   MenuToggleElement,
-  Modal,
   ModalBody,
   ModalFooter,
   ModalHeader,
@@ -55,6 +54,7 @@ import {
   ToolbarGroup,
   ToolbarItem,
 } from '@patternfly/react-core';
+import { Modal } from '@app/components/Modal/Modal';
 import { BarsIcon, EllipsisVIcon, QuestionCircleIcon, SearchIcon, SignOutAltIcon } from '@patternfly/react-icons';
 import MoonIcon from '@patternfly/react-icons/dist/esm/icons/moon-icon';
 import SunIcon from '@patternfly/react-icons/dist/esm/icons/sun-icon';
@@ -117,7 +117,7 @@ const AppLayout: React.FunctionComponent<IAppLayout> = ({ children }) => {
   const [repoForks, setRepoForks] = React.useState<number | null>(null);
 
   //i18n
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   // Fetch GitHub stars and forks via backend proxy
   React.useEffect(() => {
@@ -197,7 +197,9 @@ const AppLayout: React.FunctionComponent<IAppLayout> = ({ children }) => {
       console.error('Could not parse error description:', e);
     }
 
-    const variantFormatted = variant.charAt(0).toUpperCase() + variant.slice(1);
+    // i18n.t: this function is the one of the first render, which the event subscription holds on to
+    const status = variant === 'danger' ? 'error' : variant === 'custom' ? 'info' : variant;
+    const variantFormatted = i18n.t(`common.status.${status}`);
     let title = '';
     if (inputTitle !== '') {
       title = errorDescription
@@ -206,7 +208,8 @@ const AppLayout: React.FunctionComponent<IAppLayout> = ({ children }) => {
     } else {
       title = variantFormatted;
     }
-    const srTitle = variantFormatted + ' alert';
+    const variantLabel = i18n.t('appFrame.alertLabel', { variant: variantFormatted });
+    const srTitle = variantLabel;
 
     setNotifications((prevNotifications) => [
       { title, srTitle, variant, key, timestamp, description, isNotificationRead: false },
@@ -221,8 +224,12 @@ const AppLayout: React.FunctionComponent<IAppLayout> = ({ children }) => {
           timeout={alertTimeout}
           onTimeout={() => removeAlert(key)}
           isLiveRegion
+          variantLabel={variantLabel}
           actionClose={
-            <AlertActionCloseButton title={title} variantLabel={`${variant} alert`} onClose={() => removeAlert(key)} />
+            <AlertActionCloseButton
+              aria-label={i18n.t('appFrame.closeAlert', { title })}
+              onClose={() => removeAlert(key)}
+            />
           }
           key={key}
           id={key.toString()}
@@ -333,7 +340,7 @@ const AppLayout: React.FunctionComponent<IAppLayout> = ({ children }) => {
       <NotificationBadge
         variant={getNotificationBadgeVariant()}
         onClick={onNotificationBadgeClick}
-        aria-label="Notifications"
+        aria-label={t('appFrame.notifications')}
       ></NotificationBadge>
     </ToolbarItem>
   );
@@ -359,7 +366,13 @@ const AppLayout: React.FunctionComponent<IAppLayout> = ({ children }) => {
 
   const notificationDrawer = (
     <NotificationDrawer>
-      <NotificationDrawerHeader count={getUnreadNotificationsNumber()} onClose={(_event) => setDrawerExpanded(false)}>
+      <NotificationDrawerHeader
+        title={t('appFrame.notifications')}
+        unreadText={t('appFrame.unread')}
+        closeButtonAriaLabel={t('appFrame.closeNotifications')}
+        count={getUnreadNotificationsNumber()}
+        onClose={(_event) => setDrawerExpanded(false)}
+      >
         <Dropdown
           id="notification-drawer-0"
           isOpen={openDropdownKey === 'dropdown-toggle-id-0'}
@@ -403,7 +416,7 @@ const AppLayout: React.FunctionComponent<IAppLayout> = ({ children }) => {
                         isExpanded={openDropdownKey === key}
                         variant="plain"
                         onClick={() => onDropdownToggle(key)}
-                        aria-label={`Notification ${index + 1} actions`}
+                        aria-label={t('appFrame.notificationActions', { number: index + 1 })}
                       >
                         <EllipsisVIcon aria-hidden="true" />
                       </MenuToggle>
@@ -576,7 +589,8 @@ const AppLayout: React.FunctionComponent<IAppLayout> = ({ children }) => {
           {notificationBadge}
           <ToolbarItem>
             <Popover
-              aria-label="Help"
+              aria-label={t('appFrame.help')}
+              closeBtnAriaLabel={t('common.actions.close')}
               position="right"
               headerContent={t('app_header.help.header')}
               bodyContent={
@@ -595,7 +609,7 @@ const AppLayout: React.FunctionComponent<IAppLayout> = ({ children }) => {
                 </Content>
               }
             >
-              <Button aria-label="Help" variant={ButtonVariant.plain} icon={<QuestionCircleIcon />} />
+              <Button aria-label={t('appFrame.help')} variant={ButtonVariant.plain} icon={<QuestionCircleIcon />} />
             </Popover>
           </ToolbarItem>
           {authMode !== 'none' && isAuthenticated && (
@@ -615,7 +629,7 @@ const AppLayout: React.FunctionComponent<IAppLayout> = ({ children }) => {
   );
 
   const Header = (
-    <Masthead role="banner" aria-label="page masthead">
+    <Masthead role="banner" aria-label={t('appFrame.masthead')}>
       <MastheadMain>
         <MastheadToggle>
           <PageToggleButton id="page-nav-toggle" variant="plain" aria-label={t('accessibility.dashboardNavigation')}>

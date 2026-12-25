@@ -129,5 +129,15 @@
   "auth": {
     "logOut": "退出登录",
     "logIn": "登录"
+  },
+  "appFrame": {
+    "notifications": "通知",
+    "unread": "条未读",
+    "closeNotifications": "关闭通知",
+    "notificationActions": "通知 {{number}} 的操作",
+    "help": "帮助",
+    "masthead": "页眉",
+    "alertLabel": "{{variant}}提醒：",
+    "closeAlert": "关闭提醒：{{title}}"
   }
 }

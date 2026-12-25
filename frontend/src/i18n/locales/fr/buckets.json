@@ -229,5 +229,12 @@
     "deleteBucket": "Supprimer ce bucket.",
     "editNotification": "Modifier cette notification.",
     "deleteNotification": "Supprimer cette notification."
+  },
+  "aria": {
+    "loadingLocations": "Chargement des emplacements de stockage",
+    "loadingLocationsTable": "Chargement du tableau des emplacements de stockage",
+    "locationsList": "Liste des emplacements de stockage",
+    "locationsListTable": "Tableau des emplacements de stockage",
+    "namingRules": "Règles de nommage"
   }
 }

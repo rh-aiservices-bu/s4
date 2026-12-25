@@ -229,5 +229,12 @@
     "deleteBucket": "Diesen Bucket löschen.",
     "editNotification": "Diese Benachrichtigung bearbeiten.",
     "deleteNotification": "Diese Benachrichtigung entfernen."
+  },
+  "aria": {
+    "loadingLocations": "Speicherorte werden geladen",
+    "loadingLocationsTable": "Tabelle der Speicherorte wird geladen",
+    "locationsList": "Liste der Speicherorte",
+    "locationsListTable": "Tabelle der Speicherorte",
+    "namingRules": "Benennungsregeln"
   }
 }

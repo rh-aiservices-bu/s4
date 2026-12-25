@@ -129,5 +129,15 @@
   "auth": {
     "logOut": "로그아웃",
     "logIn": "로그인"
+  },
+  "appFrame": {
+    "notifications": "알림",
+    "unread": "개 읽지 않음",
+    "closeNotifications": "알림 닫기",
+    "notificationActions": "알림 {{number}} 작업",
+    "help": "도움말",
+    "masthead": "페이지 머리글",
+    "alertLabel": "{{variant}} 알림:",
+    "closeAlert": "알림 닫기: {{title}}"
   }
 }

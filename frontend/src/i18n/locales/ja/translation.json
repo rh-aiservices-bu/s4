@@ -129,5 +129,15 @@
   "auth": {
     "logOut": "ログアウト",
     "logIn": "ログイン"
+  },
+  "appFrame": {
+    "notifications": "通知",
+    "unread": "件の未読",
+    "closeNotifications": "通知を閉じる",
+    "notificationActions": "通知 {{number}} の操作",
+    "help": "ヘルプ",
+    "masthead": "ページヘッダー",
+    "alertLabel": "{{variant}}アラート:",
+    "closeAlert": "アラートを閉じる: {{title}}"
   }
 }

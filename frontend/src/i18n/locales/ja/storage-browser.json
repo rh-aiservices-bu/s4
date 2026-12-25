@@ -270,6 +270,8 @@
     "largeDownloadWarning": "大容量ファイルのダウンロードは失敗する場合があります。"
   },
   "aria": {
+    "selectAllRows": "すべての行を選択",
+    "selectRow": "{{number}} 行目を選択",
     "folder": "フォルダ",
     "deleteFolder": "フォルダ {{name}} を削除",
     "viewFile": "ファイル {{name}} を表示",

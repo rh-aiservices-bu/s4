@@ -81,6 +81,7 @@ Upgrading from 0.4.x or 0.5.0: read
 
 ### Fixed
 
+Names that stayed English in other languages: the checkboxes of the file table, the "X" of dialogs, the notification button, drawer and alerts, the help button, the names of loading spinners and tables of storage locations, and "Unknown error" in the copy dialogs.
 The progress bars of a Hugging Face import are named by the path in the repository: files of the same name in different folders, such as `unet/config.json` and `vae/config.json`, no longer share one bar.
 A Hugging Face import that was cancelled from elsewhere is no longer asked for, or announced as cancelled, each time its dialog is closed.
 "Back" in the browser closes the "Copy to" dialog, with its folder dialog and questions, unless the copy has already been started; it no longer goes on with another folder and an empty selection, and closing it while the files are checked starts nothing.

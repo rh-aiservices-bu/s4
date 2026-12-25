@@ -129,5 +129,15 @@
   "auth": {
     "logOut": "Se déconnecter",
     "logIn": "Se connecter"
+  },
+  "appFrame": {
+    "notifications": "Notifications",
+    "unread": "non lues",
+    "closeNotifications": "Fermer les notifications",
+    "notificationActions": "Actions pour la notification {{number}}",
+    "help": "Aide",
+    "masthead": "En-tête de la page",
+    "alertLabel": "Alerte ({{variant}}) :",
+    "closeAlert": "Fermer l'alerte : {{title}}"
   }
 }

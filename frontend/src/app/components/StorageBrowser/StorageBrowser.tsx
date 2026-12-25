@@ -23,7 +23,6 @@ import {
   FormSelectOption,
   HelperText,
   HelperTextItem,
-  Modal,
   ModalBody,
   ModalFooter,
   ModalHeader,
@@ -43,6 +42,7 @@ import {
   ToolbarItem,
   Tooltip,
 } from '@patternfly/react-core';
+import { Modal } from '@app/components/Modal/Modal';
 import {
   CopyIcon,
   DownloadIcon,
@@ -2574,16 +2574,19 @@ const StorageBrowser: React.FC = () => {
                     <Table aria-label={t('aria.filesList')} isStickyHeader>
                       <Thead>
                         <Tr>
-                          <Th
-                            screenReaderText={t('aria.selectAll')}
-                            select={{
-                              onSelect: (_event, isSelecting) => handleSelectAll(isSelecting),
-                              isSelected:
+                          <Th className="pf-v6-c-table__check">
+                            {/* Not the table's own checkboxes, which are only named in English */}
+                            <Checkbox
+                              id="select-all"
+                              aria-label={t('aria.selectAllRows')}
+                              isChecked={
                                 selectedItems.size > 0 &&
                                 selectedItems.size === filteredFiles.length + filteredDirectories.length &&
-                                filteredFiles.length + filteredDirectories.length > 0,
-                            }}
-                          />
+                                filteredFiles.length + filteredDirectories.length > 0
+                              }
+                              onChange={(_event, isSelecting) => handleSelectAll(isSelecting)}
+                            />
+                          </Th>
                           <Th width={30} sort={getSortParams(0)}>
                             {columnNames.key}
                           </Th>
@@ -2617,13 +2620,14 @@ const StorageBrowser: React.FC = () => {
                               }
                             }}
                           >
-                            <Td
-                              select={{
-                                rowIndex: rowIndex,
-                                onSelect: (_event, isSelecting) => handleSelectRow(dir.path, isSelecting),
-                                isSelected: selectedItems.has(dir.path),
-                              }}
-                            />
+                            <Td className="pf-v6-c-table__check">
+                              <Checkbox
+                                id="select-folder-{rowIndex}"
+                                aria-label={t('aria.selectRow', { number: rowIndex })}
+                                isChecked={selectedItems.has(dir.path)}
+                                onChange={(_event, isSelecting) => handleSelectRow(dir.path, isSelecting)}
+                              />
+                            </Td>
                             <Td className="bucket-column">
                               <Button variant="link" onClick={handlePathClick(dir.path)} className="button-folder-link">
                                 <FolderIcon className="folder-icon" />
@@ -2673,13 +2677,14 @@ const StorageBrowser: React.FC = () => {
                                 }
                               }}
                             >
-                              <Td
-                                select={{
-                                  rowIndex: rowIndex,
-                                  onSelect: (_event, isSelecting) => handleSelectRow(file.path, isSelecting),
-                                  isSelected: selectedItems.has(file.path),
-                                }}
-                              />
+                              <Td className="pf-v6-c-table__check">
+                                <Checkbox
+                                  id="select-file-{rowIndex}"
+                                  aria-label={t('aria.selectRow', { number: rowIndex })}
+                                  isChecked={selectedItems.has(file.path)}
+                                  onChange={(_event, isSelecting) => handleSelectRow(file.path, isSelecting)}
+                                />
+                              </Td>
                               <Td className="bucket-column">
                                 <FileIcon className="file-icon" />
                                 {file.name}

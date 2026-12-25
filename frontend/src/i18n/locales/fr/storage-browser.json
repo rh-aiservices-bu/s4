@@ -270,6 +270,8 @@
     "largeDownloadWarning": "Le téléchargement de fichiers volumineux peut échouer."
   },
   "aria": {
+    "selectAllRows": "Sélectionner toutes les lignes",
+    "selectRow": "Sélectionner la ligne {{number}}",
     "folder": "Dossier",
     "deleteFolder": "Supprimer le dossier {{name}}",
     "viewFile": "Afficher le fichier {{name}}",

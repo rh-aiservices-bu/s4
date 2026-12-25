@@ -229,5 +229,12 @@
     "deleteBucket": "このバケットを削除します。",
     "editNotification": "この通知を編集します。",
     "deleteNotification": "この通知を削除します。"
+  },
+  "aria": {
+    "loadingLocations": "ストレージの場所を読み込み中",
+    "loadingLocationsTable": "ストレージの場所の表を読み込み中",
+    "locationsList": "ストレージの場所の一覧",
+    "locationsListTable": "ストレージの場所の表",
+    "namingRules": "命名規則"
   }
 }

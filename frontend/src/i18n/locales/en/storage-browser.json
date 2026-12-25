@@ -270,6 +270,8 @@
     "largeDownloadWarning": "Download of large files may fail."
   },
   "aria": {
+    "selectAllRows": "Select all rows",
+    "selectRow": "Select row {{number}}",
     "folder": "Folder",
     "deleteFolder": "Delete folder {{name}}",
     "viewFile": "View file {{name}}",

@@ -129,5 +129,15 @@
   "auth": {
     "logOut": "Log out",
     "logIn": "Log in"
+  },
+  "appFrame": {
+    "notifications": "Notifications",
+    "unread": "unread",
+    "closeNotifications": "Close notifications",
+    "notificationActions": "Actions for notification {{number}}",
+    "help": "Help",
+    "masthead": "page masthead",
+    "alertLabel": "{{variant}} alert:",
+    "closeAlert": "Close alert: {{title}}"
   }
 }

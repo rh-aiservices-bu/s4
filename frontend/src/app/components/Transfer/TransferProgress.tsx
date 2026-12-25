@@ -7,12 +7,12 @@ import {
   Flex,
   FlexItem,
   Label,
-  Modal,
   ModalBody,
   ModalFooter,
   ModalHeader,
   Progress,
 } from '@patternfly/react-core';
+import { Modal } from '@app/components/Modal/Modal';
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 import { storageService } from '@app/services/storageService';
