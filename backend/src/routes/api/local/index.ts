@@ -8,6 +8,8 @@ import {
   validateEntryPath,
   createDirectoryInside,
   createParentDirectories,
+  createDirectory,
+  FolderExistsError,
   planNewFile,
   nameOnDisk,
   getStorageLocations,
@@ -52,6 +54,9 @@ function handleError(error: any, reply: FastifyReply) {
   }
   if (error instanceof BadRequestError) {
     return reply.code(HttpStatus.BAD_REQUEST).send({ error: 'Bad Request', message: error.message });
+  }
+  if (error instanceof FolderExistsError) {
+    return reply.code(HttpStatus.CONFLICT).send({ error: 'FolderExists', message: error.message });
   }
   if (error instanceof ConflictError) {
     return reply.code(HttpStatus.CONFLICT).send({ error: 'Conflict', message: error.message });
@@ -626,34 +631,14 @@ export default async (fastify: FastifyInstance): Promise<void> => {
   });
 
   /**
-   * With `?exclusive=true`, creating a folder is refused when the name is taken, so that the user
-   * can be told. The folder is made here, without `recursive`: of two requests at the same time,
-   * one is refused. Without it the request succeeds for a folder that exists, as `mkdir -p` does
-   */
-  async function refuseExisting(req: FastifyRequest, reply: FastifyReply) {
-    if ((req.query as { exclusive?: string }).exclusive !== 'true') return;
-    const { locationId, '*': encodedPath } = req.params as LocalStorageParams;
-    try {
-      const absolutePath = await validatePath(locationId, encodedPath ? base64Decode(encodedPath) : '');
-      await fs.mkdir(path.dirname(absolutePath), { recursive: true });
-      await fs.mkdir(absolutePath);
-    } catch (error: any) {
-      // Anything else than a taken name is for the handler to meet and report
-      if (error.code !== 'EEXIST') return;
-      return reply
-        .code(HttpStatus.CONFLICT)
-        .send({ error: 'FolderExists', message: 'A file or folder with this name already exists' });
-    }
-  }
-
-  /**
    * POST /api/local/directories/:locationId/*
-   * Create a directory (mkdir -p behavior)
+   * Create a directory (mkdir -p behavior). With `?exclusive=true` the request is refused when the
+   * name is taken, so that the user can be told: of two requests at the same time, one succeeds
    */
   fastify.post<{
     Params: LocalStorageParams;
     Querystring: { exclusive?: string };
-  }>('/directories/:locationId/*', { preHandler: refuseExisting }, async (req, reply) => {
+  }>('/directories/:locationId/*', async (req, reply) => {
     logAccess(req);
     const { locationId } = req.params;
     const encodedPath = req.params['*'] || '';
@@ -662,7 +647,12 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       // Decode base64-encoded path from frontend
       const relativePath = encodedPath ? base64Decode(encodedPath) : '';
 
-      await createDirectoryInside(locationId, relativePath);
+      if (req.query.exclusive === 'true') {
+        await createParentDirectories(locationId, relativePath);
+        await createDirectory(await validateEntryPath(locationId, relativePath), true);
+      } else {
+        await createDirectoryInside(locationId, relativePath);
+      }
 
       return { created: true, path: relativePath };
     } catch (error: any) {
