@@ -265,7 +265,8 @@ ALLOWED_ORIGINS=https://s4.example.com,https://app.example.com
 
 The web UI is served from the same origin as the API and needs no entry. When the variable is unset or empty, or
 lists `*`, the origin of every request is allowed. Otherwise only the listed origins get CORS headers. Write each
-as `scheme://host` or `scheme://host:port`, without a path: other entries are ignored, with a warning at start, and
+as `scheme://host` or `scheme://host:port`, without a path or wildcard (`https://*.example.com` is not supported):
+other entries are ignored, with a warning at start, and
 if no entry is valid no other origin is allowed.
 
 CORS only tells browsers which pages may read responses. It does not replace authentication.

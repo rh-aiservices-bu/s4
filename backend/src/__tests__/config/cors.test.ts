@@ -10,6 +10,7 @@ import FormData from 'form-data';
 import Fastify from 'fastify';
 import { getAllowedOrigins, getCorsConfig } from '../../config/cors';
 import objectsRoutes from '../../routes/api/objects';
+import transferRoutes from '../../routes/api/transfer';
 
 describe('ALLOWED_ORIGINS', () => {
   const original = process.env.ALLOWED_ORIGINS;
@@ -61,7 +62,7 @@ describe('ALLOWED_ORIGINS', () => {
     expect(await allowedFor(value, 'https://a.example.com')).toBeUndefined();
   });
 
-  // The upload progress stream writes its own headers, past those of the plugin
+  // The progress streams write their own headers, past those of the plugin
   it.each([
     [undefined, 'https://other.example.org', '*'],
     ['https://a.example.com', 'https://a.example.com', 'https://a.example.com'],
@@ -98,5 +99,27 @@ describe('ALLOWED_ORIGINS', () => {
     await app.close();
 
     expect(header).toBe(expected);
+  });
+
+  it('does not take a wildcard host for an origin', () => {
+    expect(getAllowedOrigins('https://*.example.com')).toEqual({ origins: [], invalid: ['https://*.example.com'] });
+  });
+
+  it.each([
+    [undefined, 'https://other.example.org', '*'],
+    ['https://a.example.com', 'https://a.example.com', 'https://a.example.com'],
+    ['https://a.example.com', 'https://other.example.org', undefined],
+  ])('applies to the transfer progress stream (%j, %s)', async (value, origin, expected) => {
+    if (value === undefined) delete process.env.ALLOWED_ORIGINS;
+    else process.env.ALLOWED_ORIGINS = value;
+    const app = Fastify();
+    await app.register(cors, getCorsConfig());
+    await app.register(transferRoutes);
+
+    // An unknown job: the stream says so and ends
+    const response = await app.inject({ method: 'GET', url: '/progress/none', headers: { origin } });
+    await app.close();
+
+    expect(response.headers['access-control-allow-origin']).toBe(expected);
   });
 });

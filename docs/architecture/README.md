@@ -348,7 +348,7 @@ See [Deployment → Production Readiness](../deployment/production-readiness.md)
 
 ### Network Security
 
-- **CORS**: Configurable origins (default: localhost)
+- **CORS**: Any origin by default; `ALLOWED_ORIGINS` limits it
 - **Rate Limiting**: Login (5/min), SSE tickets (20/min), contains search (5/min)
 - **Input Validation**: S3 bucket/object name validation, path traversal prevention
 
