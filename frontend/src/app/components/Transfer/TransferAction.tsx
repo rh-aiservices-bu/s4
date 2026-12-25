@@ -40,16 +40,22 @@ interface TransferActionProps {
  * 4. Initiate transfer → storageService.initiateTransfer
  * 5. Show progress → TransferProgress
  */
-export const TransferAction: React.FC<TransferActionProps> = ({
-  sourceLocationId,
-  sourceType,
-  sourcePath,
-  selectedFiles,
-  isOpen,
-  onClose,
-  currentListing = [], // Default to empty array if not provided
-}) => {
+export const TransferAction: React.FC<TransferActionProps> = ({ isOpen, onClose, ...page }) => {
   const { t } = useTranslation('transfer');
+
+  // What was selected when the dialog was opened: the page behind can move to another folder
+  const held = React.useRef(page);
+  if (!isOpen) held.current = page;
+  const {
+    sourceLocationId,
+    sourceType,
+    sourcePath,
+    selectedFiles,
+    currentListing = [], // Default to empty array if not provided
+  } = held.current;
+  const hasMoved = page.sourceLocationId !== sourceLocationId || page.sourcePath !== sourcePath;
+  // Counts the dialogs that were given up, so that an answer that is still on its way starts nothing
+  const givenUp = React.useRef(0);
 
   const buildTransferItems = (): TransferItem[] => {
     return selectedFiles.map((itemPath) => {
@@ -116,6 +122,7 @@ export const TransferAction: React.FC<TransferActionProps> = ({
   }, [isOpen]);
 
   const handleDestinationSelected = async (locationId: string, path: string) => {
+    const attempt = givenUp.current;
     // Determine destination type from location ID
     const { locations } = await storageService.getLocations();
     const location = locations.find((loc) => loc.id === locationId);
@@ -131,6 +138,7 @@ export const TransferAction: React.FC<TransferActionProps> = ({
         locationId,
         path,
       );
+      if (attempt !== givenUp.current) return;
 
       // Store large folder warning data
       if (conflictResponse.warning) {
@@ -165,6 +173,7 @@ export const TransferAction: React.FC<TransferActionProps> = ({
 
     // Check for conflicts (warning already shown, now check conflicts)
     if (pendingTransfer) {
+      const attempt = givenUp.current;
       const items = buildTransferItems();
       const response = await storageService.checkConflicts(
         sourceLocationId,
@@ -173,6 +182,7 @@ export const TransferAction: React.FC<TransferActionProps> = ({
         pendingTransfer.destLocationId,
         pendingTransfer.destPath,
       );
+      if (attempt !== givenUp.current) return;
 
       if (response.conflicts.length > 0) {
         setConflictingFiles(response.conflicts);
@@ -236,6 +246,9 @@ export const TransferAction: React.FC<TransferActionProps> = ({
   };
 
   const handleCancel = () => {
+    givenUp.current += 1;
+    setShowLargeFolderWarning(false);
+    setLargeFolderWarningData(null);
     setStep('destination');
     setDestinationLocationId('');
     setDestinationPath('');
@@ -243,6 +256,13 @@ export const TransferAction: React.FC<TransferActionProps> = ({
     setSseUrl(null);
     onClose();
   };
+
+  // "Back" in the browser: a copy that has not been asked for is given up. One that runs stays in view
+  React.useEffect(() => {
+    if (isOpen && hasMoved && step !== 'progress') handleCancel();
+    // Only on a move
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasMoved]);
 
   return (
     <>

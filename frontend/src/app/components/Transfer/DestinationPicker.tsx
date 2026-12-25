@@ -65,6 +65,14 @@ export const DestinationPicker: React.FC<DestinationPickerProps> = ({ isOpen, on
     }
   }, [selectedLocation, currentPath, t]);
 
+  // The folder dialog on top goes with the picker
+  React.useEffect(() => {
+    if (!isOpen) {
+      setIsCreateFolderModalOpen(false);
+      setNewFolderName('');
+    }
+  }, [isOpen]);
+
   const newFolderProblem = newFolderName
     ? getFolderNameProblem(newFolderName, locations.find((loc) => loc.id === selectedLocation)?.type, currentPath)
     : null;
