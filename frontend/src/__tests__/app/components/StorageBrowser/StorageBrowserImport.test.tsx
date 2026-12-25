@@ -174,6 +174,25 @@ it('does not reconnect after the job has ended', async () => {
   expect(streams).toHaveLength(1);
 });
 
+it('keeps the files of different folders apart, and names them by their path in the repository', async () => {
+  await startImport();
+  const weights = (folder: string, loaded: number, extra = {}) => ({
+    file: `s3:aaa/backup/org/model/${folder}/weights.bin`,
+    loaded,
+    total: 100,
+    status: 'transferring',
+    ...extra,
+  });
+  await send(streams[0], { status: 'active', files: [weights('unet', 20), weights('vae', 70)] });
+  expect(screen.getByText('unet/weights.bin - transferring')).toBeInTheDocument();
+  expect(screen.getByText('vae/weights.bin - transferring')).toBeInTheDocument();
+  expect(screen.getByText('20%')).toBeInTheDocument();
+  expect(screen.getByText('70%')).toBeInTheDocument();
+
+  await send(streams[0], { status: 'active', files: [weights('vae', 70, { error: 'broken' })] });
+  expect(notifyWarning).toHaveBeenCalledWith(expect.anything(), expect.stringContaining('vae/weights.bin'));
+});
+
 it('asks once in three seconds, however often the dialog was opened and closed', async () => {
   running();
   await startImport();

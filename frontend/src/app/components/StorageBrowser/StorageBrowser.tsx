@@ -1999,25 +1999,32 @@ const StorageBrowser: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewKey]);
 
+  // The path of a file in the repository, out of its destination: "s3:bucket/prefix/org/model/path"
+  // or "local:loc/path/org/model/path"
+  const repositoryPath = (destination: string) => {
+    const model = `/${importedModel.current}/`;
+    const at = destination.lastIndexOf(model);
+    return at < 0 ? destination : destination.slice(at + model.length);
+  };
+
   useImportProgress(currentImportJobId, isImportModelModalOpen, showCleanupDialog, {
     onFiles: (importFiles) => {
-      // The file names, out of destinations like "s3:bucket/path/file" or "local:loc/path/file"
-      setModelFiles(importFiles.map((f) => f.file.split('/').pop() || f.file));
+      // Kept by destination: files in different folders of a repository can have the same name
+      setModelFiles(importFiles.map((f) => f.file));
       importFiles.forEach(({ file, loaded, total, status, error }) => {
-        const fileName = file.split('/').pop() || file;
         if (error) {
           // Not for a cancellation by the user, and once per file
           if (error !== 'Cancelled by user' && !reportedErrors.current.has(file)) {
             reportedErrors.current.add(file);
             notifyWarning(
               t('notifications.modelImport.error'),
-              t('notifications.modelImport.fileError', { fileName, error }),
+              t('notifications.modelImport.fileError', { fileName: repositoryPath(file), error }),
             );
           }
           return;
         }
         if (loaded !== undefined && total !== undefined && total > 0) {
-          updateS3Progress(fileName, Math.round((loaded / total) * 100), status || 'transferring');
+          updateS3Progress(file, Math.round((loaded / total) * 100), status || 'transferring');
         }
       });
     },
@@ -3124,7 +3131,7 @@ const StorageBrowser: React.FC = () => {
               <FlexItem key={file}>
                 <Progress
                   value={uploadToS3Percentages[file]?.loaded ?? 0}
-                  title={`${file} - ${importStatusLabel(uploadToS3Percentages[file]?.status)}`}
+                  title={`${repositoryPath(file)} - ${importStatusLabel(uploadToS3Percentages[file]?.status)}`}
                   measureLocation="outside"
                   variant={uploadToS3Percentages[file]?.status === 'completed' ? 'success' : undefined}
                   size={ProgressSize.sm}
