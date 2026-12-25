@@ -187,6 +187,7 @@ Upgrading from 0.4.x or 0.5.0: read
   to it failed with `getaddrinfo ENOTFOUND`.
 - An upload request with more than one file could stay without an answer. The first file is stored and the request is
   answered; further files are discarded (send one request per file).
+- The disclaimer in the web UI named the MIT licence. S4 is licensed under Apache 2.0.
 
 ## [0.5.0] - 2026-12-20
 
