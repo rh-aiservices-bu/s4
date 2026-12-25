@@ -832,6 +832,9 @@ const StorageBrowser: React.FC = () => {
     setIsDeleteSelectedModalOpen(true);
   };
 
+  // Errors whose message says what happened
+  const hasOwnMessage = (code?: string) => code === 'RelativeObjectName' || code === 'DeleteIncomplete';
+
   // Bulk delete confirmation - actual deletion logic
   const handleDeleteSelectedConfirm = async () => {
     setIsDeletingSelected(true);
@@ -854,9 +857,10 @@ const StorageBrowser: React.FC = () => {
       }
       setSelectedItems(new Set());
 
-      const failed = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
-      if (failed) {
-        throw failed.reason;
+      // A failure with a message of its own goes first, so that the generic one does not hide it
+      const reasons = results.flatMap((result) => (result.status === 'rejected' ? [result.reason] : []));
+      if (reasons.length > 0) {
+        throw reasons.find((reason) => hasOwnMessage(reason?.response?.data?.error)) ?? reasons[0];
       }
 
       notifySuccess(t('delete.selected.success'), t('delete.selected.successMessage', { count: selectedItems.size }));
@@ -867,7 +871,7 @@ const StorageBrowser: React.FC = () => {
       const data = (error as { response?: { data?: { error?: string; message?: string } } }).response?.data;
       notifyWarning(
         t('notifications.deleteFailed.title'),
-        (data?.error === 'RelativeObjectName' && data.message) || t('notifications.deleteFailed.message'),
+        (hasOwnMessage(data?.error) && data?.message) || t('notifications.deleteFailed.message'),
       );
       setIsDeleteSelectedModalOpen(false);
     } finally {
@@ -1580,7 +1584,7 @@ const StorageBrowser: React.FC = () => {
         refreshFiles(
           selectedLocation,
           currentPath,
-          paginationToken,
+          null, // the first page: the token in the state is that of the next one
           false,
           undefined,
           abortControllerRef.current || undefined,
@@ -1658,16 +1662,6 @@ const StorageBrowser: React.FC = () => {
 
       setFolderToDelete('');
       setIsDeleteFolderModalOpen(false);
-      if (selectedLocation && selectedLocation.available) {
-        refreshFiles(
-          selectedLocation,
-          currentPath,
-          paginationToken,
-          false,
-          undefined,
-          abortControllerRef.current || undefined,
-        );
-      }
     } catch (error: unknown) {
       console.error('Error deleting folder', error);
       const err = error as { response?: { data?: { error?: string; message?: string } } };
@@ -1677,6 +1671,17 @@ const StorageBrowser: React.FC = () => {
       );
     } finally {
       setIsDeletingFolder(false);
+      // Also after a failure, which may have deleted part of the folder
+      if (selectedLocation && selectedLocation.available) {
+        refreshFiles(
+          selectedLocation,
+          currentPath,
+          null, // the first page: the token in the state is that of the next one
+          false,
+          undefined,
+          abortControllerRef.current || undefined,
+        );
+      }
     }
   };
 

@@ -383,7 +383,10 @@ class StorageService {
         });
 
         // Normalize both objects (files) and prefixes (folders)
-        const objectFiles = response.data.objects?.map(this.normalizeS3Object) || [];
+        // A folder's marker object (key "name/") is listed inside the folder. It is the folder itself:
+        // shown as a subfolder, its delete button would delete the folder the user is in
+        const objects = response.data.objects?.filter((o: S3Object) => !(path.endsWith('/') && o.Key === path));
+        const objectFiles = objects?.map(this.normalizeS3Object) || [];
         const prefixDirs = response.data.prefixes?.map(this.normalizeS3Prefix) || [];
 
         return {

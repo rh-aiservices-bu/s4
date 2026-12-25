@@ -176,7 +176,7 @@ describe('object names that are relative path segments', () => {
   it('refuses a whole folder deletion if the listing holds such a key', async () => {
     listed = ['file', '..'];
 
-    const response = await app.inject({ method: 'DELETE', url: '/objects/bucket/' + encode('f') });
+    const response = await app.inject({ method: 'DELETE', url: '/objects/bucket/' + encode('f/') });
 
     expect(response.statusCode).toBe(400);
     expect(response.json().error).toBe('RelativeObjectName');
@@ -243,6 +243,10 @@ describe('object names that are relative path segments', () => {
 
     expect(received).toContain(`PUT /bucket/${key}`);
     expect(received).toContain(`GET /bucket/${key}`);
-    expect(bulkDeleted).toEqual([key]);
+    if (key.endsWith('/')) {
+      expect(bulkDeleted).toEqual([key]);
+    } else {
+      expect(received).toContain(`DELETE /bucket/${key}`);
+    }
   });
 });
