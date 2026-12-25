@@ -89,13 +89,13 @@ Errors related to exceeding request rate limits.
 
 ### Rate Limits by Endpoint
 
-| Endpoint                                  | Limit       | Window   |
-| ----------------------------------------- | ----------- | -------- |
-| Login (`POST /api/auth/login`)            | 5 requests  | 1 minute |
-| Search (`GET /api/objects` with query)    | 5 requests  | 1 minute |
-| Upload (`POST /api/objects/upload`)       | 10 requests | 1 minute |
-| Transfer (`POST /api/transfer`)           | 1 request   | 1 minute |
-| SSE Tickets (`POST /api/auth/sse-ticket`) | 20 requests | 1 minute |
+| Endpoint                                  | Limit         | Window   |
+| ----------------------------------------- | ------------- | -------- |
+| Login (`POST /api/auth/login`)            | 5 requests    | 1 minute |
+| Search (`GET /api/objects` with query)    | 5 requests    | 1 minute |
+| Local upload (`POST /api/local/files`)    | 1000 requests | 1 minute |
+| Transfer (`POST /api/transfer`)           | 1 request     | 1 minute |
+| SSE Tickets (`POST /api/auth/sse-ticket`) | 20 requests   | 1 minute |
 
 ### Rate limit exceeded
 

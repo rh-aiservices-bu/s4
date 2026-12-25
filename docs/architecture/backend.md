@@ -380,7 +380,7 @@ Configuration can be updated via `/api/settings` endpoints:
 - Login: 5 attempts per minute per IP
 - SSE tickets: 20 requests per minute per IP
 - Contains search: 5 requests per minute per IP
-- Local upload: 20 requests per minute per IP
+- Local upload: 1000 requests per minute per IP
 
 **Limitations**:
 

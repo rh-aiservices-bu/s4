@@ -288,10 +288,10 @@ When rate limited, response includes `retryAfter`:
 - **Login**: 5 attempts per minute
 - **SSE ticket generation**: 20 requests per minute
 - **Object contains search**: 5 requests per minute
-- **Local file uploads**: 20 requests per minute
+- **Local file uploads**: 1000 requests per minute (the web page waits and continues by itself)
 - **HuggingFace import**: 5 requests per minute
 
-Rate limits are hardcoded and stored in-memory. Exceeded limits return HTTP 429 with `retryAfter` timestamp. See [Configuration Reference](../deployment/configuration.md#rate-limiting) for customization.
+Rate limits are hardcoded and stored in-memory. Exceeded limits return HTTP 429 with `retryAfter`, the number of seconds to wait. See [Configuration Reference](../deployment/configuration.md#rate-limiting) for customization.
 
 ## API Endpoints
 

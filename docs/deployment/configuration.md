@@ -300,7 +300,7 @@ S4 implements in-memory rate limiting for abuse prevention. **Rate limits are ha
 - **Login attempts**: 5 per minute
 - **SSE ticket generation**: 20 per minute
 - **Object contains search**: 5 per minute
-- **Local file uploads**: 20 per minute
+- **Local file uploads**: 1000 per minute. The web page waits for `retryAfter` and continues by itself
 - **HuggingFace import**: 5 per minute
 
 **Implementation Details**:

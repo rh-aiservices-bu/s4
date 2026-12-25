@@ -114,6 +114,11 @@
     "cancelledLate": {
       "title": "Hochladen spät abgebrochen",
       "message": "„{{fileName}}“ war bereits gesendet und wurde möglicherweise gespeichert. Prüfen Sie die Dateiliste."
+    },
+    "waiting": "Wartet",
+    "stopped": {
+      "title": "Hochladen angehalten",
+      "message": "Sie haben den Ordner oder die Seite verlassen. Angehaltene, nicht abgeschlossene Uploads: {{count}}. Eine bereits gesendete Datei ist möglicherweise trotzdem gespeichert."
     }
   },
   "createFolder": {
