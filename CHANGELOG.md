@@ -118,7 +118,7 @@ Upgrading from 0.4.x or 0.5.0: read
 - **New folder** in local storage: the dialog refuses the same percent-encoded names as the server.
 - **File preview** shows non-ASCII text correctly, and opens `.bash` files.
 - **Deleting a symbolic link on local storage deleted the file or folder it pointed to** and left the link behind
-  (#190). Only the link is deleted now. New folders can also be created several levels deep.
+  (#190). Only the link is deleted now.
 - **Symbolic links on local storage were missing from the file browser.** They are shown now: a link to a folder inside
   the storage location opens like a folder, and view, download and copy of a broken link or one that leads outside
   say why they fail.
