@@ -40,6 +40,8 @@
     "deepSearchActive": "Deep search active... scanned {{count}} additional page(s)...",
     "cancel": "Cancel",
     "outdated": {
+      "manualMessage": "It could not be loaded again because of the search limit. Reloading, possible in {{seconds}} seconds, shows the first page only.",
+      "reload": "Reload",
       "title": "This list may be out of date",
       "message": "It could not be loaded again because of the search limit. That happens by itself in {{seconds}} seconds."
     },

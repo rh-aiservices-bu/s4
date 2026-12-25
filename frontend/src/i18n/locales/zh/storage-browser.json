@@ -40,6 +40,8 @@
     "deepSearchActive": "深度搜索进行中... 已扫描 {{count}} 个额外页面...",
     "cancel": "取消",
     "outdated": {
+      "manualMessage": "由于搜索限制，无法重新加载。{{seconds}} 秒后可重新加载，但只显示第一页。",
+      "reload": "重新加载",
       "title": "此列表可能不是最新的",
       "message": "由于搜索次数限制，无法重新加载。{{seconds}} 秒后将自动重新加载。"
     },

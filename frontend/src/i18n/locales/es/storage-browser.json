@@ -40,6 +40,8 @@
     "deepSearchActive": "Búsqueda profunda activa... {{count}} página(s) adicional(es) escaneada(s)...",
     "cancel": "Cancelar",
     "outdated": {
+      "manualMessage": "No se pudo volver a cargar por el límite de búsquedas. Al recargar, posible en {{seconds}} segundos, se muestra solo la primera página.",
+      "reload": "Recargar",
       "title": "Esta lista puede estar desactualizada",
       "message": "No se pudo volver a cargar por el límite de búsquedas. Se hará automáticamente en {{seconds}} segundos."
     },

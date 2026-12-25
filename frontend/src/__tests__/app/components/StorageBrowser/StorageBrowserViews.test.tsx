@@ -4,7 +4,7 @@
  */
 import React from 'react';
 import i18n from 'i18next';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, NavigateFunction, Route, Routes, useNavigate } from 'react-router-dom';
 import StorageBrowser from '@app/components/StorageBrowser/StorageBrowser';
@@ -969,10 +969,57 @@ describe('deleting during a search when the search limit is reached', () => {
     expect(screen.queryByText('This list may be out of date')).not.toBeInTheDocument();
   });
 
+  const deleteSame = async () => {
+    await press('Delete file same.txt');
+    await userEvent.type(within(await dialog()).getByRole('textbox'), 'same.txt');
+    await inDialog('Delete file');
+    expect(await screen.findByText('This list may be out of date')).toBeInTheDocument();
+  };
+
+  it.each([
+    ['a character is typed and taken back', async () => void (await userEvent.type(search(), 'x{Backspace}'))],
+    [
+      'the mode is switched and back',
+      async () => {
+        const mode = screen.getByRole('combobox', { name: 'Search mode' });
+        fireEvent.change(mode, { target: { value: 'startsWith' } });
+        fireEvent.change(mode, { target: { value: 'contains' } });
+      },
+    ],
+  ])('still says so, and loads the list, after %s', async (_label, act_) => {
+    await search_();
+    await deleteSame();
+    const before = requests.length;
+
+    await act_();
+
+    expect(screen.getByText('This list may be out of date')).toBeInTheDocument();
+    await asked(before + 1);
+  });
+
+  it('leaves it to the user to load again when "Load more" has added rows', async () => {
+    await open({ names: ['same.txt'] });
+    await serverSearch('sam');
+    await latest('aaa/').answer(['same.txt'], 'page-2');
+    await userEvent.click(loadMore() as HTMLElement);
+    await latest('aaa/').answer(['sample.txt']);
+    service.deleteFile.mockResolvedValue(undefined);
+    service.listFiles.mockRejectedValueOnce(limited());
+    await deleteSame();
+    const before = requests.length;
+
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1300)));
+    expect(requests).toHaveLength(before);
+    expect(has('Delete file sample.txt')).toBe(true);
+
+    await press('Reload');
+    await asked(before + 1);
+  });
+
   it('takes the deleted selection off the list at once', async () => {
     await search_();
 
-    await userEvent.click(screen.getAllByRole('checkbox', { name: 'Select row 1' })[0]);
+    await userEvent.click(screen.getAllByRole('checkbox', { name: 'Select file same.txt' })[0]);
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
     await userEvent.click(within(await dialog()).getByRole('checkbox'));
     await inDialog(/^delete/i);
@@ -989,17 +1036,17 @@ describe('a bulk deletion that ends late', () => {
   it('takes only what it deleted out of the selection', async () => {
     await open({ names: ['one.txt', 'two.txt'] });
     const finish = held(service.deleteFile as never);
-    await userEvent.click(screen.getAllByRole('checkbox', { name: 'Select row 0' })[0]);
+    await userEvent.click(screen.getAllByRole('checkbox', { name: 'Select file one.txt' })[0]);
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
     await userEvent.click(within(await dialog()).getByRole('checkbox'));
     await inDialog(/^delete/i);
     await userEvent.keyboard('{Escape}');
-    await userEvent.click(screen.getAllByRole('checkbox', { name: 'Select row 1' })[0]);
+    await userEvent.click(screen.getAllByRole('checkbox', { name: 'Select file two.txt' })[0]);
 
     await finish();
     await latest('aaa/').answer(['two.txt']);
 
-    expect(screen.getAllByRole('checkbox', { name: 'Select row 0' })[0]).toBeChecked();
+    expect(screen.getAllByRole('checkbox', { name: 'Select file two.txt' })[0]).toBeChecked();
   });
 });
 
@@ -1037,6 +1084,36 @@ describe('a list that cannot be loaded', () => {
 
     expect(screen.getByText('Could not load this list')).toBeInTheDocument();
     expect(screen.queryByText('No files match your search')).not.toBeInTheDocument();
+  });
+});
+
+describe('a location that is not available', () => {
+  it('is not said to have failed because the one before it did', async () => {
+    await open();
+    service.getLocations.mockResolvedValue({
+      locations: [
+        { id: 'aaa', name: 'aaa', type: 's3', available: true },
+        { id: 'bbb', name: 'bbb', type: 's3', available: false },
+      ],
+      s3Status: { success: true },
+      localStatus: { success: true },
+    });
+    cleanup();
+    render(
+      <MemoryRouter initialEntries={['/browse/aaa']}>
+        <Navigator />
+        <Routes>
+          <Route path="/browse/:locationId?/:path?" element={<StorageBrowser />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(requestsFor('aaa/').length).toBeGreaterThan(1));
+    await latest('aaa/').fail();
+    expect(screen.getByText('Could not load this list')).toBeInTheDocument();
+
+    await go('/browse/bbb');
+
+    expect(screen.queryByText('Could not load this list')).not.toBeInTheDocument();
   });
 });
 

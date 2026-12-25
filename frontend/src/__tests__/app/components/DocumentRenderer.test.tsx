@@ -21,6 +21,9 @@ describe('the preview of a text file', () => {
     ['UTF-16', [0xff, 0xfe, 0x36, 0x04], 'ж'],
     ['UTF-16, big end first', [0xfe, 0xff, 0x04, 0x36], 'ж'],
     ['an older Western encoding', [0x63, 0x61, 0x66, 0xe9], 'café'],
+    ['an older Western encoding with many accents', [0xe9, 0x74, 0xe9, 0x20, 0xe0, 0x20, 0x66, 0xea], 'été à fê'],
+    ['UTF-8 with one bad byte', [...utf8('журнал '), 0xff, ...utf8(' ok')], 'журнал \ufffd ok'],
+    ['UTF-8 cut in the middle of a character', utf8('日本').slice(0, 5), '日\ufffd'],
   ])('reads %s', (_label, bytes, text) => {
     preview('a.txt', bytes);
 

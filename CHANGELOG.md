@@ -144,6 +144,11 @@ Upgrading from 0.4.x or 0.5.0: read
   dialog, and "Delete selected" deletes what its dialog listed. A second click no longer starts a second copy or
   import, a new "Create Folder" dialog is no longer ignored while an earlier request is unanswered, and Escape in the
   folder dialog of "Copy to" closes only that. Of several requests for the same new local folder, one succeeds.
+- A list that may be out of date after a deletion during a search stays marked so while the search text or mode is
+  changed and changed back, and is not loaded again by itself when "Load more" has added rows: it offers "Reload".
+  A preview of a UTF-8 file with a damaged or cut-off character no longer turns its whole text unreadable, and an
+  unavailable location no longer shows the failure of the list before it.
+- Notification messages no longer cover the "X" of an open dialog: while one is open they appear at the bottom.
 - Hugging Face import: no empty bars are left after a failure or cancellation while the dialog was closed, a job
   cancelled elsewhere no longer warns for every file or blocks the next import, two imports are both followed, and
   a progress stream that fails is tried again instead of ending the following.

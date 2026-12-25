@@ -343,6 +343,8 @@ const StorageBrowser: React.FC = () => {
   const [listOutdated, setListOutdated] = React.useState<{ seconds: number } | null>(null);
   // The list or search could not be loaded, which says nothing about what is there
   const [loadFailed, setLoadFailed] = React.useState(false);
+  // "Load more" has added rows, which loading the list again would take away
+  const [hasMorePages, setHasMorePages] = React.useState(false);
   const files = isInitialLoading ? [] : listedFiles;
   const directories = isInitialLoading ? [] : listedDirectories;
   const [paginationToken, setPaginationToken] = React.useState<string | null>(null);
@@ -358,8 +360,11 @@ const StorageBrowser: React.FC = () => {
     setAutoPages(0);
     setAutoLoadStopped(false);
     setSearchLimit(null);
-    setListOutdated(null);
   }, [searchObjectText, searchMode, viewKey]);
+  // Not with another search: typing and taking it back loads nothing, and the rows are as old as before
+  React.useEffect(() => {
+    setListOutdated(null);
+  }, [viewKey]);
 
   // Counts the loads of a first page, so that only the answer to the newest one is used
   const listRequest = React.useRef({ newest: 0, pending: false });
@@ -444,6 +449,7 @@ const StorageBrowser: React.FC = () => {
           };
           setDirectories((prev) => append(prev, dirEntries));
           setFiles((prev) => append(prev, fileEntries));
+          setHasMorePages(true);
         } else {
           // Replace results (new path or refresh)
           setDirectories(dirEntries);
@@ -452,6 +458,7 @@ const StorageBrowser: React.FC = () => {
           setIsSearching(false);
           setListOutdated(null);
           setLoadFailed(false);
+          setHasMorePages(false);
           rowsView.current = view;
           listedSearch.current = search;
           listRequest.current.pending = false;
@@ -496,6 +503,10 @@ const StorageBrowser: React.FC = () => {
             setIsTruncated(false);
           }
           setLoadFailed(!isRefused);
+          if (!isRefused) {
+            setListOutdated(null);
+            setHasMorePages(false);
+          }
           setListedView(view);
           setIsSearching(false);
           listRequest.current.pending = false;
@@ -515,10 +526,11 @@ const StorageBrowser: React.FC = () => {
   reloadRef.current = reloadFiles;
 
   React.useEffect(() => {
-    if (!listOutdated) return;
+    // With further pages on screen the user says when, see the alert
+    if (!listOutdated || hasMorePages) return;
     const timer = window.setTimeout(() => reloadRef.current(), listOutdated.seconds * 1000);
     return () => window.clearTimeout(timer);
-  }, [listOutdated]);
+  }, [listOutdated, hasMorePages]);
 
   // What has been deleted goes at once: the list may not be loaded again for a while
   const dropRows = (view: string, paths: string[]) => {
@@ -546,6 +558,12 @@ const StorageBrowser: React.FC = () => {
       setDirectories([]);
       setFiles([]);
       setListedView(viewKey);
+      // What was said of another location's list
+      setLoadFailed(false);
+      setListOutdated(null);
+      setHasMorePages(false);
+      setPaginationToken(null);
+      setIsTruncated(false);
       return;
     }
 
@@ -2913,7 +2931,16 @@ const StorageBrowser: React.FC = () => {
             )}
             {listOutdated && !isInitialLoading && (
               <Alert variant="warning" isInline title={t('search.outdated.title')} className="pf-u-margin-top-md">
-                <p>{t('search.outdated.message', { seconds: listOutdated.seconds })}</p>
+                {hasMorePages ? (
+                  <>
+                    <p>{t('search.outdated.manualMessage', { seconds: listOutdated.seconds })}</p>
+                    <Button variant="link" isInline onClick={reloadFiles}>
+                      {t('search.outdated.reload')}
+                    </Button>
+                  </>
+                ) : (
+                  <p>{t('search.outdated.message', { seconds: listOutdated.seconds })}</p>
+                )}
               </Alert>
             )}
             {isTruncated && !isInitialLoading && (

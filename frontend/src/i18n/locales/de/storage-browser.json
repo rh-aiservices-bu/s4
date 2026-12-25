@@ -40,6 +40,8 @@
     "deepSearchActive": "Tiefensuche aktiv... {{count}} zusätzliche Seite(n) durchsucht...",
     "cancel": "Abbrechen",
     "outdated": {
+      "manualMessage": "Sie konnte wegen des Suchlimits nicht neu geladen werden. Neu laden, möglich in {{seconds}} Sekunden, zeigt nur die erste Seite.",
+      "reload": "Neu laden",
       "title": "Diese Liste ist möglicherweise veraltet",
       "message": "Sie konnte wegen der Suchbegrenzung nicht neu geladen werden. Das geschieht in {{seconds}} Sekunden automatisch."
     },

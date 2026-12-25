@@ -40,6 +40,8 @@
     "deepSearchActive": "Recherche approfondie en cours... {{count}} page(s) supplémentaire(s) analysée(s)...",
     "cancel": "Annuler",
     "outdated": {
+      "manualMessage": "Elle n'a pas pu être rechargée à cause de la limite de recherche. Le rechargement, possible dans {{seconds}} secondes, n'affiche que la première page.",
+      "reload": "Recharger",
       "title": "Cette liste n’est peut-être plus à jour",
       "message": "Elle n’a pas pu être rechargée à cause de la limite de recherches. Ce sera fait automatiquement dans {{seconds}} secondes."
     },

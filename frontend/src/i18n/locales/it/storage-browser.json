@@ -40,6 +40,8 @@
     "deepSearchActive": "Ricerca approfondita attiva... {{count}} pagina/e aggiuntiva/e analizzata/e...",
     "cancel": "Annulla",
     "outdated": {
+      "manualMessage": "Non è stato possibile ricaricarlo per il limite di ricerca. Ricaricando, possibile tra {{seconds}} secondi, si vede solo la prima pagina.",
+      "reload": "Ricarica",
       "title": "Questo elenco potrebbe non essere aggiornato",
       "message": "Non è stato possibile ricaricarlo per il limite delle ricerche. Avverrà automaticamente tra {{seconds}} secondi."
     },
