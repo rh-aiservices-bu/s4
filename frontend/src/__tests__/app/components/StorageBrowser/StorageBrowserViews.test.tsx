@@ -10,6 +10,7 @@ import StorageBrowser from '@app/components/StorageBrowser/StorageBrowser';
 import { storageService } from '@app/services/storageService';
 import apiClient from '@app/utils/apiClient';
 import { createAuthenticatedEventSource } from '@app/utils/sseTickets';
+import { base64Encode } from '@app/utils/encoding';
 
 jest.mock('@app/services/storageService', () => ({
   storageService: {
@@ -23,7 +24,12 @@ jest.mock('@app/services/storageService', () => ({
 
 jest.mock('@app/utils/apiClient', () => ({
   __esModule: true,
-  default: { get: jest.fn(() => Promise.resolve({ data: {} })), post: jest.fn() },
+  default: { get: jest.fn(() => Promise.resolve({ data: {} })), post: jest.fn(), put: jest.fn() },
+}));
+
+jest.mock('@app/components/DocumentRenderer/DocumentRenderer', () => ({
+  __esModule: true,
+  default: ({ fileName }: { fileName: string }) => <div>preview of {fileName}</div>,
 }));
 
 jest.mock('@app/utils/sseTickets', () => ({ createAuthenticatedEventSource: jest.fn() }));
@@ -38,6 +44,7 @@ jest.mock('@app/utils/notifications', () => ({
   notifyInfo: jest.fn(),
   notifySuccess: jest.fn(),
   notifyWarning: jest.fn(),
+  notifyApiError: jest.fn(),
 }));
 
 const service = storageService as jest.Mocked<typeof storageService>;
@@ -104,10 +111,10 @@ const rowsShown = () => screen.queryAllByRole('button', { name: /^(Delete|Downlo
 const go = (address: string) => act(() => void navigate(address));
 const sub = `/browse/aaa/${btoa('sub/')}`;
 
-const open = async (answer: { names?: string[]; next?: string } = {}) => {
+const open = async (answer: { names?: string[]; next?: string } = {}, type: 's3' | 'local' = 's3') => {
   service.getLocations.mockResolvedValue({
     locations: [
-      { id: 'aaa', name: 'aaa', type: 's3', available: true },
+      { id: 'aaa', name: 'aaa', type, available: true },
       { id: 'bbb', name: 'bbb', type: 's3', available: true },
     ],
     s3Status: { success: true },
@@ -441,5 +448,309 @@ describe('the list of the page', () => {
     await go(sub);
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+});
+
+const search = () => screen.getByPlaceholderText(/^Filter files/);
+/** Long enough for any of the page's timers: the longest wait before a request is 1.5 s */
+const settle = (milliseconds = 1700) => act(() => new Promise<void>((resolve) => setTimeout(resolve, milliseconds)));
+const loadMore = () => screen.queryByRole('button', { name: /^Load more \(/ });
+const tokens = () => requests.map((request) => request.token);
+const asked = (count: number) => waitFor(() => expect(requests).toHaveLength(count), { timeout: 3000 });
+
+describe('a search that is cleared', () => {
+  it.each([
+    ['without a match', 'qqq', []],
+    ['with a few matches', 'needle', ['needle.txt']],
+  ])('brings the whole list back after one %s', async (_label, text, found) => {
+    await open({ next: 'page-2' });
+    await userEvent.type(search(), text);
+    await waitFor(() => expect(latest('aaa/').query).toBe(text));
+    await latest('aaa/').answer(found);
+    const count = requests.length;
+
+    await userEvent.click(screen.getAllByRole('button', { name: 'Clear Search' })[0]);
+
+    await asked(count + 1);
+    expect([latest('aaa/').query, latest('aaa/').token]).toEqual([undefined, undefined]);
+    await latest('aaa/').answer(['all.txt'], 'page-2');
+    expect(shows('all.txt')).toBe(true);
+    expect(loadMore()).toBeInTheDocument();
+  });
+
+  it('loads nothing when it was cleared before it was asked', async () => {
+    await open();
+    await userEvent.type(search(), 'sam');
+    await userEvent.clear(search());
+
+    await settle(600);
+
+    expect(requests).toHaveLength(1);
+  });
+
+  it('keeps the list when the location already shown is chosen again', async () => {
+    await open();
+    const nameField = screen.getByRole('searchbox', { name: 'Enter S3 bucket name...' });
+    await userEvent.clear(nameField);
+    await userEvent.type(nameField, 'zzz');
+
+    await userEvent.selectOptions(screen.getAllByRole('combobox')[0], 'aaa');
+
+    expect(shows('same.txt')).toBe(true);
+  });
+});
+
+describe('a short search without a match on a list with more pages', () => {
+  const start = async () => {
+    await open({ next: 'page-2' });
+    await userEvent.type(search(), 'zz');
+    await asked(2);
+  };
+
+  it('asks for every page once, up to the last one', async () => {
+    await start();
+    await latest('aaa/').answer(['a.txt'], 'page-3');
+    await asked(3);
+    await latest('aaa/').answer(['b.txt'], 'page-4');
+    await asked(4);
+    await latest('aaa/').answer(['c.txt']);
+    await settle();
+
+    expect(tokens()).toEqual([undefined, 'page-2', 'page-3', 'page-4']);
+    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+    await userEvent.clear(search());
+    expect(rowsShown()).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: 'Delete file a.txt' })).toHaveLength(
+      screen.getAllByRole('button', { name: 'Delete file c.txt' }).length,
+    );
+  });
+
+  it('waits for the answer before it asks again', async () => {
+    await start();
+
+    await settle();
+
+    expect(tokens()).toEqual([undefined, 'page-2']);
+  });
+
+  it.each([
+    ['cancelled', () => userEvent.click(screen.getByRole('button', { name: 'Cancel' }))],
+    ['cleared', () => userEvent.clear(search())],
+  ])('asks for nothing more once it is %s', async (_label, stop) => {
+    await start();
+    await stop();
+
+    await latest('aaa/').answer(['a.txt'], 'page-3');
+    await settle();
+
+    expect(tokens()).toEqual([undefined, 'page-2']);
+  });
+
+  it('goes on for a changed text, from where the list ends', async () => {
+    await start();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await latest('aaa/').answer(['a.txt'], 'page-3');
+
+    await userEvent.type(search(), '{Backspace}y');
+    await asked(3);
+
+    expect(latest('aaa/').token).toBe('page-3');
+  });
+
+  it.each([
+    ['folder', sub],
+    ['location', '/browse/bbb'],
+  ])('stops on another %s', async (_label, address) => {
+    await start();
+    const late = latest('aaa/');
+    await go(address);
+    await requests.slice(-1)[0].answer();
+    await userEvent.clear(search());
+    const count = requests.length;
+
+    await late.answer(['late.txt'], 'page-3');
+    await settle();
+
+    expect(requests).toHaveLength(count);
+    expect(shows('late.txt')).toBe(false);
+  });
+
+  it('stops at a page that cannot be loaded, and keeps the pages before it', async () => {
+    await start();
+    await latest('aaa/').fail();
+    await settle();
+
+    expect(tokens()).toEqual([undefined, 'page-2']);
+    await userEvent.clear(search());
+    expect(shows('same.txt')).toBe(true);
+    expect(loadMore()).toBeInTheDocument();
+  });
+
+  it('stops after 100 pages', async () => {
+    await start();
+    for (let page = 3; page <= 102; page++) {
+      await latest('aaa/').answer([], `page-${page}`);
+      if (page < 102) await asked(page);
+    }
+    await settle(100);
+
+    expect(requests).toHaveLength(101);
+  }, 30000);
+});
+
+describe('a search in local storage', () => {
+  it('filters the loaded files, without a new request, and can load more', async () => {
+    await open({ names: ['same.txt', 'other.txt'] }, 'local');
+    service.listFiles.mockResolvedValue({ files: [entry('', 'same.txt')], totalCount: 3 });
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Files per page' }), '50');
+    await waitFor(() => expect(loadMore()).toBeInTheDocument());
+    const count = service.listFiles.mock.calls.length;
+
+    await userEvent.type(search(), 'sam');
+    await settle(600);
+
+    expect(service.listFiles).toHaveBeenCalledTimes(count);
+    expect(loadMore()).toBeInTheDocument();
+  });
+});
+
+/** Requests of the given kind, each to be answered when the test says so */
+const holdCalls = (mock: jest.Mock) => {
+  const calls: { url: string; answer: (data?: unknown) => Promise<void>; fail: () => Promise<void> }[] = [];
+  mock.mockImplementation(
+    (url: string) =>
+      new Promise((resolve, reject) => {
+        calls.push({
+          url,
+          answer: async (data) => act(async () => resolve({ data })),
+          fail: async () => act(async () => reject(new Error('unreachable'))),
+        });
+      }),
+  );
+  return calls;
+};
+
+describe('a preview that is slow', () => {
+  const view = async () => {
+    await open({ names: ['one.txt', 'two.txt'] });
+    const calls = holdCalls(apiClient.get as jest.Mock);
+    await press('View file one.txt');
+    await press('View file two.txt');
+    return calls;
+  };
+
+  it('does not replace a later one', async () => {
+    const [one, two] = await view();
+    await two.answer(new ArrayBuffer(1));
+
+    await one.answer(new ArrayBuffer(1));
+
+    expect(shows('preview of two.txt')).toBe(true);
+    expect(shows('preview of one.txt')).toBe(false);
+  });
+
+  it('is not opened while a later one is on its way', async () => {
+    const [one] = await view();
+
+    await one.answer(new ArrayBuffer(1));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('is not opened in another folder', async () => {
+    const [, two] = await view();
+    await go(sub);
+
+    await two.answer(new ArrayBuffer(1));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+});
+
+describe('the details of a file', () => {
+  const details = async (name: string) => {
+    await press(`View details for ${name}`);
+    await userEvent.click(within(await dialog()).getByRole('tab', { name: 'Tags' }));
+  };
+  const close = async () => {
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  };
+  const tagsOf = (calls: ReturnType<typeof holdCalls>, name: string) =>
+    calls.filter((call) => call.url === `/objects/tags/aaa/${base64Encode(name)}`).slice(-1)[0];
+  const start = async () => {
+    await open({ names: ['one.txt', 'two.txt'] });
+    return holdCalls(apiClient.get as jest.Mock);
+  };
+
+  it('shows and saves the tags of the file shown, whatever comes late', async () => {
+    const calls = await start();
+    jest.mocked(apiClient.put).mockResolvedValue({ data: {} });
+    await details('one.txt');
+    await close();
+    await details('two.txt');
+    await tagsOf(calls, 'two.txt').answer({ tags: [{ Key: 'mine', Value: 'two' }] });
+
+    await tagsOf(calls, 'one.txt').answer({ tags: [{ Key: 'other', Value: 'one' }] });
+
+    expect(screen.queryByDisplayValue('one')).not.toBeInTheDocument();
+    await userEvent.type(screen.getByDisplayValue('two'), '!');
+    await inDialog('Save Tags');
+    expect(apiClient.put).toHaveBeenCalledWith(`/objects/tags/aaa/${base64Encode('two.txt')}`, {
+      tags: [{ Key: 'mine', Value: 'two!' }],
+    });
+  });
+
+  it.each([
+    ['before they have loaded', async () => undefined],
+    ['when they cannot be loaded', (calls: ReturnType<typeof holdCalls>) => tagsOf(calls, 'one.txt').fail()],
+  ])('offers no editing of the tags %s', async (_label, settleTags) => {
+    const calls = await start();
+    await details('one.txt');
+
+    await settleTags(calls);
+
+    const shown = within(await dialog());
+    expect(shown.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(shown.getByRole('button', { name: 'Save Tags' })).toBeDisabled();
+  });
+});
+
+describe('a deletion that ends late', () => {
+  it.each([
+    ['file', 'Delete file same.txt', 'same.txt', 'Delete file in-aaa-.txt', 'Delete file'],
+    ['folder', 'Delete folder sub', 'sub', 'Delete folder sub', 'Delete folder'],
+  ])('leaves the dialog of the next %s open', async (_label, first, typed, second, confirm) => {
+    await open();
+    const finish = held(service.deleteFile as never);
+    await press(first);
+    await userEvent.type(within(await dialog()).getByRole('textbox'), typed);
+    await inDialog(confirm);
+    await inDialog('Cancel');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await press(second);
+    await dialog();
+
+    await finish();
+
+    // A dialog that is closed stays in the page for a moment
+    await settle(500);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('leaves the selection made in the next place', async () => {
+    await open();
+    const finish = held(service.deleteFile as never);
+    await userEvent.click(screen.getAllByRole('checkbox', { name: 'Select row 0' })[0]);
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await userEvent.click(within(await dialog()).getByRole('checkbox'));
+    await inDialog(/^delete/i);
+    await go('/browse/bbb');
+    await latest('bbb/').answer();
+    await userEvent.click(screen.getAllByRole('checkbox', { name: 'Select row 0' })[0]);
+
+    await finish();
+
+    expect(screen.getByRole('button', { name: 'Clear selection' })).toBeInTheDocument();
   });
 });

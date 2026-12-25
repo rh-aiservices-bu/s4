@@ -39,8 +39,6 @@
     "clear": "Borrar búsqueda",
     "deepSearchActive": "Búsqueda profunda activa... {{count}} página(s) adicional(es) escaneada(s)...",
     "cancel": "Cancelar",
-    "partialResults": "Mostrando resultados parciales.",
-    "moreResultsAvailable": "Puede haber más resultados disponibles.",
     "clientFiltering": "Filtrado del lado del cliente activo. Los resultados pueden estar incompletos. La búsqueda profunda se activará automáticamente si no se encuentran coincidencias."
   },
   "actions": {

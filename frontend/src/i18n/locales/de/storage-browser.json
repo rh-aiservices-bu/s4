@@ -39,8 +39,6 @@
     "clear": "Suche löschen",
     "deepSearchActive": "Tiefensuche aktiv... {{count}} zusätzliche Seite(n) durchsucht...",
     "cancel": "Abbrechen",
-    "partialResults": "Teilergebnisse werden angezeigt.",
-    "moreResultsAvailable": "Weitere Ergebnisse sind möglicherweise verfügbar.",
     "clientFiltering": "Clientseitige Filterung aktiv. Ergebnisse können unvollständig sein. Tiefensuche wird automatisch ausgelöst, wenn keine Treffer gefunden werden."
   },
   "actions": {

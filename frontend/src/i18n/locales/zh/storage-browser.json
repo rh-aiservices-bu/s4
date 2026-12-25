@@ -39,8 +39,6 @@
     "clear": "清除搜索",
     "deepSearchActive": "深度搜索进行中... 已扫描 {{count}} 个额外页面...",
     "cancel": "取消",
-    "partialResults": "显示部分结果。",
-    "moreResultsAvailable": "可能还有更多结果。",
     "clientFiltering": "客户端筛选已启用。结果可能不完整。如果未找到匹配项，将自动触发深度搜索。"
   },
   "actions": {

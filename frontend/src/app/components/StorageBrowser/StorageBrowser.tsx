@@ -76,6 +76,9 @@ import { copyText } from '@app/utils/clipboard';
 import { MobileCardItem, MobileCardView, ResponsiveTableWrapper } from '@app/components/ResponsiveTable';
 import { DEFAULT_PAGE_SIZE, getAvailablePageSizes, snapToNearestPreset } from '@app/utils/paginationPresets';
 
+/** The most pages that a search loads by itself. "Load more" goes on from there. */
+const MAX_AUTO_PAGES = 100;
+
 const StorageBrowser: React.FC = () => {
   const { t } = useTranslation('storage-browser');
   const { t: tCommon } = useTranslation('translation');
@@ -190,8 +193,9 @@ const StorageBrowser: React.FC = () => {
   // Insert server search states early to avoid use-before-declaration
   const [searchObjectText, setSearchObjectText] = React.useState('');
   const [searchMode, setSearchMode] = React.useState<'startsWith' | 'contains'>('contains');
-  const [filterMeta, setFilterMeta] = React.useState<{ truncated?: boolean } | null>(null);
-  const serverSearchActive = searchObjectText.length >= 3;
+
+  // Local storage has no search on the server, which would leave all but the loaded files out
+  const serverSearchActive = searchObjectText.length >= 3 && selectedLocation?.type === 's3';
 
   // Load all storage locations (S3 + local) on mount
   // Note: StorageRouteGuard handles the "no locations" notification and redirect
@@ -286,11 +290,7 @@ const StorageBrowser: React.FC = () => {
     // Navigate to the new location (root path)
     setFormSelectLocation(value);
     setSearchObjectText(''); // Clear search field when switching locations
-
-    // Clear stale file/directory state to prevent showing old location's content
-    // This prevents flash of incorrect content during location switch
-    setDirectories([]);
-    setFiles([]);
+    // The rows stay: another location's are hidden, and this one's would not be loaded again
 
     navigate(`/browse/${value}`);
   };
@@ -333,6 +333,8 @@ const StorageBrowser: React.FC = () => {
   viewRef.current = viewKey;
   const searchRef = React.useRef<{ q: string; mode: 'startsWith' | 'contains' } | undefined>(undefined);
   searchRef.current = serverSearchActive ? { q: searchObjectText, mode: searchMode } : undefined;
+  // The search that the newest first page was asked with
+  const listedSearch = React.useRef(searchRef.current);
 
   // Pagination state
   const [listedFiles, setFiles] = React.useState<FileEntry[]>([]);
@@ -347,10 +349,14 @@ const StorageBrowser: React.FC = () => {
   const paginationOffsetRef = React.useRef(0);
   const [isTruncated, setIsTruncated] = React.useState<boolean>(false);
   const [isLoadingMore, setIsLoadingMore] = React.useState<boolean>(false);
-  // Deep search (auto-pagination) state (disabled when serverSearchActive)
-  const [deepSearchActive, setDeepSearchActive] = React.useState<boolean>(false);
-  const [deepSearchPagesScanned, setDeepSearchPagesScanned] = React.useState<number>(0);
-  const [deepSearchCancelled, setDeepSearchCancelled] = React.useState<boolean>(false);
+  // Pages loaded without being asked, while a search matches nothing that is loaded
+  const [autoPages, setAutoPages] = React.useState(0);
+  // By Cancel, or because a page could not be loaded
+  const [autoLoadStopped, setAutoLoadStopped] = React.useState(false);
+  React.useEffect(() => {
+    setAutoPages(0);
+    setAutoLoadStopped(false);
+  }, [searchObjectText, searchMode, viewKey]);
 
   // Counts the loads of a first page, so that only the answer to the newest one is used
   const listRequest = React.useRef({ newest: 0, pending: false });
@@ -383,7 +389,9 @@ const StorageBrowser: React.FC = () => {
       const request = appendResults ? listRequest.current.newest : ++listRequest.current.newest;
       if (!appendResults) listRequest.current.pending = true;
       const isOutdated = () => !isMounted.current || view !== viewRef.current || request !== listRequest.current.newest;
-      const search = searchRef.current;
+      // A next page belongs to the search of the first one
+      if (!appendResults) listedSearch.current = searchRef.current;
+      const search = listedSearch.current;
 
       try {
         const offset = appendResults ? paginationOffsetRef.current : 0;
@@ -446,11 +454,14 @@ const StorageBrowser: React.FC = () => {
           err.response?.data?.message || t('notifications.errorLoadingFiles.message'),
         );
 
-        // Clear results on error
-        setDirectories([]);
-        setFiles([]);
-        setListedView(view);
-        if (!appendResults) listRequest.current.pending = false;
+        setAutoLoadStopped(true);
+        // A next page that failed takes nothing from the pages before it
+        if (!appendResults) {
+          setDirectories([]);
+          setFiles([]);
+          setListedView(view);
+          listRequest.current.pending = false;
+        }
         return false;
       }
     },
@@ -495,42 +506,27 @@ const StorageBrowser: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedLocation, path, locationId, refreshFiles]);
 
+  // Load again when the list was asked with another search than the one the server has to do now:
+  // at once when there is none any more, else once the typing pauses
+  const serverSearch = JSON.stringify(searchRef.current);
   React.useEffect(() => {
-    // On short searches (<3) just local filter; if we were previously server searching, reload unfiltered list.
-    if (!locationId) return;
-    let cancelled = false;
-    if (!serverSearchActive) {
-      if (filterMeta) {
-        // We were in server mode, need to reset to baseline listing
-        setFilterMeta(null);
-        setPaginationToken(null);
-        setIsTruncated(false);
-        if (selectedLocation && selectedLocation.available) {
-          refreshFiles(selectedLocation, path);
-        }
-      }
-      return;
-    }
-    // For server searches: debounce input
-    const handle = setTimeout(() => {
-      if (cancelled) return;
-      // Reset pagination & existing results, then fetch filtered first page
+    if (!selectedLocation?.available || selectedLocation.id !== locationId) return;
+    const reload = () => {
+      if (JSON.stringify(listedSearch.current) === serverSearch) return;
       setPaginationToken(null);
       paginationOffsetRef.current = 0;
       setPaginationOffset(0);
       setIsTruncated(false);
-      setFiles([]);
-      setDirectories([]);
-      setFilterMeta(null);
-      if (selectedLocation && selectedLocation.available) {
-        refreshFiles(selectedLocation, path);
-      }
-    }, 400);
-    return () => {
-      cancelled = true;
-      clearTimeout(handle);
+      setListedView(null);
+      refreshFiles(selectedLocation, path);
     };
-  }, [searchObjectText, searchMode, selectedLocation, path, refreshFiles, filterMeta, locationId, serverSearchActive]);
+    if (!serverSearchActive) {
+      reload();
+      return;
+    }
+    const handle = setTimeout(reload, 400);
+    return () => clearTimeout(handle);
+  }, [serverSearch, serverSearchActive, selectedLocation, locationId, path, refreshFiles]);
 
   const columnNames = {
     key: t('table.columns.key'),
@@ -620,7 +616,9 @@ const StorageBrowser: React.FC = () => {
   }, [sortedDirectories, sortedFiles]);
 
   // Clear selection and focus on navigation
+  const placesLeft = React.useRef(0);
   React.useEffect(() => {
+    placesLeft.current += 1;
     setSelectedItems(new Set());
     setLastSelected(null);
     setFocusedRowIndex(null);
@@ -822,6 +820,9 @@ const StorageBrowser: React.FC = () => {
   // Bulk delete confirmation - actual deletion logic
   const handleDeleteSelectedConfirm = async () => {
     setIsDeletingSelected(true);
+    // After a move, the selection and the dialog are about another place
+    const place = placesLeft.current;
+    const hasMoved = () => place !== placesLeft.current;
     try {
       // Wait for every deletion, so that the refreshed list is right even if one is refused
       const results = await Promise.allSettled(
@@ -832,7 +833,7 @@ const StorageBrowser: React.FC = () => {
       if (selectedLocation && selectedLocation.available) {
         await refreshFiles(selectedLocation, path);
       }
-      setSelectedItems(new Set());
+      if (!hasMoved()) setSelectedItems(new Set());
 
       // A failure with a message of its own goes first, so that the generic one does not hide it
       const reasons = results.flatMap((result) => (result.status === 'rejected' ? [result.reason] : []));
@@ -842,7 +843,7 @@ const StorageBrowser: React.FC = () => {
 
       notifySuccess(t('delete.selected.success'), t('delete.selected.successMessage', { count: selectedItems.size }));
 
-      setIsDeleteSelectedModalOpen(false);
+      if (!hasMoved()) setIsDeleteSelectedModalOpen(false);
     } catch (error) {
       console.error('Failed to delete selected items:', error);
       const data = (error as { response?: { data?: { error?: string; message?: string } } }).response?.data;
@@ -850,7 +851,7 @@ const StorageBrowser: React.FC = () => {
         t('notifications.deleteFailed.title'),
         (hasOwnMessage(data?.error) && data?.message) || t('notifications.deleteFailed.message'),
       );
-      setIsDeleteSelectedModalOpen(false);
+      if (!hasMoved()) setIsDeleteSelectedModalOpen(false);
     } finally {
       setIsDeletingSelected(false);
     }
@@ -917,53 +918,38 @@ const StorageBrowser: React.FC = () => {
     setIsFileViewerOpen(!isFileViewerOpen);
   };
 
-  const handleObjectViewClick = (key: string) => async (_event: React.MouseEvent<HTMLButtonElement>) => {
-    // Retrieve the object from the backend and open the File Viewer modal
+  // Counts the previews asked for. Only the newest is shown, and only where it was asked for.
+  const viewRequest = React.useRef(0);
+
+  const openPreview = async (key: string, url: string, failureMessage: string) => {
+    const request = ++viewRequest.current;
+    const view = viewRef.current;
+    const isOutdated = () => !isMounted.current || request !== viewRequest.current || view !== viewRef.current;
     setViewingFile(key);
     try {
-      const response = await apiClient.get(`/objects/view/${locationId}/${base64Encode(key)}`, {
-        responseType: 'arraybuffer',
-      });
+      const response = await apiClient.get(url, { responseType: 'arraybuffer' });
+      if (isOutdated()) return;
       setFileName(key.split('/').pop() || '');
       const binary = new Uint8Array(response.data);
       const data = btoa(binary.reduce((data, byte) => data + String.fromCharCode(byte), ''));
       setFileData(data);
       setIsFileViewerOpen(true);
     } catch (error: unknown) {
-      console.error('Error viewing object', error);
+      if (isOutdated()) return;
+      console.error('Error viewing file', error);
       const err = error as { response?: { data?: { error?: string; message?: string } } };
-      notifyWarning(
-        err.response?.data?.error || t('fileViewer.error'),
-        err.response?.data?.message || t('fileViewer.errorObjectMessage'),
-      );
+      notifyWarning(err.response?.data?.error || t('fileViewer.error'), err.response?.data?.message || failureMessage);
     } finally {
-      setViewingFile(null);
+      // The newest one ends the spinner, also when it is not shown
+      if (request === viewRequest.current) setViewingFile(null);
     }
   };
 
-  const handleLocalFileViewClick = (filePath: string) => async (_event: React.MouseEvent<HTMLButtonElement>) => {
-    // Retrieve the local file from the backend and open the File Viewer modal
-    setViewingFile(filePath);
-    try {
-      const response = await apiClient.get(`/local/view/${locationId}/${base64Encode(filePath)}`, {
-        responseType: 'arraybuffer',
-      });
-      setFileName(filePath.split('/').pop() || '');
-      const binary = new Uint8Array(response.data);
-      const data = btoa(binary.reduce((data, byte) => data + String.fromCharCode(byte), ''));
-      setFileData(data);
-      setIsFileViewerOpen(true);
-    } catch (error: unknown) {
-      console.error('Error viewing local file', error);
-      const err = error as { response?: { data?: { error?: string; message?: string } } };
-      notifyWarning(
-        err.response?.data?.error || t('fileViewer.error'),
-        err.response?.data?.message || t('fileViewer.errorMessage'),
-      );
-    } finally {
-      setViewingFile(null);
-    }
-  };
+  const handleObjectViewClick = (key: string) => (_event: React.MouseEvent<HTMLButtonElement>) =>
+    openPreview(key, `/objects/view/${locationId}/${base64Encode(key)}`, t('fileViewer.errorObjectMessage'));
+
+  const handleLocalFileViewClick = (filePath: string) => (_event: React.MouseEvent<HTMLButtonElement>) =>
+    openPreview(filePath, `/local/view/${locationId}/${base64Encode(filePath)}`, t('fileViewer.errorMessage'));
 
   // Download file handler - avoids page navigation issues
   const handleFileDownload = async (file: FileEntry) => {
@@ -1547,7 +1533,12 @@ const StorageBrowser: React.FC = () => {
     setIsDeleteFileModalOpen(!isDeleteFileModalOpen);
   };
 
+  // Counts the delete dialogs opened, so that a slow deletion only closes its own
+  const deleteDialog = React.useRef(0);
+
   const handleDeleteFileClick = (key: string) => (event: React.MouseEvent<HTMLButtonElement, MouseEvent>) => {
+    deleteDialog.current += 1;
+    setIsDeletingFile(false);
     setSelectedFile(key);
     handleDeleteFileModalToggle(event);
   };
@@ -1567,6 +1558,7 @@ const StorageBrowser: React.FC = () => {
     if (!selectedFile) return;
 
     setIsDeletingFile(true);
+    const dialog = deleteDialog.current;
     try {
       await storageService.deleteFile(locationId!, selectedFile);
 
@@ -1575,15 +1567,17 @@ const StorageBrowser: React.FC = () => {
         t('delete.file.successMessage', { fileName: selectedFile.split('/').pop() }),
       );
 
-      setFileToDelete('');
-      setIsDeleteFileModalOpen(false);
+      if (dialog === deleteDialog.current) {
+        setFileToDelete('');
+        setIsDeleteFileModalOpen(false);
+      }
       reloadFiles();
     } catch (error: unknown) {
       console.error('Error deleting file', error);
       const err = error as { response?: { data?: { error?: string; message?: string } } };
       notifyWarning(err.response?.data?.error || t('delete.file.failed'), err.response?.data?.message || String(error));
     } finally {
-      setIsDeletingFile(false);
+      if (dialog === deleteDialog.current) setIsDeletingFile(false);
     }
   };
 
@@ -1622,6 +1616,8 @@ const StorageBrowser: React.FC = () => {
   };
 
   const handleDeleteFolderClick = (prefix: string) => (event: React.MouseEvent<HTMLButtonElement, MouseEvent>) => {
+    deleteDialog.current += 1;
+    setIsDeletingFolder(false);
     setSelectedFolder(prefix);
     handleDeleteFolderModalToggle(event);
   };
@@ -1640,6 +1636,7 @@ const StorageBrowser: React.FC = () => {
     }
 
     setIsDeletingFolder(true);
+    const dialog = deleteDialog.current;
     try {
       await storageService.deleteFile(locationId!, selectedFolder);
 
@@ -1648,8 +1645,10 @@ const StorageBrowser: React.FC = () => {
         t('delete.folder.successMessage', { folderName: selectedFolder.replace(/\/$/, '').split('/').pop() }),
       );
 
-      setFolderToDelete('');
-      setIsDeleteFolderModalOpen(false);
+      if (dialog === deleteDialog.current) {
+        setFolderToDelete('');
+        setIsDeleteFolderModalOpen(false);
+      }
     } catch (error: unknown) {
       console.error('Error deleting folder', error);
       const err = error as { response?: { data?: { error?: string; message?: string } } };
@@ -1658,7 +1657,7 @@ const StorageBrowser: React.FC = () => {
         err.response?.data?.message || String(error),
       );
     } finally {
-      setIsDeletingFolder(false);
+      if (dialog === deleteDialog.current) setIsDeletingFolder(false);
       // Also after a failure, which may have deleted part of the folder
       reloadFiles();
     }
@@ -2129,7 +2128,7 @@ const StorageBrowser: React.FC = () => {
   };
 
   const handleLoadMore = React.useCallback(() => {
-    if (!isTruncated || isLoadingMore || deepSearchActive || !selectedLocation) {
+    if (!isTruncated || isLoadingMore || !selectedLocation || listRequest.current.pending) {
       return;
     }
 
@@ -2141,97 +2140,33 @@ const StorageBrowser: React.FC = () => {
       currentPath,
       selectedLocation.type === 's3' ? paginationToken : null,
       true, // append results
-    ).finally(() => setIsLoadingMore(false));
-  }, [isTruncated, isLoadingMore, deepSearchActive, selectedLocation, refreshFiles, currentPath, paginationToken]);
+    )
+      .then((used) => {
+        if (used) setAutoPages((pages) => pages + 1);
+      })
+      .finally(() => setIsLoadingMore(false));
+  }, [isTruncated, isLoadingMore, selectedLocation, refreshFiles, currentPath, paginationToken]);
 
-  // Deep search: auto paginate until we find matches for current searchObjectText (or exhaust pages)
-  const initiateDeepSearch = React.useCallback(async () => {
-    if (serverSearchActive) return; // server handled; disable client deep search
-    if (deepSearchActive || !isTruncated || !paginationToken) return;
-    setDeepSearchActive(true);
-    setDeepSearchPagesScanned(0);
-    setDeepSearchCancelled(false);
-    try {
-      let pages = 0;
-      // Loop while more pages and still no matches and not cancelled
-      // Recompute filtered arrays after each append; rely on derived variables after state settles
-      while (!deepSearchCancelled) {
-        // Re-evaluate current matches
-        const haveMatches = filteredFiles.length + filteredDirectories.length > 0;
-        if (haveMatches) break;
-        if (!isTruncated || !paginationToken) break;
-        if (selectedLocation && selectedLocation.available) {
-          // Stops once the page shows another folder
-          if (!(await refreshFiles(selectedLocation, path, paginationToken, true))) break;
-        }
-        pages += 1;
-        setDeepSearchPagesScanned(pages);
-        // Yield to allow state to update
-        await new Promise((r) => setTimeout(r, 10));
-      }
-    } finally {
-      setDeepSearchActive(false);
-    }
-  }, [
-    serverSearchActive,
-    deepSearchActive,
-    isTruncated,
-    paginationToken,
-    deepSearchCancelled,
-    filteredFiles.length,
-    filteredDirectories.length,
-    selectedLocation,
-    refreshFiles,
-    path,
-  ]);
+  // While a search matches nothing that is loaded, the next page is loaded, one at a time. Each step
+  // starts from what is on the page then, so there is nothing to stop but the timer.
+  const isAutoLoading =
+    searchObjectText.length > 0 &&
+    !isInitialLoading &&
+    isTruncated &&
+    !!paginationToken &&
+    filteredFiles.length + filteredDirectories.length === 0 &&
+    !autoLoadStopped &&
+    autoPages < MAX_AUTO_PAGES;
+  const deepSearchActive = isAutoLoading && !serverSearchActive;
 
-  const cancelDeepSearch = () => {
-    setDeepSearchCancelled(true);
-    setDeepSearchActive(false);
-  };
-
-  // Auto-trigger deep search for client-side searches when no matches found
   React.useEffect(() => {
-    if (!locationId || deepSearchActive) return;
-    if (searchObjectText.length === 0) return; // No search active
-    if (!isTruncated || !paginationToken) return; // No more pages
-
-    // Check if we have any matches in current data
-    const hasMatches = filteredFiles.length + filteredDirectories.length > 0;
-    if (hasMatches) return; // Already have matches
-
-    // For server search, check if we need to auto-load more pages
-    // This handles cases where server search returns empty first page but might have results later
-    if (serverSearchActive) {
-      // For server search with no results, auto-trigger loading more pages after a delay
-      const timer = setTimeout(() => {
-        if (isTruncated && paginationToken && !isLoadingMore) {
-          handleLoadMore();
-        }
-      }, 1500); // Slightly longer delay for server search
-
-      return () => clearTimeout(timer);
-    } else {
-      // For client-side search, trigger deep search as before
-      const timer = setTimeout(() => {
-        initiateDeepSearch();
-      }, 1000);
-
-      return () => clearTimeout(timer);
-    }
-  }, [
-    searchObjectText,
-    filteredFiles.length,
-    filteredDirectories.length,
-    isTruncated,
-    paginationToken,
-    serverSearchActive,
-    deepSearchActive,
-    locationId,
-    isLoadingMore,
-    handleLoadMore,
-    initiateDeepSearch,
-  ]);
+    if (!isAutoLoading || isLoadingMore) return;
+    // The server limits its searches; otherwise only the first page waits, for the typing to end
+    const delay = serverSearchActive ? 1500 : autoPages === 0 ? 1000 : 10;
+    const timer = setTimeout(handleLoadMore, delay);
+    return () => clearTimeout(timer);
+    // listedFiles: a list loaded again may have the same token, and has to be searched on all the same
+  }, [isAutoLoading, isLoadingMore, serverSearchActive, autoPages, searchObjectText, listedFiles, handleLoadMore]);
 
   // Map items to mobile card format
   const mobileCardItems: MobileCardItem[] = React.useMemo(() => {
@@ -2520,7 +2455,7 @@ const StorageBrowser: React.FC = () => {
               <FlexItem alignSelf={{ default: 'alignSelfCenter' }}>
                 {tCommon('common.pagination.perPageLabel')}
               </FlexItem>
-              {serverSearchActive && (
+              {searchObjectText.length >= 3 && (
                 <FlexItem>
                   <Button
                     variant="secondary"
@@ -2909,24 +2844,12 @@ const StorageBrowser: React.FC = () => {
             {deepSearchActive && (
               <Flex direction={{ default: 'row' }} className="pf-u-margin-top-md">
                 <FlexItem>
-                  <Content component={ContentVariants.p}>
-                    {t('search.deepSearchActive', { count: deepSearchPagesScanned })}
-                  </Content>
+                  <Content component={ContentVariants.p}>{t('search.deepSearchActive', { count: autoPages })}</Content>
                 </FlexItem>
                 <FlexItem>
-                  <Button variant="secondary" onClick={cancelDeepSearch} ouiaId="CancelDeepSearch">
+                  <Button variant="secondary" onClick={() => setAutoLoadStopped(true)} ouiaId="CancelDeepSearch">
                     {t('search.cancel')}
                   </Button>
-                </FlexItem>
-              </Flex>
-            )}
-            {/* Server Search Messages */}
-            {serverSearchActive && filterMeta && (
-              <Flex direction={{ default: 'column' }} className="pf-u-margin-top-md">
-                <FlexItem>
-                  <Content component={ContentVariants.p}>
-                    {t('search.partialResults')} {filterMeta.truncated ? t('search.moreResultsAvailable') : ''}
-                  </Content>
                 </FlexItem>
               </Flex>
             )}

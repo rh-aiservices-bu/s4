@@ -39,8 +39,6 @@
     "clear": "Clear Search",
     "deepSearchActive": "Deep search active... scanned {{count}} additional page(s)...",
     "cancel": "Cancel",
-    "partialResults": "Showing partial results.",
-    "moreResultsAvailable": "More results may be available.",
     "clientFiltering": "Client-side filtering active. Results may be incomplete. Deep search will auto-trigger if no matches found."
   },
   "actions": {

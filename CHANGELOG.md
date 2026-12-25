@@ -75,6 +75,14 @@ Upgrading from 0.4.x or 0.5.0: read
 
 ### Fixed
 
+- **Storage browser search**: clearing a search brings the whole list back; before, the page could say that the
+  folder was empty, or keep only the matches. A search of one or two characters now loads each further page of a
+  bucket once and can be cancelled; before, it asked for the same page over and over and listed it many times.
+  Searching in local storage keeps "Load more", which a search of three or more characters used to hide.
+- **File details and previews**: tags, metadata and previews that answer late are no longer shown for another file,
+  so tags can no longer be saved to the wrong file.
+- **Slow deletions**: a deletion that ends late no longer closes the dialog of the next one, or clears a selection
+  made in another folder. Choosing the storage location that is already shown no longer empties the list.
 - **Files went missing from lists after many multipart uploads** (the way large files are sent), or with
   more than about 100 buckets: a bucket could list only some of its files or look empty, even one you had
   not uploaded to, so copying a folder could leave files out. The files were safe, and a restart brought

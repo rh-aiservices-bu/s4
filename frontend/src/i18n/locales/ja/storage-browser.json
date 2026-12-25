@@ -39,8 +39,6 @@
     "clear": "検索をクリア",
     "deepSearchActive": "ディープサーチ実行中... {{count}} ページ追加スキャン中...",
     "cancel": "キャンセル",
-    "partialResults": "部分的な結果を表示中。",
-    "moreResultsAvailable": "さらに結果がある可能性があります。",
     "clientFiltering": "クライアント側フィルタリング有効。結果が不完全な場合があります。一致するものがない場合、ディープサーチが自動的に開始されます。"
   },
   "actions": {
