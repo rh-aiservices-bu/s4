@@ -39,7 +39,7 @@ curl "http://localhost:5000/api/local/files/local-0/" \
   -H "Authorization: Bearer $TOKEN"
 
 # List subdirectory (Base64-encoded)
-path=$(echo -n "datasets/training" | base64 | tr '+/' '-_' | tr -d '=')
+path=$(echo -n "datasets/training" | base64 | tr '+/' '-_' | tr -d '=\n')
 curl "http://localhost:5000/api/local/files/local-0/$path" \
   -H "Authorization: Bearer $TOKEN"
 ```
@@ -74,7 +74,7 @@ curl "http://localhost:5000/api/local/files/local-0/$path" \
 **POST /api/local/files/:locationId/_encodedPath_**
 
 ```bash
-path=$(echo -n "datasets/new-file.csv" | base64 | tr '+/' '-_' | tr -d '=')
+path=$(echo -n "datasets/new-file.csv" | base64 | tr '+/' '-_' | tr -d '=\n')
 curl -X POST "http://localhost:5000/api/local/files/local-0/$path" \
   -H "Authorization: Bearer $TOKEN" \
   -F "file=@data.csv"
@@ -97,7 +97,7 @@ server is stopped during an upload, the temporary file stays on disk and can be 
 **GET /api/local/download/:locationId/_encodedPath_**
 
 ```bash
-path=$(echo -n "datasets/data.csv" | base64 | tr '+/' '-_' | tr -d '=')
+path=$(echo -n "datasets/data.csv" | base64 | tr '+/' '-_' | tr -d '=\n')
 curl "http://localhost:5000/api/local/download/local-0/$path" \
   -H "Authorization: Bearer $TOKEN" \
   -o downloaded.csv
@@ -110,7 +110,7 @@ curl "http://localhost:5000/api/local/download/local-0/$path" \
 **DELETE /api/local/files/:locationId/_encodedPath_**
 
 ```bash
-path=$(echo -n "old-data/" | base64 | tr '+/' '-_' | tr -d '=')
+path=$(echo -n "old-data/" | base64 | tr '+/' '-_' | tr -d '=\n')
 curl -X DELETE "http://localhost:5000/api/local/files/local-0/$path" \
   -H "Authorization: Bearer $TOKEN"
 ```
@@ -122,7 +122,7 @@ curl -X DELETE "http://localhost:5000/api/local/files/local-0/$path" \
 **POST /api/local/directories/:locationId/_encodedPath_**
 
 ```bash
-path=$(echo -n "new-folder" | base64 | tr '+/' '-_' | tr -d '=')
+path=$(echo -n "new-folder" | base64 | tr '+/' '-_' | tr -d '=\n')
 curl -X POST "http://localhost:5000/api/local/directories/local-0/$path" \
   -H "Authorization: Bearer $TOKEN"
 ```

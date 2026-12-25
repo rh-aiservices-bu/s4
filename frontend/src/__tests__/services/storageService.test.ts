@@ -11,6 +11,10 @@ jest.mock('@app/utils/apiClient', () => ({
   getAuthToken: jest.fn(() => null),
 }));
 
+// What the backend's routes are addressed with
+// eslint-disable-next-line no-restricted-syntax
+const urlSafe = (value: string) => Buffer.from(value).toString('base64url');
+
 // Import the mocked apiClient
 import apiClient from '@app/utils/apiClient';
 const mockedApiClient = apiClient as jest.Mocked<typeof apiClient>;
@@ -195,7 +199,7 @@ describe('StorageService', () => {
       const result = await storageService.listFiles('bucket1', 'path/to/');
 
       // S3 uses base64-encoded path in URL
-      const encodedPath = btoa('path/to/');
+      const encodedPath = urlSafe('path/to/');
       expect(mockedApiClient.get).toHaveBeenCalledWith(`/objects/bucket1/${encodedPath}`, {
         params: { continuationToken: undefined, maxKeys: undefined, q: undefined, mode: undefined },
       });
@@ -247,7 +251,7 @@ describe('StorageService', () => {
       const result = await storageService.listFiles('local-0', 'path/to/');
 
       // Local storage requires base64-encoded paths
-      const encodedPath = btoa('path/to/');
+      const encodedPath = urlSafe('path/to/');
       expect(mockedApiClient.get).toHaveBeenCalledWith(`/local/files/local-0/${encodedPath}`, {
         params: { limit: undefined, offset: undefined, q: undefined, mode: undefined },
       });
@@ -314,13 +318,13 @@ describe('StorageService', () => {
     });
 
     it('should upload file to S3', async () => {
-      mockedApiClient.post.mockResolvedValueOnce({ data: { uploaded: true } });
+      mockedApiClient.post.mockResolvedValueOnce({ data: { message: 'Object uploaded successfully' } });
 
       const file = new File(['content'], 'test.txt', { type: 'text/plain' });
 
       await storageService.uploadFile('bucket1', 'path/to/test.txt', file);
 
-      const encodedPath = btoa('path/to/test.txt');
+      const encodedPath = urlSafe('path/to/test.txt');
       expect(mockedApiClient.post).toHaveBeenCalledWith(
         `/objects/upload/bucket1/${encodedPath}`,
         expect.any(FormData),
@@ -340,13 +344,26 @@ describe('StorageService', () => {
       await storageService.uploadFile('local-0', 'path/to/test.txt', file);
 
       // Local storage requires base64-encoded paths
-      const encodedPath = btoa('path/to/test.txt');
+      const encodedPath = urlSafe('path/to/test.txt');
       expect(mockedApiClient.post).toHaveBeenCalledWith(`/local/files/local-0/${encodedPath}`, expect.any(FormData), {
         headers: {
           'Content-Type': 'multipart/form-data',
         },
       });
     });
+
+    it.each(['bucket1', 'local-0'])(
+      'treats an answer that does not confirm the upload to %s as a failure',
+      async (id) => {
+        // What a request that reached no route used to get: the web page, with status 200
+        mockedApiClient.post.mockResolvedValueOnce({ status: 200, data: '<!doctype html><html></html>' });
+        jest.spyOn(console, 'error').mockImplementationOnce(() => {});
+
+        await expect(storageService.uploadFile(id, 'so?.txt', new File(['content'], 'so?.txt'))).rejects.toThrow(
+          'may not have been stored',
+        );
+      },
+    );
   });
 
   describe('deleteFile', () => {
@@ -371,7 +388,7 @@ describe('StorageService', () => {
 
       await storageService.deleteFile('bucket1', 'path/to/file.txt');
 
-      const encodedPath = btoa('path/to/file.txt');
+      const encodedPath = urlSafe('path/to/file.txt');
       expect(mockedApiClient.delete).toHaveBeenCalledWith(`/objects/bucket1/${encodedPath}`);
     });
 
@@ -381,7 +398,7 @@ describe('StorageService', () => {
       await storageService.deleteFile('local-0', 'path/to/file.txt');
 
       // Local storage requires base64-encoded paths
-      const encodedPath = btoa('path/to/file.txt');
+      const encodedPath = urlSafe('path/to/file.txt');
       expect(mockedApiClient.delete).toHaveBeenCalledWith(`/local/files/local-0/${encodedPath}`);
     });
   });
@@ -404,12 +421,12 @@ describe('StorageService', () => {
     });
 
     it('should create S3 directory marker', async () => {
-      mockedApiClient.post.mockResolvedValueOnce({ data: { created: true } });
+      mockedApiClient.post.mockResolvedValueOnce({ data: { message: 'Object uploaded successfully' } });
 
       await storageService.createDirectory('bucket1', 'path/to/folder');
 
       // S3 directories are created by uploading a .s3keep marker file
-      const encodedPath = btoa('path/to/folder/.s3keep');
+      const encodedPath = urlSafe('path/to/folder/.s3keep');
       expect(mockedApiClient.post).toHaveBeenCalledWith(
         `/objects/upload/bucket1/${encodedPath}`,
         expect.any(FormData),
@@ -425,7 +442,7 @@ describe('StorageService', () => {
       await storageService.createDirectory('local-0', 'path/to/folder');
 
       // Local storage requires base64-encoded paths
-      const encodedPath = btoa('path/to/folder');
+      const encodedPath = urlSafe('path/to/folder');
       expect(mockedApiClient.post).toHaveBeenCalledWith(`/local/directories/local-0/${encodedPath}`);
     });
   });

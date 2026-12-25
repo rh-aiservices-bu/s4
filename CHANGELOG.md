@@ -131,6 +131,27 @@ Upgrading from 0.4.x or 0.5.0: read
 - A local file that grows while it is downloaded no longer sends more data than announced.
 - Downloading or viewing a local file above `MAX_FILE_SIZE_GB` returns `413` instead of `500`.
 - **Backup documentation**: the documented volume backup (`alpine tar`) did not keep the extended attributes where bucket and object metadata is stored, so no bucket is listed after a restore. **Make new backups** with the [corrected commands](docs/deployment/docker.md#volume-backup). For old archives, see [what can be recovered](docs/deployment/docker.md#backups-made-with-the-old-command).
+- **Uploads from the web UI could be reported as successful without being stored**, when the file or
+  folder name was, mostly, in a non-Latin script or contained a `?`. S3 and local storage were both
+  affected, and so were viewing, downloading, deleting, tags, details and opening folders for such
+  names. **Check that files uploaded from the web UI with such names are really there**, and upload
+  the missing ones again.
+- Folders with non-Latin names list their contents.
+- The next page of a bucket listing failed with `400 InvalidContinuationToken` when the page before it
+  ended on a name with a space, an accent, or other characters outside a small ASCII set, so the files
+  after it could not be reached.
+- **Local storage read `%` followed by two hex digits in a name as an encoded character**: `a%20b.txt`
+  was not found, or viewing, downloading or deleting it reached `a b.txt` instead. Names are now taken
+  as they are.
+- Local storage converted names in decomposed Unicode (as made by macOS) to the composed form, so two
+  files differing only in that form became one, and existing files with decomposed names were not found.
+  Names are now kept as spelled.
+- Folders with two dots in their name, such as `v1..2`, can be opened.
+- Unknown addresses under `/api` answer `404` with a JSON error that says how to encode names, for every
+  method. `GET` already answered `404`; other methods got the web page with status `200`. API clients that
+  send standard Base64 must encode `/` as `%2F`, or use URL-safe Base64.
+- Object keys up to the S3 limit of 1024 bytes fit in an address. The built-in storage engine itself
+  refuses much shorter keys: 230 ASCII characters worked and 250 failed, and other scripts fit fewer.
 
 ## [0.5.0] - 2026-12-20
 
