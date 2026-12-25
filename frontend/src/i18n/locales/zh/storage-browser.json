@@ -270,8 +270,10 @@
     "largeDownloadWarning": "大文件的下载可能会失败。"
   },
   "aria": {
+    "breadcrumb": "面包屑导航",
+    "selectFile": "选择文件 {{name}}",
+    "selectFolder": "选择文件夹 {{name}}",
     "selectAllRows": "选择所有行",
-    "selectRow": "选择第 {{number}} 行",
     "folder": "文件夹",
     "deleteFolder": "删除文件夹 {{name}}",
     "viewFile": "查看文件 {{name}}",
@@ -283,7 +285,6 @@
     "filesPerPage": "每页文件数",
     "loadingFiles": "正在加载文件",
     "select": "选择",
-    "selectAll": "全选",
     "actions": "操作",
     "filesList": "文件列表",
     "typeToConfirm": "输入名称以确认删除",
@@ -371,7 +372,6 @@
     },
     "connectionError": {
       "title": "连接错误",
-      "message": "无法建立导入进度连接",
       "lost": "与导入进度流的连接已断开。请检查传输队列了解状态。"
     },
     "filesDeleted": {

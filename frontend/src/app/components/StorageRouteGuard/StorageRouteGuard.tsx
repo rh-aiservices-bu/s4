@@ -37,12 +37,12 @@ const StorageRouteGuard: React.FC = () => {
       hasHandledRedirect.current = true;
 
       // Single consolidated notification
-      notifyWarning('No storage available', 'Please create a bucket to get started');
+      notifyWarning(t('translation:appFrame.noStorage'), t('translation:appFrame.noStorageMessage'));
 
       // Redirect to Storage Management
       navigate('/buckets', { replace: true });
     }
-  }, [loading, locations, navigate]);
+  }, [loading, locations, navigate, t]);
 
   if (loading) {
     return (

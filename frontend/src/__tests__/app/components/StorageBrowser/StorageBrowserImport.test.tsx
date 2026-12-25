@@ -262,3 +262,84 @@ it('asks for nothing on a page that has been loaded again', async () => {
   await wait(30_000);
   expect(asked()).toBe(0);
 });
+
+const imports = () => jest.mocked(apiClient.post).mock.calls.filter(([url]) => url === '/objects/huggingface-import');
+const importButton = () => within(dialog()).getByRole('button', { name: /Import$/ });
+const openImport = async () => {
+  render(app());
+  await screen.findByText('This folder is empty');
+  await openDialog();
+  await user().type(within(dialog()).getByRole('textbox', { name: /Model ID/ }), 'org/model');
+};
+
+it('sends one import for two clicks', async () => {
+  jest.mocked(apiClient.post).mockImplementation(() => new Promise(() => undefined));
+  await openImport();
+  await user().click(importButton());
+  expect(importButton()).toBeDisabled();
+  await user().type(within(dialog()).getByRole('textbox', { name: /Model ID/ }), '{Enter}');
+  expect(imports()).toHaveLength(1);
+});
+
+it('follows and reports both of two imports', async () => {
+  const answers: ((answer: object) => void)[] = [];
+  jest.mocked(apiClient.post).mockImplementation(() => new Promise((resolve) => answers.push(resolve as never)));
+  await openImport();
+  await user().click(importButton());
+  await closeDialog();
+  await openDialog();
+  await user().type(within(dialog()).getByRole('textbox', { name: /Model ID/ }), 'org/other');
+  await user().click(importButton());
+  for (const [i, answer] of answers.entries()) {
+    await act(async () => answer({ data: { jobId: `job${i}`, fileCount: 1, excludedCount: 0 } }));
+  }
+  await waitFor(() => expect(streams).toHaveLength(2));
+  expect(within(dialog()).getAllByRole('button', { name: /Cancel Import \(org\// })).toHaveLength(2);
+
+  await send(streams[0], { status: 'completed', files: [] });
+  expect(notifySuccess).toHaveBeenCalledWith('Model imported', expect.stringContaining('org/model'));
+  await send(streams[1], { status: 'completed', files: [] });
+  expect(notifySuccess).toHaveBeenCalledWith('Model imported', expect.stringContaining('org/other'));
+});
+
+it('leaves no bars of an import that failed while the dialog was closed', async () => {
+  await startImport();
+  await closeDialog();
+  jest.mocked(apiClient.get).mockResolvedValue({
+    data: { status: 'failed', files: [{ destinationPath: 's3:aaa/org/model/weights.bin', status: 'error' }] },
+  });
+  await wait(10_000);
+  await openDialog();
+  expect(screen.queryByText(/weights\.bin/)).not.toBeInTheDocument();
+});
+
+it('warns once of an import cancelled elsewhere, and allows the next one', async () => {
+  await startImport();
+  await send(streams[0], {
+    status: 'cancelled',
+    files: [{ ...file('error'), error: 'Job cancelled' }],
+  });
+  expect(notifyWarning).not.toHaveBeenCalled();
+  expect(notifyInfo).toHaveBeenCalledTimes(1);
+  expect(within(dialog()).queryByRole('button', { name: 'Cancel Import' })).not.toBeInTheDocument();
+  expect(importButton()).toBeEnabled();
+});
+
+it('tries again after a progress stream could not be had, and in the end asks without one', async () => {
+  jest
+    .mocked(createAuthenticatedEventSource)
+    .mockImplementationOnce(() => Promise.reject(new Error('no ticket')))
+    .mockImplementation(() => Promise.resolve(newStream() as unknown as EventSource));
+  await startImport();
+  await wait(2_000);
+  expect(streams).toHaveLength(1);
+
+  jest.mocked(createAuthenticatedEventSource).mockImplementation(() => Promise.reject(new Error('no ticket')));
+  await act(async () => streams[0].onerror?.());
+  jest.mocked(apiClient.get).mockResolvedValue({ data: { status: 'active', files: [file('transferring')] } });
+  await wait(120_000);
+  expect(screen.getByText('weights.bin - transferring')).toBeInTheDocument();
+  jest.mocked(apiClient.get).mockResolvedValue({ data: { status: 'completed', files: [] } });
+  await wait(10_000);
+  expect(notifySuccess).toHaveBeenCalledWith('Model imported', expect.stringContaining('org/model'));
+});

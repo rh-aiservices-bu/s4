@@ -26,15 +26,25 @@ import { useTranslation } from 'react-i18next';
 import { FileEntry, storageService } from '@app/services/storageService';
 import { notifyError, notifySuccess } from '@app/utils/notifications';
 import { folderPath, getFolderNameProblem } from '@app/utils/validation';
-import { useStorageLocations } from '@app/hooks';
+import { useOncePerDialog, useStorageLocations } from '@app/hooks';
 
 interface DestinationPickerProps {
   isOpen: boolean;
+  /** A choice has been made and is being dealt with */
+  isBusy?: boolean;
+  /** Another dialog lies on top: Escape is meant for that one */
+  isCovered?: boolean;
   onSelect: (locationId: string, path: string) => void;
   onCancel: () => void;
 }
 
-export const DestinationPicker: React.FC<DestinationPickerProps> = ({ isOpen, onSelect, onCancel }) => {
+export const DestinationPicker: React.FC<DestinationPickerProps> = ({
+  isOpen,
+  isBusy,
+  isCovered,
+  onSelect,
+  onCancel,
+}) => {
   const { t } = useTranslation('transfer');
   const { t: tBrowser } = useTranslation('storage-browser');
   // Suppress notifications - this modal only appears when user is already browsing storage
@@ -90,41 +100,47 @@ export const DestinationPicker: React.FC<DestinationPickerProps> = ({ isOpen, on
     setIsCreateFolderModalOpen(true);
   };
 
-  // A second click or Enter would find the folder of the first and report it as existing
-  const isCreatingFolder = React.useRef(false);
+  const folderRequest = useOncePerDialog(isCreateFolderModalOpen);
+  // Where the picker is now: an answer about another place is not for its list
+  const shownPlace = React.useRef('');
+  shownPlace.current = `${selectedLocation}\n${currentPath}`;
 
   // Handle folder creation confirmation
   const handleCreateFolderConfirm = async () => {
-    if (!newFolderName || newFolderProblem || isCreatingFolder.current) {
+    if (!newFolderName || newFolderProblem) {
       return;
     }
-    isCreatingFolder.current = true;
 
-    try {
-      await storageService.createDirectory(selectedLocation, folderPath(currentPath, newFolderName));
+    await folderRequest.run(async (isSameDialog) => {
+      const place = shownPlace.current;
+      try {
+        await storageService.createDirectory(selectedLocation, folderPath(currentPath, newFolderName));
 
-      // Refresh directory list
-      const { files } = await storageService.listFiles(selectedLocation, currentPath);
-      setDirectories(files.filter((f) => f.type === 'directory'));
+        // Refresh directory list
+        const { files } = await storageService.listFiles(selectedLocation, currentPath);
+        if (place === shownPlace.current) setDirectories(files.filter((f) => f.type === 'directory'));
 
-      notifySuccess(
-        t('destination.notifications.folderCreated.title'),
-        t('destination.notifications.folderCreated.message', { name: newFolderName }),
-      );
+        notifySuccess(
+          t('destination.notifications.folderCreated.title'),
+          t('destination.notifications.folderCreated.message', { name: newFolderName }),
+        );
 
-      // Close modal and reset state
-      setNewFolderName('');
-      setIsCreateFolderModalOpen(false);
-    } catch (error: unknown) {
-      console.error('Failed to create folder:', error);
-      const data = (error as { response?: { data?: { error?: string; message?: string } } }).response?.data;
-      const answer =
-        data?.error === 'FolderExists' ? tBrowser('createFolder.exists', { folderName: newFolderName }) : data?.message;
-      const message = answer || (error instanceof Error ? error.message : t('errors.unknown'));
-      notifyError(t('destination.notifications.folderCreateError'), message);
-    } finally {
-      isCreatingFolder.current = false;
-    }
+        // Close modal and reset state
+        if (isSameDialog()) {
+          setNewFolderName('');
+          setIsCreateFolderModalOpen(false);
+        }
+      } catch (error: unknown) {
+        console.error('Failed to create folder:', error);
+        const data = (error as { response?: { data?: { error?: string; message?: string } } }).response?.data;
+        const answer =
+          data?.error === 'FolderExists'
+            ? tBrowser('createFolder.exists', { folderName: newFolderName })
+            : data?.message;
+        const message = answer || (error instanceof Error ? error.message : t('errors.unknown'));
+        notifyError(t('destination.notifications.folderCreateError'), message);
+      }
+    });
   };
 
   // Cancel folder creation
@@ -139,6 +155,10 @@ export const DestinationPicker: React.FC<DestinationPickerProps> = ({ isOpen, on
         className="standard-modal"
         isOpen={isOpen}
         onClose={onCancel}
+        // This dialog hears Escape before those opened after it, which are still there then
+        onEscapePress={() => {
+          if (!isCovered && !isCreateFolderModalOpen) onCancel();
+        }}
         aria-labelledby="destination-picker-modal-title"
       >
         <ModalHeader labelId="destination-picker-modal-title" title={t('destination.title')} />
@@ -168,7 +188,7 @@ export const DestinationPicker: React.FC<DestinationPickerProps> = ({ isOpen, on
 
             {selectedLocation && (
               <>
-                <Breadcrumb>
+                <Breadcrumb aria-label={tBrowser('aria.breadcrumb')}>
                   <BreadcrumbItem>
                     <Button
                       variant="link"
@@ -231,7 +251,9 @@ export const DestinationPicker: React.FC<DestinationPickerProps> = ({ isOpen, on
             key="select"
             variant="primary"
             onClick={() => onSelect(selectedLocation, currentPath)}
-            isDisabled={!selectedLocation}
+            isDisabled={!selectedLocation || isBusy}
+            isLoading={isBusy}
+            spinnerAriaValueText={t('translation:common.actions.loading')}
           >
             {t('destination.selectDestination')}
           </Button>
@@ -296,7 +318,9 @@ export const DestinationPicker: React.FC<DestinationPickerProps> = ({ isOpen, on
             key="create"
             variant="primary"
             onClick={handleCreateFolderConfirm}
-            isDisabled={newFolderName.length < 1 || !!newFolderProblem}
+            isDisabled={newFolderName.length < 1 || !!newFolderProblem || folderRequest.isRunning}
+            isLoading={folderRequest.isRunning}
+            spinnerAriaValueText={t('translation:common.actions.loading')}
           >
             {t('destination.create')}
           </Button>

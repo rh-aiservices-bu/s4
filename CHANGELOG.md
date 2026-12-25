@@ -81,11 +81,28 @@ Upgrading from 0.4.x or 0.5.0: read
 
 ### Fixed
 
-Names that stayed English in other languages: the checkboxes of the file table, the "X" of dialogs, the notification button, drawer and alerts, the help button, the names of loading spinners and tables of storage locations, and "Unknown error" in the copy dialogs.
-The progress bars of a Hugging Face import are named by the path in the repository: files of the same name in different folders, such as `unet/config.json` and `vae/config.json`, no longer share one bar.
-A Hugging Face import that was cancelled from elsewhere is no longer asked for, or announced as cancelled, each time its dialog is closed.
-"Back" in the browser closes the "Copy to" dialog, with its folder dialog and questions, unless the copy has already been started; it no longer goes on with another folder and an empty selection, and closing it while the files are checked starts nothing.
-"Create Folder" no longer replaces an existing `.s3keep` object in S3 storage: it says that the folder already exists, as it now does for local storage too.
+- The dialogs act on exactly what they show: keyboard shortcuts such as Ctrl+A no longer work on the page behind a
+  dialog, and "Delete selected" deletes what its dialog listed. A second click no longer starts a second copy or
+  import, a new "Create Folder" dialog is no longer ignored while an earlier request is unanswered, and Escape in the
+  folder dialog of "Copy to" closes only that. Of several requests for the same new local folder, one succeeds.
+- Hugging Face import: no empty bars are left after a failure or cancellation while the dialog was closed, a job
+  cancelled elsewhere no longer warns for every file or blocks the next import, two imports are both followed, and
+  a progress stream that fails is tried again instead of ending the following.
+- Also translated: the notification drawer with its dates, the navigation and breadcrumb names, the words said
+  before an alert, and the "Logged Out" and "No storage available" messages. The page's `lang` follows the chosen
+  language. The row checkboxes are named after their file or folder.
+- Names that stayed English in other languages: the checkboxes of the file table, the "X" of dialogs, the
+  notification button, drawer and alerts, the help button, the names of loading spinners and tables of storage
+  locations, and "Unknown error" in the copy dialogs.
+- The progress bars of a Hugging Face import are named by the path in the repository: files of the same name in
+  different folders, such as `unet/config.json` and `vae/config.json`, no longer share one bar.
+- A Hugging Face import that was cancelled from elsewhere is no longer asked for, or announced as cancelled, each
+  time its dialog is closed.
+- "Back" in the browser closes the "Copy to" dialog, with its folder dialog and questions, unless the copy has
+  already been started; it no longer goes on with another folder and an empty selection, and closing it while the
+  files are checked starts nothing.
+- "Create Folder" no longer replaces an existing `.s3keep` object in S3 storage: it says that the folder already
+  exists, as it now does for local storage too.
 - The names that screen readers hear for the storage browser's buttons, tables and fields, the "Folder" label of the
   card view and the "Clear" button of the upload dialog are translated. The breadcrumb buttons are announced by
   their location and folder names instead of "location-name" and "folder-name".

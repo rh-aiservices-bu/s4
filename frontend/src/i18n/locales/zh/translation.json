@@ -131,6 +131,12 @@
     "logIn": "登录"
   },
   "appFrame": {
+    "read": "已读",
+    "mainNavigation": "主导航",
+    "loggedOut": "已退出登录",
+    "loggedOutMessage": "您已成功退出登录。",
+    "noStorage": "没有可用的存储",
+    "noStorageMessage": "请创建存储桶以开始使用",
     "notifications": "通知",
     "unread": "条未读",
     "closeNotifications": "关闭通知",

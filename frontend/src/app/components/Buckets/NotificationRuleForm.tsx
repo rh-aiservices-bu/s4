@@ -1,7 +1,6 @@
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Alert,
   Button,
   Checkbox,
   Flex,
@@ -12,6 +11,7 @@ import {
   HelperTextItem,
   TextInput,
 } from '@patternfly/react-core';
+import { Alert } from '@app/components/Alert/Alert';
 import {
   EVENT_GROUPS,
   RuleFormValues,
@@ -217,10 +217,22 @@ const NotificationRuleForm: React.FunctionComponent<NotificationRuleFormProps> =
         <HelperTextItem>{t('notifications.test.note')}</HelperTextItem>
       </HelperText>
       <Flex gap={{ default: 'gapSm' }}>
-        <Button variant="secondary" onClick={onTest} isLoading={isTesting} isDisabled={!endpointValid || isTesting}>
+        <Button
+          variant="secondary"
+          onClick={onTest}
+          isLoading={isTesting}
+          spinnerAriaValueText={t('translation:common.actions.loading')}
+          isDisabled={!endpointValid || isTesting}
+        >
           {t('notifications.form.testButton')}
         </Button>
-        <Button type="submit" variant="primary" isLoading={isSaving} isDisabled={!isValid || !canSave || isSaving}>
+        <Button
+          type="submit"
+          variant="primary"
+          isLoading={isSaving}
+          spinnerAriaValueText={t('translation:common.actions.loading')}
+          isDisabled={!isValid || !canSave || isSaving}
+        >
           {t(isEditMode ? 'notifications.form.saveButton' : 'notifications.form.addButton')}
         </Button>
         {isEditMode && (

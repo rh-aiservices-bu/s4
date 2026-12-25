@@ -194,7 +194,7 @@ const actions: [string, Action][] = [
     'deleting the selection',
     async () => {
       const finish = held(service.deleteFile as never);
-      await userEvent.click(screen.getAllByRole('checkbox', { name: 'Select row 0' })[0]);
+      await userEvent.click(screen.getAllByRole('checkbox', { name: 'Select folder sub' })[0]);
       await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
       await userEvent.click(within(await dialog()).getByRole('checkbox'));
       await inDialog(/^delete/i);
@@ -283,7 +283,7 @@ const loads: [string, () => Promise<void>][] = [
   [
     'a finished transfer',
     async () => {
-      await userEvent.click(screen.getAllByRole('checkbox', { name: 'Select row 0' })[0]);
+      await userEvent.click(screen.getAllByRole('checkbox', { name: 'Select folder sub' })[0]);
       await press('Copy to...');
       await press('Finish transfer');
     },
@@ -744,13 +744,13 @@ describe('a deletion that ends late', () => {
   it('leaves the selection made in the next place', async () => {
     await open();
     const finish = held(service.deleteFile as never);
-    await userEvent.click(screen.getAllByRole('checkbox', { name: 'Select row 0' })[0]);
+    await userEvent.click(screen.getAllByRole('checkbox', { name: 'Select folder sub' })[0]);
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
     await userEvent.click(within(await dialog()).getByRole('checkbox'));
     await inDialog(/^delete/i);
     await go('/browse/bbb');
     await latest('bbb/').answer();
-    await userEvent.click(screen.getAllByRole('checkbox', { name: 'Select row 0' })[0]);
+    await userEvent.click(screen.getAllByRole('checkbox', { name: 'Select folder sub' })[0]);
 
     await finish();
 

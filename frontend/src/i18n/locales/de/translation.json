@@ -131,6 +131,12 @@
     "logIn": "Anmelden"
   },
   "appFrame": {
+    "read": "gelesen",
+    "mainNavigation": "Hauptnavigation",
+    "loggedOut": "Abgemeldet",
+    "loggedOutMessage": "Sie wurden erfolgreich abgemeldet.",
+    "noStorage": "Kein Speicher verfügbar",
+    "noStorageMessage": "Legen Sie einen Bucket an, um zu beginnen",
     "notifications": "Benachrichtigungen",
     "unread": "ungelesen",
     "closeNotifications": "Benachrichtigungen schließen",

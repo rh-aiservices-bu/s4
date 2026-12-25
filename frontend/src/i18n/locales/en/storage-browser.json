@@ -270,8 +270,10 @@
     "largeDownloadWarning": "Download of large files may fail."
   },
   "aria": {
+    "breadcrumb": "Breadcrumb",
+    "selectFile": "Select file {{name}}",
+    "selectFolder": "Select folder {{name}}",
     "selectAllRows": "Select all rows",
-    "selectRow": "Select row {{number}}",
     "folder": "Folder",
     "deleteFolder": "Delete folder {{name}}",
     "viewFile": "View file {{name}}",
@@ -283,7 +285,6 @@
     "filesPerPage": "Files per page",
     "loadingFiles": "Loading files",
     "select": "Select",
-    "selectAll": "Select all",
     "actions": "Actions",
     "filesList": "Files list",
     "typeToConfirm": "Type the name to confirm deletion",
@@ -371,7 +372,6 @@
     },
     "connectionError": {
       "title": "Connection error",
-      "message": "Failed to establish import progress connection",
       "lost": "Lost connection to import progress stream. Please check the transfer queue for status."
     },
     "filesDeleted": {

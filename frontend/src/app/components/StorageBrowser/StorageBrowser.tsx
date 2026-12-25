@@ -1,7 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { base64Decode, base64Encode } from '@app/utils/encoding';
 import {
-  Alert,
   Breadcrumb,
   BreadcrumbItem,
   Button,
@@ -42,6 +41,7 @@ import {
   ToolbarItem,
   Tooltip,
 } from '@patternfly/react-core';
+import { Alert } from '@app/components/Alert/Alert';
 import { Modal } from '@app/components/Modal/Modal';
 import {
   CopyIcon,
@@ -59,12 +59,13 @@ import { Table, Tbody, Td, Th, ThProps, Thead, Tr } from '@patternfly/react-tabl
 import apiClient from '@app/utils/apiClient';
 import * as React from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { notifyError, notifyInfo, notifySuccess, notifyWarning } from '@app/utils/notifications';
+import { notifyInfo, notifySuccess, notifyWarning } from '@app/utils/notifications';
 import { folderPath, getFolderNameProblem } from '@app/utils/validation';
 import { foldName } from '@app/utils/search';
 import DocumentRenderer from '../DocumentRenderer/DocumentRenderer';
 import FileDetailsModal from './FileDetailsModal';
-import { useImportProgress } from './useImportProgress';
+import { ImportFollower, ImportProgressHandlers } from './useImportProgress';
+import { useOncePerDialog } from '@app/hooks/useOncePerDialog';
 import { ExtendedFile, UploadedFile } from './storageBrowserTypes';
 import HfLogo from '@app/assets/bgimages/hf-logo.svg';
 import pLimit from 'p-limit';
@@ -734,6 +735,9 @@ const StorageBrowser: React.FC = () => {
   // Keyboard shortcuts
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // No shortcut acts on the page behind a dialog, or takes a key from a field in it
+      if (document.querySelector('[aria-modal="true"]')) return;
+
       // Only handle arrow keys when focus is within the table or on table rows
       const activeElement = document.activeElement;
       const isInTable = activeElement?.closest('table') !== null;
@@ -798,8 +802,9 @@ const StorageBrowser: React.FC = () => {
       }
     };
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    // On the way down: an Escape that closes a dialog must find it still there
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [handleSelectAll, allItems, focusedRowIndex, selectedItems, handleSelectRow]);
 
   // Ref to store row elements for focusing
@@ -817,6 +822,7 @@ const StorageBrowser: React.FC = () => {
 
   // Bulk delete selected items - open confirmation modal
   const handleDeleteSelected = () => {
+    setItemsToDelete(Array.from(selectedItems));
     setIsDeleteSelectedModalOpen(true);
   };
 
@@ -832,7 +838,7 @@ const StorageBrowser: React.FC = () => {
     try {
       // Wait for every deletion, so that the refreshed list is right even if one is refused
       const results = await Promise.allSettled(
-        Array.from(selectedItems).map((path) => storageService.deleteFile(locationId!, path)),
+        itemsToDelete.map((path) => storageService.deleteFile(locationId!, path)),
       );
 
       // Refresh file list
@@ -847,7 +853,7 @@ const StorageBrowser: React.FC = () => {
         throw reasons.find((reason) => hasOwnMessage(reason?.response?.data?.error)) ?? reasons[0];
       }
 
-      notifySuccess(t('delete.selected.success'), t('delete.selected.successMessage', { count: selectedItems.size }));
+      notifySuccess(t('delete.selected.success'), t('delete.selected.successMessage', { count: itemsToDelete.length }));
 
       if (!hasMoved()) setIsDeleteSelectedModalOpen(false);
     } catch (error) {
@@ -1524,6 +1530,8 @@ const StorageBrowser: React.FC = () => {
   const [isDeletingSelected, setIsDeletingSelected] = React.useState(false);
   const [isDeleteSelectedModalOpen, setIsDeleteSelectedModalOpen] = React.useState(false);
   const [bulkDeleteConfirmed, setBulkDeleteConfirmed] = React.useState(false);
+  // The selection as the dialog showed it, which is what gets deleted
+  const [itemsToDelete, setItemsToDelete] = React.useState<string[]>([]);
 
   // Reset bulk delete confirmation checkbox when modal opens/closes
   React.useEffect(() => {
@@ -1696,45 +1704,41 @@ const StorageBrowser: React.FC = () => {
     setIsCreateFolderModalOpen(!isCreateFolderModalOpen);
   };
 
-  // A second click or Enter would find the folder of the first and report it as existing
-  const isCreatingFolder = React.useRef(false);
+  const folderRequest = useOncePerDialog(isCreateFolderModalOpen);
 
   // Validate folder name using centralized validation utility
   const handleNewFolderCreate = async () => {
-    if (!newFolderName || newFolderProblem || isCreatingFolder.current) {
+    if (!newFolderName || newFolderProblem) {
       return;
     }
-    isCreatingFolder.current = true;
 
-    // After a move, the dialog may be another one
-    const place = placesLeft.current;
-    try {
-      // Properly join path with separator to avoid concatenating folder names
-      const newPath = folderPath(currentPath, newFolderName);
-      await storageService.createDirectory(locationId!, newPath);
+    await folderRequest.run(async (isSameDialog) => {
+      try {
+        // Properly join path with separator to avoid concatenating folder names
+        const newPath = folderPath(currentPath, newFolderName);
+        await storageService.createDirectory(locationId!, newPath);
 
-      notifySuccess(t('createFolder.success'), t('createFolder.successMessage', { folderName: newFolderName }));
+        notifySuccess(t('createFolder.success'), t('createFolder.successMessage', { folderName: newFolderName }));
 
-      if (place === placesLeft.current) {
-        setNewFolderName('');
-        setIsCreateFolderModalOpen(false);
+        if (isSameDialog()) {
+          setNewFolderName('');
+          setIsCreateFolderModalOpen(false);
+        }
+        reloadFiles();
+      } catch (error: unknown) {
+        console.error('Error creating folder', error);
+        const err = error as { response?: { data?: { error?: string; message?: string } } };
+        if (err.response?.data?.error === 'FolderExists') {
+          // The dialog stays open for another name
+          notifyWarning(t('createFolder.failed'), t('createFolder.exists', { folderName: newFolderName }));
+          return;
+        }
+        notifyWarning(
+          err.response?.data?.error || t('createFolder.failed'),
+          err.response?.data?.message || String(error),
+        );
       }
-      reloadFiles();
-    } catch (error: unknown) {
-      console.error('Error creating folder', error);
-      const err = error as { response?: { data?: { error?: string; message?: string } } };
-      if (err.response?.data?.error === 'FolderExists') {
-        // The dialog stays open for another name
-        notifyWarning(t('createFolder.failed'), t('createFolder.exists', { folderName: newFolderName }));
-        return;
-      }
-      notifyWarning(
-        err.response?.data?.error || t('createFolder.failed'),
-        err.response?.data?.message || String(error),
-      );
-    } finally {
-      isCreatingFolder.current = false;
-    }
+    });
   };
 
   const handleNewFolderCancel = () => {
@@ -1747,10 +1751,13 @@ const StorageBrowser: React.FC = () => {
   const [modelIncludePatterns, setModelIncludePatterns] = React.useState('');
   const [modelExcludePatterns, setModelExcludePatterns] = React.useState('');
   const [isImportModelModalOpen, setIsImportModelModalOpen] = React.useState(false);
-  const [modelFiles, setModelFiles] = React.useState<string[]>([]);
-  const [currentImportJobId, setCurrentImportJobId] = React.useState<string | null>(null);
-  // The model of the running job, and the files of it whose errors have been shown
-  const importedModel = React.useRef('');
+  // The jobs that are being followed, and the files each has reported, which stay after its end
+  const [importJobs, setImportJobs] = React.useState<{ id: string; model: string }[]>([]);
+  const [importBars, setImportBars] = React.useState<Record<string, { model: string; files: string[] }>>({});
+  const importRequest = useOncePerDialog(isImportModelModalOpen);
+  // Jobs that are being cancelled from this page, and keep their place for the question about their files
+  const cancelledHere = React.useRef(new Set<string>());
+  // The files whose errors have been shown
   const reportedErrors = React.useRef(new Set<string>());
   const [showCleanupDialog, setShowCleanupDialog] = React.useState(false);
 
@@ -1760,6 +1767,7 @@ const StorageBrowser: React.FC = () => {
     cleanup?: 'delete' | 'keep'; // 'keep': it replaced a file that was there before
   }
   interface CancelledJobInfo {
+    jobId: string;
     files?: CancelledJobFile[];
     stopped?: boolean; // false while transfers can still write
   }
@@ -1779,9 +1787,13 @@ const StorageBrowser: React.FC = () => {
     setModelName('');
     setModelIncludePatterns('');
     setModelExcludePatterns('');
-    setModelFiles([]);
+    setImportBars({});
     setUploadToS3Percentages({});
   };
+
+  const removeImportJob = (jobId: string) => setImportJobs((jobs) => jobs.filter((job) => job.id !== jobId));
+  const removeImportBars = (jobId: string) =>
+    setImportBars((bars) => Object.fromEntries(Object.entries(bars).filter(([id]) => id !== jobId)));
 
   // Load locations when modal opens
   React.useEffect(() => {
@@ -1833,6 +1845,11 @@ const StorageBrowser: React.FC = () => {
   const [isTransferModalOpen, setIsTransferModalOpen] = React.useState(false);
 
   const handleImportModelConfirm = async (_event: React.MouseEvent) => {
+    await importRequest.run(startImport);
+  };
+
+  const startImport = async () => {
+    const model = modelName;
     try {
       // Use current path as-is; backend will append the full modelId
       const destinationPath = currentPath || '';
@@ -1872,10 +1889,8 @@ const StorageBrowser: React.FC = () => {
       if (exclude.length > 0) params.exclude = exclude;
 
       const response = await apiClient.post(`/objects/huggingface-import`, params);
-      importedModel.current = modelName;
-      reportedErrors.current.clear();
-      // Its progress is followed from here on by useImportProgress
-      setCurrentImportJobId(response.data.jobId);
+      // Its progress is followed from here on by an ImportFollower
+      setImportJobs((jobs) => [...jobs, { id: response.data.jobId, model }]);
 
       if (response.data.excludedCount > 0) {
         notifySuccess(
@@ -1902,23 +1917,24 @@ const StorageBrowser: React.FC = () => {
     }
   };
 
-  const handleCancelImport = async () => {
-    if (!currentImportJobId) {
-      console.warn('No active import job to cancel');
-      return;
-    }
-
+  const handleCancelImport = async (jobId: string) => {
     setIsCancelling(true);
+    cancelledHere.current.add(jobId);
+    let cancelled = false;
     try {
       // Cancel the job via API
-      await apiClient.delete(`/transfer/${currentImportJobId}`);
+      await apiClient.delete(`/transfer/${jobId}`);
+      cancelled = true;
 
       // Fetch job details to show user what was downloaded
-      const jobInfoResponse = await apiClient.get(`/transfer/${currentImportJobId}`);
-      setCancelledJobInfo(jobInfoResponse.data);
+      const jobInfoResponse = await apiClient.get(`/transfer/${jobId}`);
+      setCancelledJobInfo({ ...jobInfoResponse.data, jobId });
       setShowCleanupDialog(true);
     } catch (error: unknown) {
       console.error('Failed to cancel import:', error);
+      cancelledHere.current.delete(jobId);
+      // Cancelled all the same: there is nothing left to follow
+      if (cancelled) removeImportJob(jobId);
       const err = error as { response?: { data?: { message?: string } } };
       notifyWarning(
         t('notifications.modelImport.cancelFailed'),
@@ -1931,9 +1947,10 @@ const StorageBrowser: React.FC = () => {
 
   // Asks again what a cancelled import has written, while its transfers were still stopping
   const handleCheckCancelledJob = async () => {
+    const jobId = cancelledJobInfo!.jobId;
     try {
-      const response = await apiClient.get(`/transfer/${currentImportJobId}`);
-      setCancelledJobInfo(response.data);
+      const response = await apiClient.get(`/transfer/${jobId}`);
+      setCancelledJobInfo({ ...response.data, jobId });
     } catch (error: unknown) {
       console.error('Failed to check the cancelled import:', error);
       const err = error as { response?: { data?: { message?: string } } };
@@ -1941,21 +1958,29 @@ const StorageBrowser: React.FC = () => {
     }
   };
 
+  // The cancelled job is done with. The import dialog stays for another one that still runs
+  const finishCancelledImport = () => {
+    const jobId = cancelledJobInfo?.jobId ?? '';
+    setShowCleanupDialog(false);
+    setCancelledJobInfo(null);
+    cancelledHere.current.delete(jobId);
+    removeImportJob(jobId);
+    if (importJobs.some((job) => job.id !== jobId)) removeImportBars(jobId);
+    else handleImportModelClose();
+  };
+
   const handleCleanupDecision = async (shouldDelete: boolean) => {
     if (!shouldDelete || !cancelledJobInfo) {
       // User chose to keep files - refresh to show them
       reloadFiles();
-      setShowCleanupDialog(false);
-      setCancelledJobInfo(null);
-      setCurrentImportJobId(null);
-      handleImportModelClose();
+      finishCancelledImport();
       return;
     }
 
     // User chose to delete - call cleanup endpoint
     setIsDeletingFiles(true);
     try {
-      const { data } = await apiClient.post(`/transfer/${currentImportJobId}/cleanup`);
+      const { data } = await apiClient.post(`/transfer/${cancelledJobInfo.jobId}/cleanup`);
 
       if (data.errors?.length) {
         notifyWarning(t('notifications.cleanupFailed.title'), t('notifications.cleanupFailed.message'));
@@ -1976,10 +2001,7 @@ const StorageBrowser: React.FC = () => {
       );
     } finally {
       setIsDeletingFiles(false);
-      setShowCleanupDialog(false);
-      setCancelledJobInfo(null);
-      setCurrentImportJobId(null);
-      handleImportModelClose();
+      finishCancelledImport();
     }
   };
 
@@ -1994,31 +2016,31 @@ const StorageBrowser: React.FC = () => {
       setSingleFilename('');
     }
     setIsImportModelModalOpen(false);
-    if (currentImportJobId === null) handleImportModelClose();
+    if (importJobs.length === 0) handleImportModelClose();
     // Only on a move to another folder
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewKey]);
 
   // The path of a file in the repository, out of its destination: "s3:bucket/prefix/org/model/path"
   // or "local:loc/path/org/model/path"
-  const repositoryPath = (destination: string) => {
-    const model = `/${importedModel.current}/`;
-    const at = destination.lastIndexOf(model);
-    return at < 0 ? destination : destination.slice(at + model.length);
+  const repositoryPath = (destination: string, model: string) => {
+    const at = destination.lastIndexOf(`/${model}/`);
+    return at < 0 ? destination : destination.slice(at + model.length + 2);
   };
 
-  useImportProgress(currentImportJobId, isImportModelModalOpen, showCleanupDialog, {
+  const importHandlers = ({ id, model }: { id: string; model: string }): ImportProgressHandlers => ({
     onFiles: (importFiles) => {
       // Kept by destination: files in different folders of a repository can have the same name
-      setModelFiles(importFiles.map((f) => f.file));
+      setImportBars((bars) => ({ ...bars, [id]: { model, files: importFiles.map((f) => f.file) } }));
       importFiles.forEach(({ file, loaded, total, status, error }) => {
         if (error) {
-          // Not for a cancellation by the user, and once per file
-          if (error !== 'Cancelled by user' && !reportedErrors.current.has(file)) {
-            reportedErrors.current.add(file);
+          // Not for a cancellation, and once per file
+          const cancelled = error === 'Cancelled by user' || error === 'Job cancelled';
+          if (!cancelled && !reportedErrors.current.has(`${id}:${file}`)) {
+            reportedErrors.current.add(`${id}:${file}`);
             notifyWarning(
               t('notifications.modelImport.error'),
-              t('notifications.modelImport.fileError', { fileName: repositoryPath(file), error }),
+              t('notifications.modelImport.fileError', { fileName: repositoryPath(file, model), error }),
             );
           }
           return;
@@ -2029,42 +2051,43 @@ const StorageBrowser: React.FC = () => {
       });
     },
     onEnd: (status, endedUnseen) => {
-      const name = importedModel.current;
       if (status === 'completed') {
-        setCurrentImportJobId(null);
+        removeImportJob(id);
         notifySuccess(
           t('notifications.modelImport.success'),
-          t('notifications.modelImport.successMessage', { modelName: name }),
+          t('notifications.modelImport.successMessage', { modelName: model }),
         );
-        if (endedUnseen) {
-          // The dialog was opened for something else: clear the old bars and leave it open
-          setModelFiles([]);
-          setUploadToS3Percentages({});
-        } else {
-          handleImportModelClose();
-        }
+        // A dialog that was opened for something else, or shows another import, stays open
+        if (endedUnseen || importJobs.some((job) => job.id !== id)) removeImportBars(id);
+        else handleImportModelClose();
         // Refresh file browser to show imported model
         reloadFiles();
-      } else if (status === 'failed') {
-        setCurrentImportJobId(null);
+        return;
+      }
+      if (status === 'failed') {
+        removeImportJob(id);
         notifyWarning(
           t('notifications.modelImport.failed'),
-          t('notifications.modelImport.failedMessage', { modelName: name }),
+          t('notifications.modelImport.failedMessage', { modelName: model }),
         );
       } else {
-        // The job id stays: the cleanup after a cancellation needs it, and clears it
         notifyInfo(
           t('notifications.modelImport.cancelled'),
-          t('notifications.modelImport.cancelledMessage', { modelName: name }),
+          t('notifications.modelImport.cancelledMessage', { modelName: model }),
         );
+        // Cancelled from this page, the job stays for the question about its files
+        if (cancelledHere.current.has(id)) return;
+        removeImportJob(id);
+        reloadFiles();
       }
+      // Nobody saw these bars move: they would only be left over at the next opening
+      if (!isImportModelModalOpen) removeImportBars(id);
     },
     onGone: (reason) => {
-      setCurrentImportJobId(null);
+      removeImportJob(id);
+      if (!isImportModelModalOpen) removeImportBars(id);
       notifyWarning(t('notifications.modelImport.error'), reason);
     },
-    onConnectFailed: () =>
-      notifyError(t('notifications.connectionError.title'), t('notifications.connectionError.message')),
     onConnectionLost: () =>
       notifyWarning(t('notifications.connectionError.title'), t('notifications.connectionError.lost')),
   });
@@ -2175,6 +2198,7 @@ const StorageBrowser: React.FC = () => {
               size="sm"
               isDisabled={!validateFileView(file.name, file.size || 0) || viewingFile === file.path}
               isLoading={viewingFile === file.path}
+              spinnerAriaValueText={t('translation:common.actions.loading')}
               onClick={
                 selectedLocation?.type === 'local'
                   ? handleLocalFileViewClick(file.path)
@@ -2190,6 +2214,7 @@ const StorageBrowser: React.FC = () => {
               variant="primary"
               size="sm"
               isLoading={downloadingFile === file.path}
+              spinnerAriaValueText={t('translation:common.actions.loading')}
               isDisabled={downloadingFile === file.path}
               onClick={() => handleFileDownload(file)}
               aria-label={t('aria.downloadFile', { name: file.name })}
@@ -2317,7 +2342,7 @@ const StorageBrowser: React.FC = () => {
       <PageSection hasBodyWrapper={false} isFilled={true}>
         <Flex>
           <FlexItem>
-            <Breadcrumb ouiaId="PrefixBreadcrumb">
+            <Breadcrumb ouiaId="PrefixBreadcrumb" aria-label={t('aria.breadcrumb')}>
               <BreadcrumbItem to={`/browse/${locationId}`}>
                 <Button variant="link" className="breadcrumb-button" onClick={handlePathClick('')}>
                   {selectedLocation?.name || locationId}
@@ -2474,6 +2499,7 @@ const StorageBrowser: React.FC = () => {
                       icon={<TrashIcon />}
                       onClick={handleDeleteSelected}
                       isLoading={isDeletingSelected}
+                      spinnerAriaValueText={t('translation:common.actions.loading')}
                       isDisabled={isDeletingSelected}
                     >
                       {tCommon('common.actions.delete')}
@@ -2622,8 +2648,8 @@ const StorageBrowser: React.FC = () => {
                           >
                             <Td className="pf-v6-c-table__check">
                               <Checkbox
-                                id="select-folder-{rowIndex}"
-                                aria-label={t('aria.selectRow', { number: rowIndex })}
+                                id={`select-folder-${dir.path}`}
+                                aria-label={t('aria.selectFolder', { name: dir.name })}
                                 isChecked={selectedItems.has(dir.path)}
                                 onChange={(_event, isSelecting) => handleSelectRow(dir.path, isSelecting)}
                               />
@@ -2679,8 +2705,8 @@ const StorageBrowser: React.FC = () => {
                             >
                               <Td className="pf-v6-c-table__check">
                                 <Checkbox
-                                  id="select-file-{rowIndex}"
-                                  aria-label={t('aria.selectRow', { number: rowIndex })}
+                                  id={`select-file-${file.path}`}
+                                  aria-label={t('aria.selectFile', { name: file.name })}
                                   isChecked={selectedItems.has(file.path)}
                                   onChange={(_event, isSelecting) => handleSelectRow(file.path, isSelecting)}
                                 />
@@ -2711,6 +2737,7 @@ const StorageBrowser: React.FC = () => {
                                             !validateFileView(file.name, file.size || 0) || viewingFile === file.path
                                           }
                                           isLoading={viewingFile === file.path}
+                                          spinnerAriaValueText={t('translation:common.actions.loading')}
                                           onClick={
                                             selectedLocation?.type === 'local'
                                               ? handleLocalFileViewClick(file.path)
@@ -2728,6 +2755,7 @@ const StorageBrowser: React.FC = () => {
                                           variant="primary"
                                           className="button-file-control"
                                           isLoading={downloadingFile === file.path}
+                                          spinnerAriaValueText={t('translation:common.actions.loading')}
                                           isDisabled={downloadingFile === file.path}
                                           onClick={() => handleFileDownload(file)}
                                           aria-label={t('aria.downloadFile', { name: file.name })}
@@ -2903,6 +2931,7 @@ const StorageBrowser: React.FC = () => {
             onClick={handleDeleteFileConfirm}
             isDisabled={!validateFileToDelete() || isDeletingFile}
             isLoading={isDeletingFile}
+            spinnerAriaValueText={t('translation:common.actions.loading')}
           >
             {t('delete.file.confirm')}
           </Button>
@@ -2950,6 +2979,7 @@ const StorageBrowser: React.FC = () => {
             onClick={handleDeleteFolderConfirm}
             isDisabled={!validateFolderToDelete() || isDeletingFolder}
             isLoading={isDeletingFolder}
+            spinnerAriaValueText={t('translation:common.actions.loading')}
           >
             {t('delete.folder.confirm')}
           </Button>
@@ -2970,7 +3000,7 @@ const StorageBrowser: React.FC = () => {
           titleIconVariant="warning"
         />
         <ModalBody>
-          <p>{t('delete.selected.message', { count: selectedItems.size })}</p>
+          <p>{t('delete.selected.message', { count: itemsToDelete.length })}</p>
           <Checkbox
             id="bulk-delete-confirm"
             label={t('delete.selected.confirmCheckbox')}
@@ -2984,9 +3014,10 @@ const StorageBrowser: React.FC = () => {
             variant="danger"
             onClick={handleDeleteSelectedConfirm}
             isLoading={isDeletingSelected}
+            spinnerAriaValueText={t('translation:common.actions.loading')}
             isDisabled={!bulkDeleteConfirmed || isDeletingSelected}
           >
-            {t('delete.selected.confirm', { count: selectedItems.size })}
+            {t('delete.selected.confirm', { count: itemsToDelete.length })}
           </Button>
           <Button key="cancel" variant="secondary" onClick={() => setIsDeleteSelectedModalOpen(false)}>
             {tCommon('common.actions.cancel')}
@@ -3043,7 +3074,9 @@ const StorageBrowser: React.FC = () => {
             key="create"
             variant="primary"
             onClick={handleNewFolderCreate}
-            isDisabled={newFolderName.length < 1 || !!newFolderProblem}
+            isDisabled={newFolderName.length < 1 || !!newFolderProblem || folderRequest.isRunning}
+            isLoading={folderRequest.isRunning}
+            spinnerAriaValueText={t('translation:common.actions.loading')}
           >
             {tCommon('common.actions.create')}
           </Button>
@@ -3132,17 +3165,19 @@ const StorageBrowser: React.FC = () => {
             </FormGroup>
           </Form>
           <Flex direction={{ default: 'column' }} className="upload-bars">
-            {modelFiles.map((file) => (
-              <FlexItem key={file}>
-                <Progress
-                  value={uploadToS3Percentages[file]?.loaded ?? 0}
-                  title={`${repositoryPath(file)} - ${importStatusLabel(uploadToS3Percentages[file]?.status)}`}
-                  measureLocation="outside"
-                  variant={uploadToS3Percentages[file]?.status === 'completed' ? 'success' : undefined}
-                  size={ProgressSize.sm}
-                />
-              </FlexItem>
-            ))}
+            {Object.entries(importBars).flatMap(([jobId, { model, files }]) =>
+              files.map((file) => (
+                <FlexItem key={`${jobId}:${file}`}>
+                  <Progress
+                    value={uploadToS3Percentages[file]?.loaded ?? 0}
+                    title={`${Object.keys(importBars).length > 1 ? `${model}: ` : ''}${repositoryPath(file, model)} - ${importStatusLabel(uploadToS3Percentages[file]?.status)}`}
+                    measureLocation="outside"
+                    variant={uploadToS3Percentages[file]?.status === 'completed' ? 'success' : undefined}
+                    size={ProgressSize.sm}
+                  />
+                </FlexItem>
+              )),
+            )}
           </Flex>
         </ModalBody>
         <ModalFooter>
@@ -3150,15 +3185,23 @@ const StorageBrowser: React.FC = () => {
             key="import"
             variant="primary"
             onClick={handleImportModelConfirm}
-            isDisabled={!isHfFormValid() || currentImportJobId !== null}
+            isDisabled={!isHfFormValid() || importJobs.length > 0 || importRequest.isRunning}
+            isLoading={importRequest.isRunning}
+            spinnerAriaValueText={t('translation:common.actions.loading')}
           >
             {t('import.huggingface.importButton')}
           </Button>
-          {currentImportJobId !== null && (
-            <Button key="cancel-import" variant="danger" onClick={handleCancelImport} isDisabled={isCancelling}>
+          {importJobs.map((job) => (
+            <Button
+              key={`cancel-${job.id}`}
+              variant="danger"
+              onClick={() => handleCancelImport(job.id)}
+              isDisabled={isCancelling}
+            >
               {t('import.huggingface.cancelImport')}
+              {importJobs.length > 1 && ` (${job.model})`}
             </Button>
-          )}
+          ))}
           <Button key="close" variant="link" onClick={handleImportModelClose}>
             {tCommon('common.actions.close')}
           </Button>
@@ -3326,6 +3369,7 @@ const StorageBrowser: React.FC = () => {
               variant="danger"
               onClick={() => handleCleanupDecision(true)}
               isLoading={isDeletingFiles}
+              spinnerAriaValueText={t('translation:common.actions.loading')}
               isDisabled={isDeletingFiles}
             >
               {t('import.cleanup.deleteAll')}
@@ -3360,10 +3404,19 @@ const StorageBrowser: React.FC = () => {
       <div role="status" aria-live="polite" aria-atomic="true" className="pf-v6-screen-reader">
         {viewingFile && t('accessibility.loadingFilePreview')}
         {downloadingFile && t('accessibility.downloadingFile')}
-        {isDeletingSelected && t('accessibility.deletingItems', { count: selectedItems.size })}
+        {isDeletingSelected && t('accessibility.deletingItems', { count: itemsToDelete.length })}
         {deepSearchActive && t('accessibility.deepSearchInProgress')}
         {isLoadingMore && t('accessibility.loadingMoreFiles')}
       </div>
+      {importJobs.map((job) => (
+        <ImportFollower
+          key={job.id}
+          jobId={job.id}
+          isDialogOpen={isImportModelModalOpen}
+          isPaused={showCleanupDialog && cancelledJobInfo?.jobId === job.id}
+          handlers={importHandlers(job)}
+        />
+      ))}
       {/* File Details Modal (S3 only) */}
       <FileDetailsModal
         isOpen={isFileDetailsModalOpen}

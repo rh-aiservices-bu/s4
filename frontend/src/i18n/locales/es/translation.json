@@ -131,6 +131,12 @@
     "logIn": "Iniciar sesión"
   },
   "appFrame": {
+    "read": "leída",
+    "mainNavigation": "Navegación principal",
+    "loggedOut": "Sesión cerrada",
+    "loggedOutMessage": "Ha cerrado la sesión correctamente.",
+    "noStorage": "No hay almacenamiento disponible",
+    "noStorageMessage": "Cree un bucket para empezar",
     "notifications": "Notificaciones",
     "unread": "sin leer",
     "closeNotifications": "Cerrar las notificaciones",

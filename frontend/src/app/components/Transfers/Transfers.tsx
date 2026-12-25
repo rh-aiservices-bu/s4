@@ -1,7 +1,6 @@
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Alert,
   Button,
   Card,
   Content,
@@ -22,6 +21,7 @@ import {
   Skeleton,
   Spinner,
 } from '@patternfly/react-core';
+import { Alert } from '@app/components/Alert/Alert';
 import { Modal } from '@app/components/Modal/Modal';
 import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 import { SyncIcon } from '@patternfly/react-icons';
@@ -237,7 +237,9 @@ const Transfers: React.FunctionComponent = () => {
           </DescriptionListGroup>
           <DescriptionListGroup>
             <DescriptionListTerm>{t('history.columns.started')}</DescriptionListTerm>
-            <DescriptionListDescription>{formatTimestamp(detail.startedAt ?? detail.createdAt)}</DescriptionListDescription>
+            <DescriptionListDescription>
+              {formatTimestamp(detail.startedAt ?? detail.createdAt)}
+            </DescriptionListDescription>
           </DescriptionListGroup>
           <DescriptionListGroup>
             <DescriptionListTerm>{t('history.columns.duration')}</DescriptionListTerm>
@@ -284,6 +286,7 @@ const Transfers: React.FunctionComponent = () => {
               variant="secondary"
               onClick={() => void load()}
               isLoading={loading}
+              spinnerAriaValueText={t('translation:common.actions.loading')}
               isDisabled={loading}
               icon={<SyncIcon />}
               aria-label={t('history.refresh')}

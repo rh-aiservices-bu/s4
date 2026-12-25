@@ -270,8 +270,10 @@
     "largeDownloadWarning": "大容量ファイルのダウンロードは失敗する場合があります。"
   },
   "aria": {
+    "breadcrumb": "パンくずリスト",
+    "selectFile": "ファイル {{name}} を選択",
+    "selectFolder": "フォルダー {{name}} を選択",
     "selectAllRows": "すべての行を選択",
-    "selectRow": "{{number}} 行目を選択",
     "folder": "フォルダ",
     "deleteFolder": "フォルダ {{name}} を削除",
     "viewFile": "ファイル {{name}} を表示",
@@ -283,7 +285,6 @@
     "filesPerPage": "1ページあたりのファイル数",
     "loadingFiles": "ファイルを読み込み中",
     "select": "選択",
-    "selectAll": "すべて選択",
     "actions": "操作",
     "filesList": "ファイル一覧",
     "typeToConfirm": "削除を確認するには名前を入力してください",
@@ -371,7 +372,6 @@
     },
     "connectionError": {
       "title": "接続エラー",
-      "message": "インポート進捗の接続を確立できませんでした",
       "lost": "インポート進捗ストリームへの接続が切断されました。状態は転送キューで確認してください。"
     },
     "filesDeleted": {

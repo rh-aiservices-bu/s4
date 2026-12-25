@@ -501,6 +501,7 @@ const Buckets: React.FunctionComponent = () => {
               variant="secondary"
               onClick={handleRefreshLocations}
               isLoading={isRefreshing}
+              spinnerAriaValueText={t('translation:common.actions.loading')}
               isDisabled={isLoadingBuckets || isRefreshing}
               icon={<SyncIcon />}
               aria-label={t('actions.refresh')}

@@ -23,13 +23,13 @@ interface JobState {
 
 export type ImportEnd = 'completed' | 'failed' | 'cancelled';
 
-interface ImportProgressHandlers {
+export interface ImportProgressHandlers {
   onFiles: (files: ImportFileProgress[]) => void;
   /** endedUnseen: the job had ended while the dialog was closed, and the dialog has just been opened again */
   onEnd: (status: ImportEnd, endedUnseen: boolean) => void;
   /** The server does not know the job (any more) */
   onGone: (reason: string) => void;
-  onConnectFailed: () => void;
+  /** The progress stream cannot be had: the job is asked for now and then instead */
   onConnectionLost: () => void;
 }
 
@@ -95,7 +95,7 @@ export function useImportProgress(
             if (stopped) return;
             // Only the end matters while nobody is watching
             const state = response.data as JobState;
-            if (state.status !== 'queued' && state.status !== 'active') handle(state);
+            if (isDialogOpen || (state.status !== 'queued' && state.status !== 'active')) handle(state);
             if (!stopped) poll();
           })
           .catch((error) => {
@@ -104,6 +104,16 @@ export function useImportProgress(
             else poll();
           });
       }, IMPORT_POLL_MS);
+    };
+
+    // One failure says little. After several, the job is followed without a stream
+    const reconnect = () => {
+      if (job.current.attempts < MAX_RECONNECT_ATTEMPTS) {
+        timer = window.setTimeout(connect, Math.min(1000 * 2 ** job.current.attempts++, 30000));
+      } else {
+        latest.current.onConnectionLost();
+        poll();
+      }
     };
 
     const connect = () => {
@@ -120,18 +130,13 @@ export function useImportProgress(
           };
           eventSource.onerror = () => {
             eventSource.close();
-            if (stopped) return;
-            if (job.current.attempts < MAX_RECONNECT_ATTEMPTS) {
-              timer = window.setTimeout(connect, Math.min(1000 * 2 ** job.current.attempts++, 30000));
-            } else {
-              latest.current.onConnectionLost();
-            }
+            if (!stopped) reconnect();
           };
         })
         .catch((error) => {
           if (stopped) return;
           console.error('[useImportProgress] Failed to create the progress stream:', error);
-          latest.current.onConnectFailed();
+          reconnect();
         });
     };
 
@@ -144,3 +149,19 @@ export function useImportProgress(
     return stop;
   }, [jobId, isDialogOpen, isPaused]);
 }
+
+/** Follows one job: there can be several, and a hook cannot be called for each */
+export const ImportFollower = ({
+  jobId,
+  isDialogOpen,
+  isPaused,
+  handlers,
+}: {
+  jobId: string;
+  isDialogOpen: boolean;
+  isPaused: boolean;
+  handlers: ImportProgressHandlers;
+}): null => {
+  useImportProgress(jobId, isDialogOpen, isPaused, handlers);
+  return null;
+};

@@ -100,3 +100,47 @@ it('keeps a copy that runs in view, and copies what was selected', async () => {
     }),
   );
 });
+
+it('starts one copy for two clicks', async () => {
+  let answer: () => void = () => undefined;
+  service.checkConflicts.mockImplementation(
+    () => new Promise((resolve) => (answer = () => resolve({ conflicts: [], nonConflicting: ['a.txt'] }))),
+  );
+  await open();
+  await choose();
+  const select = screen.getByRole('button', { name: /Select Destination$/ });
+  expect(select).toBeDisabled();
+  act(() => select.click());
+  await act(async () => answer());
+  expect(service.checkConflicts).toHaveBeenCalledTimes(1);
+  expect(service.initiateTransfer).toHaveBeenCalledTimes(1);
+});
+
+it('leaves the "Copy to" dialog open on Escape in its folder dialog', async () => {
+  await open();
+  await userEvent.selectOptions(screen.getByRole('combobox'), 'bbb');
+  await userEvent.click(screen.getByRole('button', { name: 'Create Folder' }));
+  await screen.findByText('Create a new folder');
+  await userEvent.keyboard('{Escape}');
+  await waitFor(() => expect(screen.queryByText('Create a new folder')).not.toBeInTheDocument());
+  expect(onClose).not.toHaveBeenCalled();
+  await userEvent.keyboard('{Escape}');
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+it('sends a folder for a new folder dialog while an earlier one is unanswered', async () => {
+  service.createDirectory.mockImplementation(() => new Promise(() => undefined));
+  await open();
+  await userEvent.selectOptions(screen.getByRole('combobox'), 'bbb');
+  for (const name of ['first', 'second']) {
+    await userEvent.click(screen.getByRole('button', { name: 'Create Folder' }));
+    await userEvent.type(screen.getByRole('textbox'), name);
+    await userEvent.click(screen.getByRole('button', { name: /Create$/ }));
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByText('Create a new folder')).not.toBeInTheDocument());
+  }
+  expect(service.createDirectory.mock.calls).toEqual([
+    ['bbb', 'first'],
+    ['bbb', 'second'],
+  ]);
+});

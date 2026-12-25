@@ -131,6 +131,12 @@
     "logIn": "Log in"
   },
   "appFrame": {
+    "read": "read",
+    "mainNavigation": "Global",
+    "loggedOut": "Logged Out",
+    "loggedOutMessage": "You have been logged out successfully.",
+    "noStorage": "No storage available",
+    "noStorageMessage": "Please create a bucket to get started",
     "notifications": "Notifications",
     "unread": "unread",
     "closeNotifications": "Close notifications",

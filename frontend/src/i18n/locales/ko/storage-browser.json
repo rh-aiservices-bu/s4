@@ -270,8 +270,10 @@
     "largeDownloadWarning": "대용량 파일 다운로드는 실패할 수 있습니다."
   },
   "aria": {
+    "breadcrumb": "탐색 경로",
+    "selectFile": "{{name}} 파일 선택",
+    "selectFolder": "{{name}} 폴더 선택",
     "selectAllRows": "모든 행 선택",
-    "selectRow": "{{number}}행 선택",
     "folder": "폴더",
     "deleteFolder": "폴더 {{name}} 삭제",
     "viewFile": "파일 {{name}} 보기",
@@ -283,7 +285,6 @@
     "filesPerPage": "페이지당 파일 수",
     "loadingFiles": "파일 로드 중",
     "select": "선택",
-    "selectAll": "모두 선택",
     "actions": "작업",
     "filesList": "파일 목록",
     "typeToConfirm": "삭제를 확인하려면 이름을 입력하세요",
@@ -371,7 +372,6 @@
     },
     "connectionError": {
       "title": "연결 오류",
-      "message": "가져오기 진행 연결을 설정하지 못했습니다",
       "lost": "가져오기 진행 스트림과의 연결이 끊겼습니다. 전송 대기열에서 상태를 확인하세요."
     },
     "filesDeleted": {

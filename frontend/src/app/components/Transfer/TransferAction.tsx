@@ -5,7 +5,6 @@ import { DestinationPicker } from './DestinationPicker';
 import { ConflictResolutionModal } from './ConflictResolutionModal';
 import { TransferProgress } from './TransferProgress';
 import {
-  Alert,
   Button,
   DescriptionList,
   DescriptionListDescription,
@@ -15,8 +14,10 @@ import {
   ModalFooter,
   ModalHeader,
 } from '@patternfly/react-core';
+import { Alert } from '@app/components/Alert/Alert';
 import { Modal } from '@app/components/Modal/Modal';
 import { notifyError, notifySuccess } from '@app/utils/notifications';
+import { useOncePerDialog } from '@app/hooks/useOncePerDialog';
 import config from '@app/config';
 import { formatBytes } from '@app/utils/format';
 
@@ -56,6 +57,8 @@ export const TransferAction: React.FC<TransferActionProps> = ({ isOpen, onClose,
   const hasMoved = page.sourceLocationId !== sourceLocationId || page.sourcePath !== sourcePath;
   // Counts the dialogs that were given up, so that an answer that is still on its way starts nothing
   const givenUp = React.useRef(0);
+  // One request at a time: a second click must not start a second copy
+  const request = useOncePerDialog(isOpen);
 
   const buildTransferItems = (): TransferItem[] => {
     return selectedFiles.map((itemPath) => {
@@ -121,7 +124,10 @@ export const TransferAction: React.FC<TransferActionProps> = ({ isOpen, onClose,
     }
   }, [isOpen]);
 
-  const handleDestinationSelected = async (locationId: string, path: string) => {
+  const handleDestinationSelected = (locationId: string, path: string) =>
+    request.run(() => checkDestination(locationId, path));
+
+  const checkDestination = async (locationId: string, path: string) => {
     const attempt = givenUp.current;
     // Determine destination type from location ID
     const { locations } = await storageService.getLocations();
@@ -168,7 +174,9 @@ export const TransferAction: React.FC<TransferActionProps> = ({ isOpen, onClose,
     }
   };
 
-  const handleProceedWithTransfer = async () => {
+  const handleProceedWithTransfer = () => request.run(proceedWithTransfer);
+
+  const proceedWithTransfer = async () => {
     setShowLargeFolderWarning(false);
 
     // Check for conflicts (warning already shown, now check conflicts)
@@ -203,9 +211,8 @@ export const TransferAction: React.FC<TransferActionProps> = ({ isOpen, onClose,
     }
   };
 
-  const handleConflictsResolved = async (resolution: 'overwrite' | 'skip' | 'rename') => {
-    await initiateTransfer(resolution, destinationLocationId, destinationPath, destinationType);
-  };
+  const handleConflictsResolved = (resolution: 'overwrite' | 'skip' | 'rename') =>
+    request.run(() => initiateTransfer(resolution, destinationLocationId, destinationPath, destinationType));
 
   const initiateTransfer = async (
     conflictResolution: 'overwrite' | 'skip' | 'rename',
@@ -267,7 +274,13 @@ export const TransferAction: React.FC<TransferActionProps> = ({ isOpen, onClose,
   return (
     <>
       {step === 'destination' && (
-        <DestinationPicker isOpen={isOpen} onSelect={handleDestinationSelected} onCancel={handleCancel} />
+        <DestinationPicker
+          isOpen={isOpen}
+          isBusy={request.isRunning}
+          isCovered={showLargeFolderWarning}
+          onSelect={handleDestinationSelected}
+          onCancel={handleCancel}
+        />
       )}
 
       {step === 'conflicts' && (

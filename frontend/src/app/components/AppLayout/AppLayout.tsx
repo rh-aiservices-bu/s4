@@ -2,7 +2,6 @@ import logoReverse from '@app/assets/bgimages/s4-icon.svg';
 import logoStd from '@app/assets/bgimages/s4-icon.svg';
 import { IAppRoute, IAppRouteGroup, routes } from '@app/routes';
 import {
-  Alert,
   AlertActionCloseButton,
   AlertGroup,
   AlertProps,
@@ -54,6 +53,7 @@ import {
   ToolbarGroup,
   ToolbarItem,
 } from '@patternfly/react-core';
+import { Alert } from '@app/components/Alert/Alert';
 import { Modal } from '@app/components/Modal/Modal';
 import { BarsIcon, EllipsisVIcon, QuestionCircleIcon, SearchIcon, SignOutAltIcon } from '@patternfly/react-icons';
 import MoonIcon from '@patternfly/react-icons/dist/esm/icons/moon-icon';
@@ -311,16 +311,7 @@ const AppLayout: React.FunctionComponent<IAppLayout> = ({ children }) => {
 
   const getUniqueId = () => uuidv4();
 
-  const getTimeCreated = () => {
-    const dateCreated = new Date();
-    return (
-      dateCreated.toDateString() +
-      ' at ' +
-      ('00' + dateCreated.getHours().toString()).slice(-2) +
-      ':' +
-      ('00' + dateCreated.getMinutes().toString()).slice(-2)
-    );
-  };
+  const getTimeCreated = () => new Date().toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
 
   const removeAlert = (key: React.Key) => {
     setAlerts((prevAlerts) => prevAlerts.filter((alert) => alert.props.id !== key.toString()));
@@ -401,6 +392,7 @@ const AppLayout: React.FunctionComponent<IAppLayout> = ({ children }) => {
                 key={key}
                 variant={variant}
                 isRead={isNotificationRead(key)}
+                readStateScreenReaderText={t(isNotificationRead(key) ? 'appFrame.read' : 'appFrame.unread')}
                 onClick={() => markNotificationRead(key)}
               >
                 <NotificationDrawerListItemHeader variant={variant} title={title} srTitle={srTitle}>
@@ -481,7 +473,7 @@ const AppLayout: React.FunctionComponent<IAppLayout> = ({ children }) => {
   );
 
   const Navigation = (
-    <Nav id="nav-first-simple">
+    <Nav id="nav-first-simple" aria-label={t('appFrame.mainNavigation')}>
       <NavList id="nav-list-first-simple">
         {routes.map((route, idx) => {
           if ('path' in route) {

@@ -11,7 +11,13 @@ import { notifyWarning } from '@app/utils/notifications';
 import german from '../../../../i18n/locales/de/storage-browser.json';
 
 jest.mock('@app/services/storageService', () => ({
-  storageService: { getLocations: jest.fn(), listFiles: jest.fn(), uploadFile: jest.fn(), createDirectory: jest.fn() },
+  storageService: {
+    getLocations: jest.fn(),
+    listFiles: jest.fn(),
+    uploadFile: jest.fn(),
+    createDirectory: jest.fn(),
+    deleteFile: jest.fn(),
+  },
 }));
 jest.mock('@app/utils/apiClient', () => ({
   __esModule: true,
@@ -188,7 +194,10 @@ it('says that a folder exists and keeps the dialog, and sends one request for tw
   await press('Create Folder');
   await userEvent.type(within(dialog()).getByRole('textbox'), 'new');
   await inDialog('Create');
-  await inDialog('Create');
+  // The button says that the request runs, and takes no second click
+  const create = within(dialog()).getByRole('button', { name: /Create$/ });
+  expect(create).toBeDisabled();
+  await userEvent.click(create);
   await userEvent.type(within(dialog()).getByRole('textbox'), '{Enter}');
   expect(service.createDirectory).toHaveBeenCalledTimes(1);
 
@@ -214,9 +223,86 @@ it('names the checkboxes of the table in the language of the page', async () => 
   await screen.findAllByText('a.txt');
   await act(() => i18n.changeLanguage('de'));
   const all = screen.getByRole('checkbox', { name: 'Alle Zeilen auswählen' });
-  await userEvent.click(screen.getByRole('checkbox', { name: 'Zeile 0 auswählen' }));
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Datei a.txt auswählen' }));
   expect(all).toBeChecked();
   await userEvent.click(all);
-  expect(screen.getByRole('checkbox', { name: 'Zeile 0 auswählen' })).not.toBeChecked();
+  expect(screen.getByRole('checkbox', { name: 'Datei a.txt auswählen' })).not.toBeChecked();
   await act(() => i18n.changeLanguage('en'));
+});
+
+const pending = () => {
+  const requests: { finish: () => void }[] = [];
+  service.createDirectory.mockImplementation(
+    () => new Promise<void>((resolve) => requests.push({ finish: () => resolve() })),
+  );
+  return requests;
+};
+const askForFolder = async (name: string) => {
+  await press('Create Folder');
+  await userEvent.type(within(dialog()).getByRole('textbox'), name);
+  await userEvent.click(within(dialog()).getByRole('button', { name: /Create$/ }));
+};
+
+it('sends the folder of a new dialog while an earlier one is unanswered, which does not close it', async () => {
+  const requests = pending();
+  await open();
+  await askForFolder('first');
+  await back();
+  await closed();
+  await askForFolder('second');
+  expect(service.createDirectory).toHaveBeenCalledTimes(2);
+
+  await userEvent.keyboard('{Escape}');
+  await closed();
+  await press('Create Folder');
+  await userEvent.clear(within(dialog()).getByRole('textbox'));
+  await userEvent.type(within(dialog()).getByRole('textbox'), 'third');
+  await act(async () => requests[0].finish());
+  await act(async () => requests[1].finish());
+  expect(within(dialog()).getByRole('textbox')).toHaveValue('third');
+});
+
+const twoFiles = () =>
+  service.listFiles.mockResolvedValue({
+    files: [
+      { name: 'a.txt', path: 'a.txt', type: 'file', size: 1 },
+      { name: 'b.txt', path: 'b.txt', type: 'file', size: 1 },
+    ],
+    totalCount: 2,
+  });
+const box = (name: string) => screen.getByRole('checkbox', { name, hidden: true });
+const openFiles = async () => {
+  twoFiles();
+  render(
+    <MemoryRouter initialEntries={['/browse/aaa']}>
+      <Routes>
+        <Route path="/browse/:locationId?/:path?" element={<StorageBrowser />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  await screen.findAllByText('a.txt');
+};
+
+it.each([
+  ['Ctrl+A', '{Control>}a{/Control}'],
+  ['Escape', '{Escape}'],
+])('does not let %s change the selection behind a dialog', async (_name, keys) => {
+  await openFiles();
+  await userEvent.click(box('Select file a.txt'));
+  await press('Delete');
+  await userEvent.keyboard(keys);
+  expect(box('Select file a.txt')).toBeChecked();
+  expect(box('Select file b.txt')).not.toBeChecked();
+});
+
+it('deletes what the dialog showed, whatever becomes of the selection', async () => {
+  service.deleteFile.mockResolvedValue(undefined);
+  await openFiles();
+  await userEvent.click(box('Select file a.txt'));
+  await press('Delete');
+  act(() => box('Select file b.txt').click());
+  expect(dialog()).toHaveTextContent('delete 1 item(s)');
+  await userEvent.click(within(dialog()).getByRole('checkbox'));
+  await inDialog(/^delete/i);
+  expect(service.deleteFile.mock.calls).toEqual([['aaa', 'a.txt']]);
 });

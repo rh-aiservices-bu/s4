@@ -1,5 +1,4 @@
 import {
-  Alert,
   Button,
   Card,
   CardBody,
@@ -12,6 +11,7 @@ import {
   ModalHeader,
   Progress,
 } from '@patternfly/react-core';
+import { Alert } from '@app/components/Alert/Alert';
 import { Modal } from '@app/components/Modal/Modal';
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';

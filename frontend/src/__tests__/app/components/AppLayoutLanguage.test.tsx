@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { AppLayout } from '@app/components/AppLayout/AppLayout';
 import { Modal } from '@app/components/Modal/Modal';
+import { Alert } from '@app/components/Alert/Alert';
 import Emitter from '@app/utils/emitter';
 import german from '../../../i18n/locales/de/translation.json';
 
@@ -41,6 +42,11 @@ it('names the controls of the frame and of its notifications', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Benachrichtigungen' }));
   expect(screen.getByRole('button', { name: 'Benachrichtigungen schließen' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Aktionen für Benachrichtigung 1' })).toBeInTheDocument();
+  expect(screen.getByRole('navigation', { name: 'Hauptnavigation' })).toBeInTheDocument();
+  expect(screen.getByText('ungelesen', { selector: '.pf-v6-screen-reader' })).toBeInTheDocument();
+  expect(
+    screen.getByText(new Date().toLocaleDateString('de', { dateStyle: 'medium' }), { exact: false }),
+  ).toBeVisible();
 });
 
 it('names the "X" of a dialog, which still closes on it and on Escape', async () => {
@@ -51,7 +57,16 @@ it('names the "X" of a dialog, which still closes on it and on Escape', async ()
     </Modal>,
   );
   await act(() => i18n.changeLanguage('de'));
-  await userEvent.click(screen.getByRole('button', { name: 'Schließen' }));
+  // The id and the icon of PatternFly's own button
+  const x = screen.getByRole('button', { name: 'Schließen' });
+  expect(x.getAttribute('data-ouia-component-id')).toMatch(/-ModalBoxCloseButton$/);
+  await userEvent.click(x);
   await userEvent.keyboard('{Escape}');
   expect(onClose).toHaveBeenCalledTimes(2);
+});
+
+it('says what kind of alert it is in the language of the page', async () => {
+  render(<Alert variant="info" title="Titel" isInline />);
+  await act(() => i18n.changeLanguage('de'));
+  expect(screen.getByText('Meldung (Info):')).toBeInTheDocument();
 });

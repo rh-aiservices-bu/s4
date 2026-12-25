@@ -131,6 +131,12 @@
     "logIn": "Se connecter"
   },
   "appFrame": {
+    "read": "lue",
+    "mainNavigation": "Navigation principale",
+    "loggedOut": "Déconnecté",
+    "loggedOutMessage": "Vous avez été déconnecté.",
+    "noStorage": "Aucun stockage disponible",
+    "noStorageMessage": "Créez un bucket pour commencer",
     "notifications": "Notifications",
     "unread": "non lues",
     "closeNotifications": "Fermer les notifications",

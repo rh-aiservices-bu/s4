@@ -270,8 +270,10 @@
     "largeDownloadWarning": "Le téléchargement de fichiers volumineux peut échouer."
   },
   "aria": {
+    "breadcrumb": "Fil d'Ariane",
+    "selectFile": "Sélectionner le fichier {{name}}",
+    "selectFolder": "Sélectionner le dossier {{name}}",
     "selectAllRows": "Sélectionner toutes les lignes",
-    "selectRow": "Sélectionner la ligne {{number}}",
     "folder": "Dossier",
     "deleteFolder": "Supprimer le dossier {{name}}",
     "viewFile": "Afficher le fichier {{name}}",
@@ -283,7 +285,6 @@
     "filesPerPage": "Fichiers par page",
     "loadingFiles": "Chargement des fichiers",
     "select": "Sélectionner",
-    "selectAll": "Tout sélectionner",
     "actions": "Actions",
     "filesList": "Liste des fichiers",
     "typeToConfirm": "Saisissez le nom pour confirmer la suppression",
@@ -371,7 +372,6 @@
     },
     "connectionError": {
       "title": "Erreur de connexion",
-      "message": "Impossible d'établir la connexion pour le suivi de l'importation",
       "lost": "Connexion au flux de progression de l'importation perdue. Veuillez vérifier la file de transfert pour le statut."
     },
     "filesDeleted": {

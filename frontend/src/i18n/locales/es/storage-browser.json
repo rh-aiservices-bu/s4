@@ -270,8 +270,10 @@
     "largeDownloadWarning": "La descarga de archivos grandes puede fallar."
   },
   "aria": {
+    "breadcrumb": "Ruta de navegación",
+    "selectFile": "Seleccionar el archivo {{name}}",
+    "selectFolder": "Seleccionar la carpeta {{name}}",
     "selectAllRows": "Seleccionar todas las filas",
-    "selectRow": "Seleccionar la fila {{number}}",
     "folder": "Carpeta",
     "deleteFolder": "Eliminar la carpeta {{name}}",
     "viewFile": "Ver el archivo {{name}}",
@@ -283,7 +285,6 @@
     "filesPerPage": "Archivos por página",
     "loadingFiles": "Cargando archivos",
     "select": "Seleccionar",
-    "selectAll": "Seleccionar todo",
     "actions": "Acciones",
     "filesList": "Lista de archivos",
     "typeToConfirm": "Escriba el nombre para confirmar la eliminación",
@@ -371,7 +372,6 @@
     },
     "connectionError": {
       "title": "Error de conexión",
-      "message": "No se pudo establecer la conexión de progreso de importación",
       "lost": "Se perdió la conexión con el flujo de progreso de importación. Verifique la cola de transferencias para conocer el estado."
     },
     "filesDeleted": {

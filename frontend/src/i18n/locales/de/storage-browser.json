@@ -270,8 +270,10 @@
     "largeDownloadWarning": "Der Download großer Dateien kann fehlschlagen."
   },
   "aria": {
+    "breadcrumb": "Pfad",
+    "selectFile": "Datei {{name}} auswählen",
+    "selectFolder": "Ordner {{name}} auswählen",
     "selectAllRows": "Alle Zeilen auswählen",
-    "selectRow": "Zeile {{number}} auswählen",
     "folder": "Ordner",
     "deleteFolder": "Ordner {{name}} löschen",
     "viewFile": "Datei {{name}} anzeigen",
@@ -283,7 +285,6 @@
     "filesPerPage": "Dateien pro Seite",
     "loadingFiles": "Dateien werden geladen",
     "select": "Auswählen",
-    "selectAll": "Alle auswählen",
     "actions": "Aktionen",
     "filesList": "Dateiliste",
     "typeToConfirm": "Zum Bestätigen des Löschens den Namen eingeben",
@@ -371,7 +372,6 @@
     },
     "connectionError": {
       "title": "Verbindungsfehler",
-      "message": "Verbindung zum Import-Fortschritt konnte nicht hergestellt werden",
       "lost": "Verbindung zum Import-Fortschrittsstrom verloren. Bitte überprüfen Sie die Übertragungswarteschlange für den Status."
     },
     "filesDeleted": {
