@@ -778,6 +778,27 @@ describe('Object Routes', () => {
       expect(transferQueue.queueJob).not.toHaveBeenCalled();
     });
 
+    it.each([
+      ['hf_saved', 200],
+      ['', 400],
+    ])('takes the placeholder for the saved token "%s" (%i)', async (saved, status) => {
+      (getHFConfig as jest.Mock).mockReturnValueOnce(saved);
+      const response = await fastify.inject({
+        method: 'POST',
+        url: '/huggingface-import',
+        payload: { modelId: 'org/model', bucketName: 'models', hfToken: '***REDACTED***' },
+      });
+
+      expect(response.statusCode).toBe(status);
+      expect(JSON.stringify((axios.get as jest.Mock).mock.calls)).not.toContain('REDACTED');
+      if (status === 200) {
+        expect((axios.get as jest.Mock).mock.calls[0][1].headers).toEqual({ Authorization: `Bearer ${saved}` });
+      } else {
+        expect(response.json().error).toBe('InvalidHfToken');
+        expect(axios.get).not.toHaveBeenCalled();
+      }
+    });
+
     it('without filters queues every sibling file', async () => {
       const response = await fastify.inject({
         method: 'POST',

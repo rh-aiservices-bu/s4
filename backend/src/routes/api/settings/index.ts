@@ -19,6 +19,7 @@ import {
 } from '../../../utils/config';
 import { updateTransferQueueConcurrency } from '../../../utils/transferQueue';
 import { sanitizeErrorForLogging } from '../../../utils/errorLogging';
+import { REDACTED_SECRET, maskProxyUrl, resolveProxyUrl, resolveSecret } from '../../../utils/secretRedaction';
 import { HttpProxyAgent } from 'http-proxy-agent';
 import { HttpsProxyAgent } from 'https-proxy-agent';
 import { NodeHttpHandler } from '@aws-sdk/node-http-handler';
@@ -46,13 +47,28 @@ import { handleS3Error, handleError } from '../../../utils/errorHandler';
 import { HttpStatus } from '../../../utils/httpStatus';
 import { auditLogExtended, AuditEventType } from '../../../utils/auditLog';
 
-export const REDACTED_SECRET = '***REDACTED***';
+export { REDACTED_SECRET };
 
-const resolveSecretAccessKey = (submitted: string): string | null => {
-  if (submitted !== REDACTED_SECRET) return submitted; // real secret: use as given
-  const configured = getS3Config().secretAccessKey;
-  if (!configured || configured === REDACTED_SECRET) return null; // nothing usable to substitute
-  return configured;
+const resolveSecretAccessKey = (submitted: string): string | null =>
+  resolveSecret(submitted, getS3Config().secretAccessKey);
+
+const noSavedToken = {
+  error: 'InvalidHfToken',
+  message: 'No token is configured; provide a real hfToken instead of the redaction placeholder',
+};
+
+// Both proxies are compared with their own saved value
+const resolveProxyUrls = (submitted: ProxyConfigBody) => {
+  const saved = getProxyConfig();
+  const httpProxy = resolveProxyUrl(submitted.httpProxy, saved.httpProxy);
+  const httpsProxy = resolveProxyUrl(submitted.httpsProxy, saved.httpsProxy);
+  if (httpProxy !== null && httpsProxy !== null) return { httpProxy, httpsProxy };
+
+  const fields = [httpProxy === null && 'HTTP proxy', httpsProxy === null && 'HTTPS proxy'].filter(Boolean);
+  return {
+    error: 'InvalidProxyCredentials',
+    message: `${fields.join(' and ')}: enter the password again. The saved password is only kept while the scheme, user name, host and port stay the same.`,
+  };
 };
 
 export default async (fastify: FastifyInstance): Promise<void> => {
@@ -183,9 +199,8 @@ export default async (fastify: FastifyInstance): Promise<void> => {
   // Retrieve Hugging Face settings
   fastify.get('/huggingface', async (req: FastifyRequest, reply: FastifyReply) => {
     logAccess(req);
-    const hfToken = getHFConfig();
     const settings = {
-      hfToken: hfToken,
+      hfToken: getHFConfig() ? REDACTED_SECRET : '',
     };
     reply.send({ settings });
   });
@@ -193,7 +208,10 @@ export default async (fastify: FastifyInstance): Promise<void> => {
   // Update Hugging Face settings
   fastify.put<{ Body: HFConfigBody }>('/huggingface', { schema: updateHFConfigSchema }, async (req, reply) => {
     logAccess(req);
-    const { hfToken } = req.body;
+    const hfToken = resolveSecret(req.body.hfToken, getHFConfig());
+    if (hfToken === null) {
+      return reply.code(HttpStatus.BAD_REQUEST).send(noSavedToken);
+    }
     try {
       updateHFConfig(hfToken);
 
@@ -231,7 +249,10 @@ export default async (fastify: FastifyInstance): Promise<void> => {
   // Test Hugging Face connection
   fastify.post<{ Body: HFConfigBody }>('/test-huggingface', { schema: testHFConfigSchema }, async (req, reply) => {
     logAccess(req);
-    const { hfToken } = req.body;
+    const hfToken = resolveSecret(req.body.hfToken, getHFConfig());
+    if (hfToken === null) {
+      return reply.code(HttpStatus.BAD_REQUEST).send(noSavedToken);
+    }
     try {
       const { httpsProxy } = getProxyConfig();
       const axiosOptions: AxiosRequestConfig = {
@@ -342,8 +363,8 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     logAccess(req);
     const { httpProxy, httpsProxy } = getProxyConfig();
     const settings = {
-      httpProxy: httpProxy,
-      httpsProxy: httpsProxy,
+      httpProxy: maskProxyUrl(httpProxy),
+      httpsProxy: maskProxyUrl(httpsProxy),
     };
     reply.send({ settings });
   });
@@ -351,7 +372,11 @@ export default async (fastify: FastifyInstance): Promise<void> => {
   // Update proxy settings
   fastify.put<{ Body: ProxyConfigBody }>('/proxy', { schema: updateProxyConfigSchema }, async (req, reply) => {
     logAccess(req);
-    const { httpProxy, httpsProxy } = req.body;
+    const resolved = resolveProxyUrls(req.body);
+    if ('error' in resolved) {
+      return reply.code(HttpStatus.BAD_REQUEST).send(resolved);
+    }
+    const { httpProxy, httpsProxy } = resolved;
     try {
       updateProxyConfig(httpProxy, httpsProxy);
       // Reinitialize the S3 client to apply new proxy settings
@@ -379,19 +404,32 @@ export default async (fastify: FastifyInstance): Promise<void> => {
   // Test proxy connection
   fastify.post<{ Body: TestProxyConfigBody }>('/test-proxy', { schema: testProxyConfigSchema }, async (req, reply) => {
     logAccess(req);
-    const { httpProxy, httpsProxy, testUrl } = req.body;
+    const { testUrl } = req.body;
+    // Parsed here: an unhandled parse error would log the submitted value
+    let url: URL;
+    try {
+      url = new URL(testUrl);
+    } catch {
+      return reply
+        .code(HttpStatus.BAD_REQUEST)
+        .send({ error: 'InvalidTestUrl', message: 'testUrl is not a valid URL' });
+    }
+    const resolved = resolveProxyUrls(req.body);
+    if ('error' in resolved) {
+      return reply.code(HttpStatus.BAD_REQUEST).send(resolved);
+    }
+    const { httpProxy, httpsProxy } = resolved;
     req.log.info(
       {
         httpProxy: httpProxy ? '[REDACTED]' : 'none',
         httpsProxy: httpsProxy ? '[REDACTED]' : 'none',
-        testUrlHost: testUrl ? new URL(testUrl).host : 'none',
+        testUrlHost: url.host,
       },
       'Testing proxy connection',
     );
     let httpAgentInstance;
     let httpsAgentInstance;
     try {
-      const url = new URL(testUrl);
       if (url.protocol === 'https:') {
         if (httpsProxy) {
           httpsAgentInstance = new HttpsProxyAgent(httpsProxy);

@@ -171,7 +171,8 @@ const createRequestHandler = (): NodeHttpHandler => {
     try {
       agentConfig.httpAgent = new HttpProxyAgent<string>(httpProxy);
     } catch (e) {
-      logger.error({ error: e }, 'Failed to create HttpProxyAgent');
+      // Message only: the error object of an invalid URL carries the URL, password included
+      logger.error({ error: e instanceof Error ? e.message : String(e) }, 'Failed to create HttpProxyAgent');
     }
   } else {
     agentConfig.httpAgent = new http.Agent(agentOptions);
@@ -182,7 +183,8 @@ const createRequestHandler = (): NodeHttpHandler => {
     try {
       agentConfig.httpsAgent = new HttpsProxyAgent<string>(httpsProxy);
     } catch (e) {
-      logger.error({ error: e }, 'Failed to create HttpsProxyAgent');
+      // Message only: the error object of an invalid URL carries the URL, password included
+      logger.error({ error: e instanceof Error ? e.message : String(e) }, 'Failed to create HttpsProxyAgent');
     }
   } else {
     agentConfig.httpsAgent = new https.Agent(agentOptions);

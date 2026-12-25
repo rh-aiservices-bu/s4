@@ -342,9 +342,12 @@ Import a model from HuggingFace Hub to S3 or local storage, optionally selecting
 | `prefix`          | string               | no (`s3` only)      | Key prefix inside the bucket                                                 |
 | `localLocationId` | string               | for `local`         | Local storage location ID                                                    |
 | `localPath`       | string               | for `local`         | Path inside the local location                                               |
-| `hfToken`         | string               | no                  | Token for private/gated models; falls back to the configured HuggingFace token |
+| `hfToken`         | string               | no                  | Token for private/gated models. Omit it to use the saved HuggingFace token |
 | `include`         | string[]             | no                  | Up to 100 glob patterns; only matching files are downloaded                  |
 | `exclude`         | string[]             | no                  | Up to 100 glob patterns; matching files are dropped (wins over `include`)     |
+
+`***REDACTED***`, which the [Settings API](settings.md) returns in place of a saved token, also
+stands for that token here. With none saved it fails with `400 InvalidHfToken`.
 
 **Pattern selection rules**:
 

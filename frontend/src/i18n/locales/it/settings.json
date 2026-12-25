@@ -73,6 +73,16 @@
     "save": "Salva impostazioni proxy",
     "test": "Testa connessione",
     "testSuccess": "Test di connessione proxy superato!",
-    "saved": "Impostazioni proxy salvate con successo!"
+    "saved": "Impostazioni proxy salvate con successo!",
+    "maskedHelper": "La password salvata è nascosta. Lascia ***REDACTED*** per mantenerla. Se modifichi lo schema, il nome utente, l’host o la porta, inserisci di nuovo la password.",
+    "hiddenHelper": "Il valore salvato è nascosto. Lascialo invariato per mantenerlo oppure sostituisci l’intero valore."
+  },
+  "secret": {
+    "savedPlaceholder": "Salvato",
+    "savedHelper": "Il valore salvato non viene mostrato. Lascia il campo vuoto per mantenerlo.",
+    "replaceHelper": "Il valore salvato verrà sostituito al salvataggio.",
+    "removeHelper": "Il valore salvato verrà rimosso al salvataggio.",
+    "remove": "Rimuovi il token salvato",
+    "keep": "Mantieni il token salvato"
   }
 }

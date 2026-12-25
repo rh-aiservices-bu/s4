@@ -18,6 +18,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - upgrade;
   - replace the saved Hugging Face token and any credentials in the proxy URLs, which were returned unmasked;
   - check the S3 and proxy settings, notifications and buckets for unexpected changes.
+- **Saved secrets are no longer returned by the settings API** (breaking for API clients that
+  read them). `GET /api/settings/huggingface` returns `***REDACTED***` instead of the token,
+  and `GET /api/settings/proxy` replaces the password in a proxy URL (or a user name given
+  without a password) with the same placeholder. The update and test endpoints accept the
+  placeholder to keep the saved value, and so does the `hfToken` of the Hugging Face import. A
+  saved proxy password is only reused while the scheme, user name, host and port are unchanged.
+  A proxy URL that cannot be parsed is no longer written to the log, and the Settings page no
+  longer offers to reveal a saved value.
 
 ### Added
 

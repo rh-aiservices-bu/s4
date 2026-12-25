@@ -23,6 +23,7 @@ import { promises as fs, createWriteStream } from 'fs';
 import path from 'path';
 import { base64Decode } from '../../../utils/encoding';
 import { getHFConfig, getProxyConfig, getS3Config } from '../../../utils/config';
+import { resolveSecret } from '../../../utils/secretRedaction';
 import { logAccess } from '../../../utils/logAccess';
 import { validatePath, SecurityError } from '../../../utils/localStorage';
 import { logMemory } from '../../../utils/memoryProfiler';
@@ -987,8 +988,15 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         exclude,
       } = body;
 
-      // Use HF token from request or fall back to configured token
-      const hfToken = requestHfToken || getHFConfig();
+      // Use HF token from request or fall back to configured token. The placeholder that the
+      // settings API returns in place of the token means the configured one too.
+      const hfToken = requestHfToken ? resolveSecret(requestHfToken, getHFConfig()) : getHFConfig();
+      if (hfToken === null) {
+        return reply.code(HttpStatus.BAD_REQUEST).send({
+          error: 'InvalidHfToken',
+          message: 'No token is configured; provide a real hfToken instead of the redaction placeholder',
+        });
+      }
 
       // Validate include/exclude glob pattern lists
       for (const [field, patterns] of [

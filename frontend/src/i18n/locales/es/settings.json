@@ -73,6 +73,16 @@
     "save": "Guardar configuración de proxy",
     "test": "Probar conexión",
     "testSuccess": "¡La prueba de conexión del proxy fue exitosa!",
-    "saved": "¡La configuración de proxy se guardó correctamente!"
+    "saved": "¡La configuración de proxy se guardó correctamente!",
+    "maskedHelper": "La contraseña guardada está oculta. Deje ***REDACTED*** para conservarla. Si cambia el esquema, el usuario, el host o el puerto, vuelva a introducir la contraseña.",
+    "hiddenHelper": "El valor guardado está oculto. Déjelo como está para conservarlo o reemplace el valor completo."
+  },
+  "secret": {
+    "savedPlaceholder": "Guardado",
+    "savedHelper": "El valor guardado no se muestra. Deje el campo vacío para conservarlo.",
+    "replaceHelper": "El valor guardado se reemplazará al guardar.",
+    "removeHelper": "El valor guardado se eliminará al guardar.",
+    "remove": "Eliminar el token guardado",
+    "keep": "Conservar el token guardado"
   }
 }

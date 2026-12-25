@@ -337,10 +337,10 @@ Rate limits are hardcoded and stored in-memory. Exceeded limits return HTTP 429 
   - `GET /settings/s3` - Get S3 settings
   - `PUT /settings/s3` - Update S3 settings
   - `POST /settings/test-s3` - Test S3 connection
-  - `GET /settings/huggingface` - Get HuggingFace token
+  - `GET /settings/huggingface` - Check whether a HuggingFace token is saved (token not returned)
   - `PUT /settings/huggingface` - Update HuggingFace token
   - `POST /settings/test-huggingface` - Test HuggingFace connection
-  - `GET /settings/proxy` - Get proxy settings
+  - `GET /settings/proxy` - Get proxy settings (credentials masked)
   - `PUT /settings/proxy` - Update proxy settings
   - `POST /settings/test-proxy` - Test proxy connection
   - `GET /settings/max-concurrent-transfers` - Get concurrency limit

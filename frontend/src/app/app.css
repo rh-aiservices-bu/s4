@@ -207,6 +207,14 @@ body,
   width: var(--s4-form-width-half);
 }
 
+/* On phones a quarter or half of the screen is too narrow to read a value */
+@media (max-width: 48rem) {
+  .form-settings,
+  .form-settings-long {
+    width: 100%;
+  }
+}
+
 .form-settings-submit {
   width: var(--s4-form-input-width);
 }

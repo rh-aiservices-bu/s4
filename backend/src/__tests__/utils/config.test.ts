@@ -1,3 +1,4 @@
+import { inspect } from 'util';
 import {
   getLocalStoragePaths,
   getMaxFileSizeGB,
@@ -441,6 +442,22 @@ describe('Configuration', () => {
 
       process.env.LOCAL_STORAGE_PATHS = originalValue;
       jest.resetModules();
+    });
+  });
+
+  describe('Invalid proxy URL', () => {
+    it('does not write the URL, which may hold a password, to the log', () => {
+      const spy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      try {
+        updateProxyConfig('http://user:http-pw@[bad', 'http://user:https-pw@[bad');
+        updateS3Config('key', 'secret', 'us-east-1', 'http://localhost:7480', '');
+        expect(spy).toHaveBeenCalled();
+        // util.inspect, unlike JSON.stringify, shows the `input` property of a URL error
+        expect(inspect(spy.mock.calls, { depth: null })).not.toMatch(/http-pw|https-pw/);
+      } finally {
+        updateProxyConfig('', '');
+        spy.mockRestore();
+      }
     });
   });
 });
