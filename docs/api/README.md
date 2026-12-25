@@ -121,15 +121,23 @@ S4 uses Base64 encoding for object keys and file paths in URLs to handle special
 
 ### Encoding Format
 
-**URL-safe Base64**:
+Use **URL-safe Base64** of the UTF-8 name: `-` and `_` instead of `+` and `/`, without padding. It works for every name.
+
+```bash
+# The base64 command wraps long output, so the newlines are removed along with the padding
+encoded=$(printf '%s' "$name" | base64 | tr '+/' '-_' | tr -d '=\n')
+```
 
 ```javascript
-// Encode
-const encoded = btoa(str).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+// Node.js
+const encoded = Buffer.from(name, 'utf8').toString('base64url');
 
-// Decode
-const decoded = atob(encoded.replace(/-/g, '+').replace(/_/g, '/'));
+// Browser (btoa alone fails on, or garbles, non-Latin names)
+const bytes = String.fromCharCode(...new TextEncoder().encode(name));
+const encoded = btoa(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
 ```
+
+Standard Base64 is accepted too, but send `/` as `%2F`: a raw `/` splits the path. The `/api/objects` routes answer such a request with `404`. (The `/api/local` routes do accept it.)
 
 **Example**:
 
@@ -256,7 +264,7 @@ eventSource.onerror = () => {
 | 400  | Bad Request           | Invalid request parameters               |
 | 401  | Unauthorized          | Authentication required or invalid token |
 | 403  | Forbidden             | Insufficient permissions                 |
-| 404  | Not Found             | Resource not found                       |
+| 404  | Not Found             | Resource or API address not found        |
 | 409  | Conflict              | Resource already exists                  |
 | 413  | Payload Too Large     | File exceeds size limit                  |
 | 429  | Too Many Requests     | Rate limit exceeded                      |

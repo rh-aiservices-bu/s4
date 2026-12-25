@@ -117,6 +117,24 @@ Upgrading from 0.4.x or 0.5.0: read
 - A local file that grows while it is downloaded no longer sends more data than announced.
 - Downloading or viewing a local file above `MAX_FILE_SIZE_GB` returns `413` instead of `500`.
 - **Backup documentation**: the documented volume backup (`alpine tar`) did not keep the extended attributes where bucket and object metadata is stored, so no bucket is listed after a restore. **Make new backups** with the [corrected commands](docs/deployment/docker.md#volume-backup). For old archives, see [what can be recovered](docs/deployment/docker.md#backups-made-with-the-old-command).
+- **Uploads from the web UI could be reported as successful without being stored**, when the file or
+  folder name was, mostly, in a non-Latin script or contained a `?`. S3 and local storage were both
+  affected, and so were viewing, downloading, deleting, tags, details and opening folders for such
+  names. **Check that files uploaded from the web UI with such names are really there**, and upload
+  the missing ones again.
+- Folders with non-Latin names list their contents.
+- The next page of a bucket listing failed with `400 InvalidContinuationToken` when the page before it
+  ended on a name with a space, an accent, or other characters outside a small ASCII set, so the files
+  after it could not be reached.
+- **Local storage read `%` followed by two hex digits in a name as an encoded character**: `a%20b.txt`
+  was not found, or viewing, downloading or deleting it reached `a b.txt` instead. Names are now taken
+  as they are.
+- Local files and folders whose names use decomposed Unicode (as made by macOS) are found under that
+  name, and folders with such names can be uploaded.
+- Unknown addresses under `/api` answer `404` with a JSON error, for every method, instead of the web
+  page with status `200`. API clients that send standard Base64 must encode `/` as `%2F`, or use URL-safe
+  Base64.
+- Object keys up to the S3 limit of 1024 bytes fit in an address.
 
 ## [0.5.0] - 2026-12-20
 

@@ -7,10 +7,13 @@
  */
 
 /**
- * Encodes a string to base64, supporting full Unicode (UTF-8) characters
+ * Encodes a string to URL-safe base64, supporting full Unicode (UTF-8) characters
+ *
+ * The result goes into URL paths, so it uses `-` and `_` instead of `+` and `/`, without
+ * padding (RFC 4648 section 5): a `/` would split the path, and the request would miss its route.
  *
  * @param str - The string to encode (can contain any Unicode characters)
- * @returns Base64-encoded string
+ * @returns URL-safe base64 string without padding
  *
  * @example
  * base64Encode("Capture d'écran.png") // Works with accented characters
@@ -29,11 +32,11 @@ export function base64Encode(str: string): string {
   }
 
   // Now we can safely use btoa on the binary string
-  return btoa(binaryString);
+  return btoa(binaryString).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 /**
- * Decodes a base64 string to its original Unicode string
+ * Decodes a base64 string (URL-safe or standard) to its original Unicode string
  *
  * @param base64Str - The base64-encoded string to decode
  * @returns Decoded Unicode string
@@ -45,7 +48,7 @@ export function base64Encode(str: string): string {
 export function base64Decode(base64Str: string): string {
   try {
     // Decode base64 to binary string
-    const binaryString = atob(base64Str);
+    const binaryString = atob(base64Str.replace(/-/g, '+').replace(/_/g, '/'));
 
     // Convert binary string to byte array
     const bytes = new Uint8Array(binaryString.length);

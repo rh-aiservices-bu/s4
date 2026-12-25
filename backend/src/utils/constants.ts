@@ -47,3 +47,6 @@ export const ENABLE_MEMORY_PROFILER = process.env.ENABLE_MEMORY_PROFILER === 'tr
  * Defaults to empty string for root deployment.
  */
 export const NB_PREFIX = normalizePathPrefix(process.env.NB_PREFIX);
+
+// Longest URL parameter the router accepts: a 1024-byte object key is 1368 characters of base64
+export const MAX_PARAM_LENGTH = 2048;

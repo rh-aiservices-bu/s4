@@ -15,7 +15,7 @@ curl -X POST http://localhost:5000/api/buckets \
   -d '{"bucketName": "my-data"}'
 
 # 2. Upload file
-key=$(echo -n "datasets/train.csv" | base64 | tr '+/' '-_' | tr -d '=')
+key=$(echo -n "datasets/train.csv" | base64 | tr '+/' '-_' | tr -d '=\n')
 curl -X POST "http://localhost:5000/api/objects/upload/my-data/$key" \
   -H "Authorization: Bearer $TOKEN" \
   -F "file=@train.csv"
@@ -209,7 +209,7 @@ BUCKET="my-bucket"
 FILES=("file1.txt" "file2.txt" "file3.txt")
 
 for file in "${FILES[@]}"; do
-  key=$(echo -n "$file" | base64 | tr '+/' '-_' | tr -d '=')
+  key=$(echo -n "$file" | base64 | tr '+/' '-_' | tr -d '=\n')
   curl -X DELETE "http://localhost:5000/api/objects/$BUCKET/$key" \
     -H "Authorization: Bearer $TOKEN"
 done

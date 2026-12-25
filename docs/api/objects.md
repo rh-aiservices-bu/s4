@@ -5,12 +5,13 @@ Manage S3 objects: upload, download, list, delete, and view operations.
 ## Base64 Encoding
 
 All object keys and paths in URLs **must be Base64-encoded** to safely handle special characters (slashes, spaces, etc.).
+Use URL-safe Base64; see [Base64 URL Encoding](./README.md#base64-url-encoding).
 
 **Encoding**:
 
 ```bash
 # Linux/macOS
-echo -n "models/llama-2-7b/config.json" | base64 | tr '+/' '-_' | tr -d '='
+echo -n "models/llama-2-7b/config.json" | base64 | tr '+/' '-_' | tr -d '=\n'
 
 # Result: bW9kZWxzL2xsYW1hLTItN2IvY29uZmlnLmpzb24
 ```
@@ -52,7 +53,7 @@ curl "http://localhost:5000/api/objects/my-bucket" \
   -H "Authorization: Bearer $TOKEN"
 
 # List with prefix (encoded)
-prefix=$(echo -n "models/" | base64 | tr '+/' '-_' | tr -d '=')
+prefix=$(echo -n "models/" | base64 | tr '+/' '-_' | tr -d '=\n')
 curl "http://localhost:5000/api/objects/my-bucket/$prefix" \
   -H "Authorization: Bearer $TOKEN"
 
@@ -119,7 +120,7 @@ Upload a file to S3 with streaming support and real-time progress.
 
 ```bash
 # Upload file
-key=$(echo -n "models/config.json" | base64 | tr '+/' '-_' | tr -d '=')
+key=$(echo -n "models/config.json" | base64 | tr '+/' '-_' | tr -d '=\n')
 curl -X POST "http://localhost:5000/api/objects/upload/my-bucket/$key" \
   -H "Authorization: Bearer $TOKEN" \
   -F "file=@config.json"
@@ -199,7 +200,7 @@ Download an object from S3 with streaming support.
 **Request**:
 
 ```bash
-key=$(echo -n "models/config.json" | base64 | tr '+/' '-_' | tr -d '=')
+key=$(echo -n "models/config.json" | base64 | tr '+/' '-_' | tr -d '=\n')
 curl "http://localhost:5000/api/objects/download/my-bucket/$key" \
   -H "Authorization: Bearer $TOKEN" \
   -o downloaded.json
@@ -256,12 +257,12 @@ starting with a dot at the bucket root and objects added meanwhile may remain; e
 
 ```bash
 # Delete single object
-key=$(echo -n "models/config.json" | base64 | tr '+/' '-_' | tr -d '=')
+key=$(echo -n "models/config.json" | base64 | tr '+/' '-_' | tr -d '=\n')
 curl -X DELETE "http://localhost:5000/api/objects/my-bucket/$key" \
   -H "Authorization: Bearer $TOKEN"
 
 # Delete folder (note the final slash)
-prefix=$(echo -n "models/old/" | base64 | tr '+/' '-_' | tr -d '=')
+prefix=$(echo -n "models/old/" | base64 | tr '+/' '-_' | tr -d '=\n')
 curl -X DELETE "http://localhost:5000/api/objects/my-bucket/$prefix" \
   -H "Authorization: Bearer $TOKEN"
 ```
@@ -304,7 +305,7 @@ Get object metadata and content preview.
 **Request**:
 
 ```bash
-key=$(echo -n "models/config.json" | base64 | tr '+/' '-_' | tr -d '=')
+key=$(echo -n "models/config.json" | base64 | tr '+/' '-_' | tr -d '=\n')
 curl "http://localhost:5000/api/objects/view/my-bucket/$key" \
   -H "Authorization: Bearer $TOKEN"
 ```
@@ -513,7 +514,7 @@ await uploadPromise;
 
 ```bash
 # Stream download to file
-key=$(echo -n "models/weights.bin" | base64 | tr '+/' '-_' | tr -d '=')
+key=$(echo -n "models/weights.bin" | base64 | tr '+/' '-_' | tr -d '=\n')
 curl "http://localhost:5000/api/objects/download/my-bucket/$key" \
   -H "Authorization: Bearer $TOKEN" \
   -o weights.bin
@@ -523,7 +524,7 @@ curl "http://localhost:5000/api/objects/download/my-bucket/$key" \
 
 ```bash
 # Delete all objects in "old-models/" prefix
-prefix=$(echo -n "old-models/" | base64 | tr '+/' '-_' | tr -d '=')
+prefix=$(echo -n "old-models/" | base64 | tr '+/' '-_' | tr -d '=\n')
 curl -X DELETE "http://localhost:5000/api/objects/my-bucket/$prefix" \
   -H "Authorization: Bearer $TOKEN"
 ```

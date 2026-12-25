@@ -103,6 +103,27 @@ export async function publishNewFile(tempPath: string, filePath: string): Promis
 }
 
 /**
+ * The parts of a path as they are spelled on disk. macOS writes decomposed Unicode, so a part
+ * that names an existing entry is kept as it is; any other part is put in NFC.
+ *
+ * @param basePath - Directory the path is relative to
+ * @param relativePath - Normalized path, already checked not to leave basePath
+ */
+async function nameOnDisk(basePath: string, relativePath: string): Promise<string> {
+  const parts = relativePath.split(path.sep);
+  for (let i = 0; i < parts.length; i++) {
+    const composed = parts[i].normalize('NFC');
+    if (composed === parts[i]) continue;
+    try {
+      await fs.lstat(path.join(basePath, ...parts.slice(0, i + 1)));
+    } catch (_error) {
+      parts[i] = composed;
+    }
+  }
+  return parts.join(path.sep);
+}
+
+/**
  * Validate and resolve a path within a storage location
  *
  * SECURITY: This function prevents directory traversal attacks
@@ -131,18 +152,22 @@ export async function validatePath(locationId: string, relativePath = ''): Promi
 
   const basePath = allowedPaths[index];
 
-  // 3. Security: Decode URL-encoded characters to prevent encoded traversal attacks
+  // 3. Security: refuse a path that would be a traversal if URL-decoded. Only a check: the path
+  // is a file name, not a URL, and a "%20" in it means those three characters.
   let decodedPath = relativePath;
   try {
     decodedPath = decodeURIComponent(relativePath);
   } catch (_error) {
-    // If decoding fails, use original (better safe than sorry)
-    decodedPath = relativePath;
+    // Not valid percent-encoding: nothing to unmask
+  }
+  const unmasked = path.normalize(decodedPath.normalize('NFC'));
+  if (decodedPath !== relativePath && (path.isAbsolute(unmasked) || unmasked.split(path.sep)[0] === '..')) {
+    throw new SecurityError(`Path escapes allowed directory: ${relativePath}`);
   }
 
   // 4. Security: Normalize Unicode to prevent Unicode normalization attacks
   // Convert Unicode characters like \u002e (.) and \u002f (/) to their canonical form
-  const normalizedUnicode = decodedPath.normalize('NFC');
+  const normalizedUnicode = relativePath.normalize('NFC');
 
   // 5. Security: Reject backslashes (Windows-style paths on Linux)
   if (normalizedUnicode.includes('\\')) {
@@ -172,14 +197,17 @@ export async function validatePath(locationId: string, relativePath = ''): Promi
     throw new SecurityError(`Path escapes allowed directory: ${relativePath}`);
   }
 
-  // 10. Resolve symlinks
+  // 10. An existing entry with exactly this name comes before its NFC form
+  const targetPath = path.join(normalizedBase, await nameOnDisk(normalizedBase, path.normalize(relativePath || '.')));
+
+  // 11. Resolve symlinks
   let resolvedPath: string;
   try {
-    resolvedPath = await fs.realpath(joinedPath);
+    resolvedPath = await fs.realpath(targetPath);
   } catch (error: any) {
     // If path doesn't exist yet (e.g., for creation), check parent
     if (error.code === 'ENOENT') {
-      const parentPath = path.dirname(joinedPath);
+      const parentPath = path.dirname(targetPath);
       try {
         const resolvedParent = await fs.realpath(parentPath);
         // Verify parent is within bounds
@@ -187,7 +215,7 @@ export async function validatePath(locationId: string, relativePath = ''): Promi
           throw new SecurityError(`Path escapes allowed directory: ${relativePath}`);
         }
         // Return the non-existent path (validated via parent)
-        return path.join(resolvedParent, path.basename(joinedPath));
+        return path.join(resolvedParent, path.basename(targetPath));
       } catch (_parentError: any) {
         // If parent resolution also fails, it might be a traversal attempt
         // Check if the requested path is trying to escape

@@ -265,7 +265,7 @@ The S3 API routes answer `RelativeObjectName` when an object key is exactly `.` 
 | Field           | Value                                                       |
 | --------------- | ----------------------------------------------------------- |
 | **HTTP Status** | 400 Bad Request                                             |
-| **Cause**       | The pagination token is invalid or has expired              |
+| **Cause**       | The pagination token is empty, too long or has expired      |
 | **Resolution**  | Start a new listing operation without a continuation token. |
 
 ---
