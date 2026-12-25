@@ -92,6 +92,16 @@ describe('Local storage upload', () => {
     20000,
   );
 
+  it.each(['files', 'download', 'view'])('answers HEAD on the root of a location as GET does (%s)', async (route) => {
+    const url = `/api/local/${route}/local-0/`;
+
+    const get = await app.inject({ method: 'GET', url });
+    const head = await app.inject({ method: 'HEAD', url });
+
+    expect(head.statusCode).toBe(get.statusCode);
+    expect(get.statusCode).toBe(route === 'files' ? 200 : 400);
+  });
+
   it.each([
     ['just over 1 MiB', MiB + 1],
     ['exactly at the limit', LIMIT],

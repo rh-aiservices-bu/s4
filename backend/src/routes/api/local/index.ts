@@ -285,8 +285,10 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       return;
     }
     const route = req.routeOptions.url ?? '';
+    // HEAD runs the GET route, so it takes the same paths
     const rootAllowed =
-      (req.method === 'GET' && route.includes('/files/')) || (req.method === 'POST' && route.includes('/directories/'));
+      (['GET', 'HEAD'].includes(req.method) && route.includes('/files/')) ||
+      (req.method === 'POST' && route.includes('/directories/'));
     if (decodeName(encodedPath) === null && !(encodedPath === '' && rootAllowed)) {
       return reply
         .code(HttpStatus.BAD_REQUEST)
