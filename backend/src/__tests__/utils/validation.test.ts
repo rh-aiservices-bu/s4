@@ -293,6 +293,12 @@ describe('validateAndDecodePrefix', () => {
       });
     });
 
+    it('should accept dots within a folder name', () => {
+      for (const prefix of ['v1..2/', 'a/..b/', 'c../', '.../', 'wait..']) {
+        expect(validateAndDecodePrefix(btoa(prefix))).toEqual({ decoded: prefix, error: null });
+      }
+    });
+
     it('should reject null bytes', () => {
       const nullByteAttacks = ['test\0null', 'folder\0', '\0test'];
 

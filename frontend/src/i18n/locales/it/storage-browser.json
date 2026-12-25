@@ -111,8 +111,10 @@
     "success": "File caricato",
     "successMessage": "Il file \"{{fileName}}\" è stato caricato con successo.",
     "failed": "Upload del file non riuscito",
-    "abortError": "Errore nell'interruzione dell'upload",
-    "abortErrorMessage": "Impossibile interrompere il processo di upload.",
+    "cancelledLate": {
+      "title": "Upload annullato in ritardo",
+      "message": "\"{{fileName}}\" era già stato inviato, quindi potrebbe essere stato salvato. Controlla l'elenco dei file."
+    },
     "waiting": "In attesa"
   },
   "createFolder": {
@@ -186,9 +188,15 @@
     },
     "cleanup": {
       "title": "Importazione annullata – Pulire i file?",
-      "message": "L'importazione è stata annullata. I seguenti file sono stati scaricati:",
+      "message_one": "L'importazione è stata annullata. Ha aggiunto {{count}} file:",
+      "message_other": "L'importazione è stata annullata. Ha aggiunto {{count}} file:",
+      "nothingToDelete": "L'importazione è stata annullata. Non ha aggiunto alcun file, quindi non c'è nulla da eliminare.",
+      "replaced_one": "{{count}} file già presente è stato sostituito dal download. Viene conservato, perché il contenuto precedente non può essere ripristinato.",
+      "replaced_other": "{{count}} file già presenti sono stati sostituiti dai download. Vengono conservati, perché il contenuto precedente non può essere ripristinato.",
       "keepOrDelete": "Vuoi conservare o eliminare questi file?",
-      "deleteAll": "Elimina tutti i file scaricati",
+      "stillStopping": "Alcuni trasferimenti si stanno ancora arrestando, quindi possono ancora arrivare file. Controlla di nuovo prima di eliminare.",
+      "checkAgain": "Controlla di nuovo",
+      "deleteAll": "Elimina i file aggiunti",
       "keepFiles": "Conserva i file"
     }
   },
@@ -329,7 +337,10 @@
     },
     "filesDeleted": {
       "title": "File eliminati",
-      "message": "Tutti i file scaricati sono stati eliminati."
+      "message_one": "{{count}} file eliminato.",
+      "message_other": "{{count}} file eliminati.",
+      "kept_one": "{{count}} file è stato conservato perché ha sostituito un file o è stato modificato in seguito.",
+      "kept_other": "{{count}} file sono stati conservati perché hanno sostituito altri file o sono stati modificati in seguito."
     },
     "cleanupFailed": {
       "title": "Pulizia non riuscita",

@@ -138,7 +138,7 @@ export function validateContinuationToken(token: string | undefined): string | n
  * - Encoded form must be ≤ 2048 characters
  * - Must be valid base64, standard or URL-safe
  * - Decoded form must be ≤ 1024 characters
- * - Must not contain path traversal sequences (..)
+ * - No segment may be exactly `..` (names such as `v1..2` are ordinary folder names)
  * - Must not contain null bytes (\0)
  *
  * @param prefix - Base64-encoded prefix to validate and decode
@@ -170,7 +170,7 @@ export function validateAndDecodePrefix(prefix: string | undefined): {
   }
 
   // Check for path traversal and null bytes
-  if (decoded.includes('..') || decoded.includes('\0')) {
+  if (decoded.split('/').includes('..') || decoded.includes('\0')) {
     return { decoded: '', error: 'Prefix contains invalid characters.' };
   }
 

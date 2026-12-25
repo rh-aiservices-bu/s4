@@ -70,7 +70,7 @@ npm test -- StorageBrowser.test.tsx
 
 ### Integration Tests
 
-The notification tests run against the real RGW image and check the webhook bodies it delivers:
+The integration tests run against the real RGW image. They check the webhook bodies it delivers, and that listings stay complete after many multipart uploads:
 
 ```bash
 make test-integration            # or: cd backend && npm run test:integration

@@ -9,7 +9,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import StorageBrowser from '@app/components/StorageBrowser/StorageBrowser';
 import { storageService } from '@app/services/storageService';
 import apiClient from '@app/utils/apiClient';
-import { notifyWarning } from '@app/utils/notifications';
+import { notifyInfo, notifyWarning } from '@app/utils/notifications';
 import { createAuthenticatedEventSource } from '@app/utils/sseTickets';
 
 jest.mock('@app/services/storageService', () => ({
@@ -104,6 +104,26 @@ describe.each(['s3', 'local'] as const)('uploading to %s storage', (type) => {
     expect(notifyWarning).not.toHaveBeenCalled();
     expect(apiClient.get).not.toHaveBeenCalledWith('/objects/abort-upload', expect.anything());
     expect(createAuthenticatedEventSource).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['part of the file', 40, false],
+    ['the whole file', 100, true],
+  ])('reloads the list when cancelled after %s was sent', async (_label, percent, mayBeStored) => {
+    service.uploadFile.mockImplementation(async (_location, _path, _file, options) => {
+      options?.onProgress?.(percent);
+      await new Promise(() => undefined);
+    });
+    const dialog = await open(type, 'Upload Single File');
+    await userEvent.upload(fileInput(dialog), file('big.bin'));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Upload' }));
+    await waitFor(() => expect(service.uploadFile).toHaveBeenCalled());
+    const listed = service.listFiles.mock.calls.length;
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => expect(service.listFiles.mock.calls.length).toBeGreaterThan(listed));
+    expect(jest.mocked(notifyInfo).mock.calls.length > 0).toBe(mayBeStored);
   });
 });
 

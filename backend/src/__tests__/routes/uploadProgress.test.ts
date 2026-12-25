@@ -11,6 +11,7 @@ import {
   CreateMultipartUploadCommand,
   PutObjectCommand,
   S3Client,
+  S3ServiceException,
   UploadPartCommand,
 } from '@aws-sdk/client-s3';
 import { mockClient } from 'aws-sdk-client-mock';
@@ -81,6 +82,9 @@ afterEach(() => jest.useRealTimers());
 
 const encode = (name: string) => Buffer.from(name).toString('base64url');
 
+const refusal = () =>
+  new S3ServiceException({ name: 'AccessDenied', $fault: 'client', $metadata: { httpStatusCode: 403, attempts: 1 } });
+
 /** A promise and the function that settles it */
 const gate = () => {
   let open: () => void = () => undefined;
@@ -110,7 +114,7 @@ const send = (url: string, content: Buffer, withheld = 0) => {
     });
     request.on('error', () => resolve('left'));
   });
-  if (withheld) request.write(body.subarray(0, content.length));
+  if (withheld) request.write(body.subarray(0, body.length - `\r\n--${boundary}--\r\n`.length));
   else request.end(body);
   return { answer, leave: () => request.destroy() };
 };
@@ -162,10 +166,17 @@ describe('upload progress streams', () => {
   });
 
   it('ends the stream of a failed upload', async () => {
-    s3Mock.on(PutObjectCommand).rejects(new Error('boom'));
+    s3Mock.on(PutObjectCommand).rejects(refusal());
     fakeTimers();
-    expect(await upload('broken').answer).toBe(500);
+    expect(await upload('broken').answer).toBe(403);
     expect(await readStream('broken', 1000)).toEqual(['failed']);
+  });
+
+  it('does not claim a failure when the storage never answered', async () => {
+    s3Mock.on(PutObjectCommand).rejects(new Error('socket hang up'));
+    fakeTimers();
+    expect(await upload('cut off').answer).toBe(500);
+    expect(await readStream('cut off', 1000)).toEqual(['unknown']);
   });
 
   it('forgets an outcome that no one asked for', async () => {
@@ -177,22 +188,134 @@ describe('upload progress streams', () => {
 });
 
 describe('cancelling an upload', () => {
-  it('through the abort route stops the uploads of that key only', async () => {
+  const abort = (name: string, encodedKey = encode(name)) => app.inject(`/api/objects/abort-upload/${encodedKey}`);
+
+  it('through the abort route stops the uploads of that key only, however it is encoded', async () => {
+    // Both wait for the rest of their file
+    const first = upload('first?', Buffer.from('content'), 1024);
+    const second = upload('second', Buffer.from('content'));
+    expect(await second.answer).toBe(200);
+    const puts = s3Mock.commandCalls(PutObjectCommand).length;
+
+    // eslint-disable-next-line no-restricted-syntax -- the other base64 form is what is under test
+    const standard = encodeURIComponent(Buffer.from('first?').toString('base64'));
+    // Time for the server to take the request
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect((await abort('first?', standard)).json()).toEqual({ message: 'Upload aborted' });
+    expect(await first.answer).toBe(499);
+    expect(s3Mock.commandCalls(PutObjectCommand)).toHaveLength(puts);
+    first.leave();
+  });
+
+  it('through the abort route finds an upload whose file has yet to arrive', async () => {
+    const request = httpRequest({
+      port,
+      host: '127.0.0.1',
+      method: 'POST',
+      path: `/api/objects/upload/bucket/${encode('headers only')}`,
+      headers: { 'content-type': 'multipart/form-data; boundary=b' },
+    });
+    const answer = new Promise<number | undefined>((resolve) =>
+      request.on('response', (response) => resolve(response.resume().statusCode)),
+    );
+    request.flushHeaders();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    expect((await abort('headers only')).json()).toEqual({ message: 'Upload aborted' });
+    request.end('--b\r\nContent-Disposition: form-data; name="file"; filename="a"\r\n\r\ncontent\r\n--b--\r\n');
+
+    expect(await answer).toBe(499);
+    expect(s3Mock.commandCalls(PutObjectCommand)).toHaveLength(0);
+  });
+
+  /** Holds the answer of a request that stores an object */
+  const heldPut = () => {
     const release = gate();
     s3Mock.on(PutObjectCommand).callsFake(async () => {
       await release.passed;
       return {};
     });
-    const first = upload('first');
-    const second = upload('second');
-    await until(() => s3Mock.commandCalls(PutObjectCommand).length === 2);
+    return release;
+  };
 
-    const abort = await app.inject(`/api/objects/abort-upload/${encode('first')}`);
-    expect(abort.json()).toEqual({ message: 'Upload aborted' });
-    expect(await first.answer).toBe(499);
+  it('that comes too late says that the object was stored', async () => {
+    const release = heldPut();
+    const client = upload('late');
+    await until(() => s3Mock.commandCalls(PutObjectCommand).length === 1);
 
+    let answered = false;
+    const aborting = abort('late').then((response) => ((answered = true), response));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    // Not before the storage has said what happened
+    expect(answered).toBe(false);
     release.open();
+
+    const response = await aborting;
+    expect([response.statusCode, response.json().error]).toEqual([409, 'UploadCompleted']);
+    expect(await client.answer).toBe(200);
+    fakeTimers();
+    expect(await readStream('late', 1000)).toEqual(['completed']);
+  });
+
+  it.each([
+    ['refused after all', () => refusal(), 200, 403],
+    ['never answered', () => new Error('socket hang up'), 502, 500],
+  ])('of a storing request that is then %s answers %#', async (_label, error, abortStatus, uploadStatus) => {
+    const release = gate();
+    s3Mock.on(PutObjectCommand).callsFake(async () => {
+      await release.passed;
+      throw error();
+    });
+    const client = upload('failing');
+    await until(() => s3Mock.commandCalls(PutObjectCommand).length === 1);
+
+    const aborting = abort('failing');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    release.open();
+
+    expect((await aborting).statusCode).toBe(abortStatus);
+    expect(await client.answer).toBe(uploadStatus);
+  });
+
+  it('of a multipart upload being completed says that the object was stored', async () => {
+    const release = gate();
+    s3Mock.on(CreateMultipartUploadCommand).resolves({ UploadId: 'id' });
+    s3Mock.on(UploadPartCommand).resolves({ ETag: 'etag' });
+    s3Mock.on(CompleteMultipartUploadCommand).callsFake(async () => {
+      await release.passed;
+      return {};
+    });
+    const client = upload('completing', Buffer.alloc(12 * 1024 * 1024));
+    await until(() => s3Mock.commandCalls(CompleteMultipartUploadCommand).length === 1);
+
+    const aborting = abort('completing');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    release.open();
+
+    expect((await aborting).statusCode).toBe(409);
+    expect(await client.answer).toBe(200);
+  });
+
+  it('cannot let the cancelled file overwrite the next one under its key', async () => {
+    const release = gate();
+    const stored: number[] = [];
+    s3Mock.on(PutObjectCommand).callsFake(async (input) => {
+      const size = input.Body.length;
+      if (size === 1) await release.passed;
+      stored.push(size);
+      return {};
+    });
+    const first = upload('same', Buffer.alloc(1));
+    await until(() => s3Mock.commandCalls(PutObjectCommand).length === 1);
+    first.leave();
+    await first.answer;
+
+    const second = upload('same', Buffer.alloc(2));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    release.open();
+
     expect(await second.answer).toBe(200);
+    expect(stored).toEqual([1, 2]);
   });
 
   it('through the abort route removes the parts of a file that is still arriving', async () => {

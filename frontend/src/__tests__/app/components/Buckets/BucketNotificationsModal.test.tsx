@@ -408,7 +408,7 @@ describe('BucketNotificationsModal - delete', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Add Notification' })).toHaveFocus());
   });
 
-  it.each(['.', '..', 'x'.repeat(1001)])('offers no delete button that cannot work (%#)', async (id) => {
+  it.each(['.', '..', 'x'.repeat(2049)])('offers no delete button that cannot work (%#)', async (id) => {
     await open([rule({ id })]);
 
     expect(screen.queryByRole('button', { name: /Delete notification/ })).not.toBeInTheDocument();
@@ -417,7 +417,7 @@ describe('BucketNotificationsModal - delete', () => {
   });
 
   it('offers to delete a rule with the longest ID the route takes', async () => {
-    const id = 'x'.repeat(1000);
+    const id = 'x'.repeat(2048);
     await open([rule({ id })]);
 
     expect(screen.getByRole('button', { name: `Delete notification ${id}` })).toBeInTheDocument();

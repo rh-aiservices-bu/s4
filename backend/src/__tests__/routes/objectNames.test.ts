@@ -425,10 +425,50 @@ describe('names in local storage routes', () => {
       expect((await local('GET', 'view', `${folder}/${decomposed}`)).text).toBe('content');
     });
 
+    const exists = (name: string) =>
+      fsp.access(path.join(localRoot, name)).then(
+        () => true,
+        () => false,
+      );
+
+    it('keeps two new names that differ only in normalization apart', async () => {
+      for (const folder of ['\u00e9 new', '\u00e9 new'.normalize('NFD')]) {
+        for (const name of [composed, decomposed]) {
+          const file = `${folder}/${name}`;
+          expect((await local('POST', 'files', file, fileForm(file))).status).toBe(200);
+        }
+        expect((await fsp.readdir(path.join(localRoot, folder))).sort()).toEqual([composed, decomposed].sort());
+        for (const name of [composed, decomposed]) {
+          expect(await onDisk(`${folder}/${name}`)).toBe(`${folder}/${name}`);
+        }
+      }
+    });
+
+    it('does not delete the composed twin when a delete is repeated', async () => {
+      await fsp.writeFile(path.join(localRoot, composed), 'composed');
+      await fsp.writeFile(path.join(localRoot, decomposed), 'decomposed');
+      expect((await local('DELETE', 'files', decomposed)).status).toBe(200);
+      expect((await local('DELETE', 'files', decomposed)).status).toBe(404);
+      expect(await onDisk(composed)).toBe('composed');
+      await fsp.rm(path.join(localRoot, composed));
+    });
+
+    it('reads, but does not write or delete, a composed name asked for in decomposed form', async () => {
+      await fsp.writeFile(path.join(localRoot, composed), 'composed');
+      expect((await local('GET', 'view', decomposed)).text).toBe('composed');
+      expect((await local('GET', 'download', decomposed)).text).toBe('composed');
+      expect((await local('DELETE', 'files', decomposed)).status).toBe(404);
+      expect((await local('POST', 'files', decomposed, fileForm('new'))).status).toBe(200);
+      expect(await onDisk(composed)).toBe('composed');
+      expect(await onDisk(decomposed)).toBe('new');
+    });
+
     it('uploads into a new folder with such a name', async () => {
       const name = `${'が й'.normalize('NFD')}/file.txt`;
       expect((await local('POST', 'files', name, fileForm('content'))).status).toBe(200);
       expect((await local('GET', 'view', name)).text).toBe('content');
+      expect(await exists(name)).toBe(true);
+      expect(await exists(name.normalize('NFC'))).toBe(false);
     });
   });
 });
@@ -439,6 +479,17 @@ describe.each([
 ])('unknown addresses %s', (_name, prefix) => {
   beforeAll(() => startApp({ NB_PREFIX: prefix }));
   afterAll(stopApp);
+
+  it('give GET the same hint about "/" as other methods', async () => {
+    for (const method of ['GET', 'POST']) {
+      const response = await call(method, `${prefix}/api/objects/view/bucket/a/b`);
+      expect([method, response.status, JSON.parse(response.text).message]).toEqual([
+        method,
+        404,
+        expect.stringContaining('%2F'),
+      ]);
+    }
+  });
 
   it.each(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'])('answer %s under /api with 404 JSON', async (method) => {
     for (const url of ['/api/nothing', '/api/objects/upload/bucket/a/b', '/%61pi/nothing?x=/', '/api//buckets']) {

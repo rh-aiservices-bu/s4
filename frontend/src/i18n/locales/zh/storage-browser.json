@@ -111,8 +111,10 @@
     "success": "文件已上传",
     "successMessage": "文件 \"{{fileName}}\" 已成功上传。",
     "failed": "文件上传失败",
-    "abortError": "中止上传时出错",
-    "abortErrorMessage": "无法中止上传过程。",
+    "cancelledLate": {
+      "title": "取消上传过晚",
+      "message": "“{{fileName}}”已发送完毕，可能已经保存。请检查文件列表。"
+    },
     "waiting": "等待中"
   },
   "createFolder": {
@@ -186,9 +188,15 @@
     },
     "cleanup": {
       "title": "导入已取消 – 是否清理文件？",
-      "message": "导入已取消。以下文件已下载：",
+      "message_one": "导入已取消。本次导入新增了 {{count}} 个文件：",
+      "message_other": "导入已取消。本次导入新增了 {{count}} 个文件：",
+      "nothingToDelete": "导入已取消。本次导入没有新增任何文件，因此没有可删除的内容。",
+      "replaced_one": "{{count}} 个原有文件已被下载的文件替换。由于旧内容无法恢复，这些文件将予以保留。",
+      "replaced_other": "{{count}} 个原有文件已被下载的文件替换。由于旧内容无法恢复，这些文件将予以保留。",
       "keepOrDelete": "是否保留这些文件还是删除它们？",
-      "deleteAll": "删除所有已下载的文件",
+      "stillStopping": "传输仍在停止中，因此可能还会有文件到达。删除前请再次检查。",
+      "checkAgain": "再次检查",
+      "deleteAll": "删除新增的文件",
       "keepFiles": "保留文件"
     }
   },
@@ -329,7 +337,10 @@
     },
     "filesDeleted": {
       "title": "文件已删除",
-      "message": "所有已下载的文件已被删除。"
+      "message_one": "已删除 {{count}} 个文件。",
+      "message_other": "已删除 {{count}} 个文件。",
+      "kept_one": "保留了 {{count}} 个文件，因为它们替换了原有文件或之后已被更改。",
+      "kept_other": "保留了 {{count}} 个文件，因为它们替换了原有文件或之后已被更改。"
     },
     "cleanupFailed": {
       "title": "清理失败",
