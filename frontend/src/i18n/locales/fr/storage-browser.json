@@ -160,7 +160,7 @@
     },
     "link": {
       "title": "Supprimer le lien ?",
-      "message": "Seul le lien est supprimé. Le dossier vers lequel il pointe et son contenu sont conservés. Cette action est irréversible.",
+      "message": "Seul le lien est supprimé. Ce vers quoi il pointe est conservé. Cette action est irréversible.",
       "confirm": "Supprimer le lien",
       "success": "Lien supprimé",
       "successMessage": "Le lien \"{{folderName}}\" a été supprimé."
@@ -214,6 +214,7 @@
   "selection": {
     "count": "{{count}} éléments sélectionnés",
     "filesAndFolders": "{{files}} fichiers, {{folders}} dossiers sélectionnés",
+    "filesFoldersAndLinks": "{{files}} fichiers, {{folders}} dossiers et {{links}} liens vers des dossiers sélectionnés",
     "files_one": "{{count}} fichier",
     "files_other": "{{count}} fichiers",
     "folders_one": "{{count}} dossier",

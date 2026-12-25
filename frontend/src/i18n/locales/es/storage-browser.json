@@ -160,7 +160,7 @@
     },
     "link": {
       "title": "¿Eliminar el enlace?",
-      "message": "Solo se elimina el enlace. La carpeta a la que apunta y su contenido se conservan. Esta acción no se puede deshacer.",
+      "message": "Solo se elimina el enlace. Aquello a lo que apunta se conserva. Esta acción no se puede deshacer.",
       "confirm": "Eliminar enlace",
       "success": "Enlace eliminado",
       "successMessage": "El enlace \"{{folderName}}\" se ha eliminado."
@@ -214,6 +214,7 @@
   "selection": {
     "count": "{{count}} elementos seleccionados",
     "filesAndFolders": "{{files}} archivos, {{folders}} carpetas seleccionados",
+    "filesFoldersAndLinks": "{{files}} archivos, {{folders}} carpetas y {{links}} enlaces a carpetas seleccionados",
     "files_one": "{{count}} archivo",
     "files_other": "{{count}} archivos",
     "folders_one": "{{count}} carpeta",

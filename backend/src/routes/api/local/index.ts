@@ -18,6 +18,7 @@ import {
   streamFileWithSize,
   checkFileSize,
   uploadTempPath,
+  removeTempFile,
   publishNewFile,
   leadsNowhere,
   BadRequestError,
@@ -80,6 +81,12 @@ function handleError(error: any, reply: FastifyReply) {
   }
   if (leadsNowhere(error)) {
     return reply.code(HttpStatus.NOT_FOUND).send({ error: 'Not Found', message: error.message });
+  }
+  if (error.code === 'EXDEV') {
+    // Only a folder that was replaced during the request can be on another file system
+    return reply
+      .code(HttpStatus.CONFLICT)
+      .send({ error: 'Conflict', message: 'The folder was changed during the upload, try again' });
   }
   if (error.code === 'ENAMETOOLONG') {
     return reply.code(HttpStatus.BAD_REQUEST).send({ error: 'Bad Request', message: 'Name too long' });
@@ -486,7 +493,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
           }
         }
       } finally {
-        await fs.rm(tempPath, { force: true });
+        await removeTempFile(tempPath);
       }
 
       // Only the first file of a request is stored. Any further one has to be read, or a client

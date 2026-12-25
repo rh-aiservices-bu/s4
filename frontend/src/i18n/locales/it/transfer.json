@@ -100,7 +100,9 @@
     "broken": "{{count}} interrotto/i",
     "loop": "{{count}} che rimanda a se stesso",
     "outside": "{{count}} che esce dalla posizione di archiviazione",
-    "unreadable": "{{count}} che punta a un elemento non leggibile"
+    "unreadable": "{{count}} che punta a un elemento non leggibile",
+    "unreadableFolders_one": "{{count}} cartella non copiata perché non leggibile",
+    "unreadableFolders_other": "{{count}} cartelle non copiate perché non leggibili"
   },
   "actions": {
     "cancel": "Annulla",

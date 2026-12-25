@@ -82,8 +82,56 @@ const UPLOAD_TEMP_NAME = /^\.s4-upload-[0-9a-f-]{36}\.tmp$/;
 export const isUploadTempFile = (name: string): boolean => UPLOAD_TEMP_NAME.test(name);
 
 /** A unique temporary path next to the destination, so that it can be moved there without copying */
-export const uploadTempPath = (filePath: string): string =>
-  path.join(path.dirname(filePath), `.s4-upload-${randomUUID()}.tmp`);
+export const uploadTempPath = (filePath: string): string => {
+  const tempPath = path.join(path.dirname(filePath), `.s4-upload-${randomUUID()}.tmp`);
+  tempsInUse.add(tempPath);
+  return tempPath;
+};
+
+/** Temporary files that this process is writing, and those it could not remove */
+const tempsInUse = new Set<string>();
+const tempsLeft = new Set<string>();
+
+/** How long a temporary file must have been left alone to be taken for one of a server that stopped */
+const ABANDONED_AFTER_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Remove a temporary file once it is not needed. Never fails: in a folder that has become read-only
+ * the file stays, and is removed when the folder is next listed and allows it
+ */
+export async function removeTempFile(tempPath: string): Promise<void> {
+  try {
+    await fs.rm(tempPath, { force: true });
+    tempsLeft.delete(tempPath);
+  } catch (_error) {
+    tempsLeft.add(tempPath);
+  }
+  tempsInUse.delete(tempPath);
+}
+
+/**
+ * Remove a temporary file that nothing is going to finish: one that could not be removed, or one that
+ * has not changed for a day, as a server that stopped leaves behind. Uploads and transfers cannot be
+ * given such a name, so it is not a file of the user
+ */
+async function removeAbandonedTemp(tempPath: string): Promise<void> {
+  if (tempsInUse.has(tempPath)) return;
+  try {
+    const stats = await fs.lstat(tempPath);
+    if (stats.isFile() && (tempsLeft.has(tempPath) || Date.now() - stats.mtimeMs > ABANDONED_AFTER_MS)) {
+      await removeTempFile(tempPath);
+    }
+  } catch (_error) {
+    // Gone already, or not to be looked at
+  }
+}
+
+/** The names of temporary files are not for anything else */
+function assertNameNotReserved(filePath: string): void {
+  if (isUploadTempFile(path.basename(filePath))) {
+    throw new BadRequestError('This name is reserved for uploads in progress');
+  }
+}
 
 /**
  * Give a completely written temporary file its final name, never replacing what is there.
@@ -172,7 +220,13 @@ const realLocationRoot = (basePath: string): Promise<string> => fs.realpath(base
 async function assertLocationAvailable(locationId: string, basePath: string): Promise<void> {
   const available = await fs.stat(basePath).then(
     (stats) => stats.isDirectory(),
-    () => false,
+    (error) => {
+      // It is there, but may not be looked at
+      if (error.code === 'EACCES' || error.code === 'EPERM') {
+        throw new PermissionError(`Permission denied: ${basePath}`);
+      }
+      return false;
+    },
   );
   if (!available) {
     throw new NotFoundError(`Storage location is not available: ${locationId}`);
@@ -399,6 +453,9 @@ export async function validatePath(locationId: string, relativePath = '', forRea
     if (error.code === 'EACCES') {
       throw new PermissionError(`Permission denied: ${relativePath}`);
     }
+    if (error.code === 'ENAMETOOLONG') {
+      throw new BadRequestError('Name too long');
+    }
 
     throw new StorageError(`Failed to resolve path: ${error.message}`);
   }
@@ -505,6 +562,7 @@ export async function planNewFile(
   filePath: string,
 ): Promise<{ filePath: string; existingFolder: string; taken: boolean }> {
   const { normalizedBase, joinedPath } = await lexicalPath(locationId, filePath);
+  assertNameNotReserved(joinedPath);
   if (joinedPath === normalizedBase) {
     await assertLocationAvailable(locationId, normalizedBase);
     return { filePath: joinedPath, existingFolder: joinedPath, taken: true };
@@ -526,6 +584,7 @@ export async function planNewFile(
  */
 export async function validateDestinationPath(locationId: string, relativePath: string): Promise<string> {
   const entryPath = await validateEntryPath(locationId, relativePath);
+  assertNameNotReserved(entryPath);
   if (await isLink(entryPath)) {
     await validatePath(locationId, relativePath);
   }
@@ -663,6 +722,7 @@ export async function listDirectory(
 
     for (const entry of entries) {
       if (isUploadTempFile(entry.name)) {
+        await removeAbandonedTemp(path.join(absolutePath, entry.name));
         continue;
       }
 
@@ -745,6 +805,9 @@ export async function createDirectory(absolutePath: string): Promise<void> {
   } catch (error: any) {
     if (error.code === 'EACCES') {
       throw new PermissionError(`Permission denied: ${absolutePath}`);
+    }
+    if (error.code === 'ENAMETOOLONG') {
+      throw new BadRequestError('Name too long');
     }
     if (error.code === 'ENOSPC') {
       throw new StorageError('Disk full');

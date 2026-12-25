@@ -97,13 +97,17 @@ Upgrading from 0.4.x or 0.5.0: read
   writing into the file it pointed to, which other links may share.
 - A storage location that is itself a link, or is configured with a trailing or double slash, works.
 - A rejected upload no longer leaves empty folders behind.
-- A storage location that does not exist, such as a volume that is not mounted, is no longer created by new folders
-  or transfers.
 - The transfer conflict check finds files behind a link to a folder at the destination, which `overwrite` replaced
   without asking.
 - Mistakes such as a name that is already taken, a path below a file or a refused transfer are answered with the
   matching `4xx` status instead of `500`.
-- Uploading onto a symbolic link says that the name is taken, and copying a folder onto itself keeps its links.
+- Uploading onto a symbolic link says that the name is taken.
+- Copying an empty S3 folder to local storage creates the folder, also for empty folders inside a larger copy.
+- A `.s3keep` file with content is copied as it is. Copying it from S3 to local storage left it out, and from local
+  storage to S3 emptied it.
+- One subfolder of local storage that may not be read no longer stops the copy of the whole folder: it is left out, and
+  the transfer dialog says so.
+- A name that is too long is answered `400` instead of `500`.
 - **Files went missing from lists after many multipart uploads** (the way large files are sent), or with
   more than about 100 buckets: a bucket could list only some of its files or look empty, even one you had
   not uploaded to, so copying a folder could leave files out. The files were safe, and a restart brought

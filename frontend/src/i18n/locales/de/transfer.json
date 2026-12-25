@@ -100,7 +100,9 @@
     "broken": "{{count}} defekt",
     "loop": "{{count}} auf sich selbst verweisend",
     "outside": "{{count}} aus dem Speicherort hinausführend",
-    "unreadable": "{{count}} mit nicht lesbarem Ziel"
+    "unreadable": "{{count}} mit nicht lesbarem Ziel",
+    "unreadableFolders_one": "{{count}} Ordner nicht kopiert, weil er nicht gelesen werden kann",
+    "unreadableFolders_other": "{{count}} Ordner nicht kopiert, weil sie nicht gelesen werden können"
   },
   "actions": {
     "cancel": "Abbrechen",

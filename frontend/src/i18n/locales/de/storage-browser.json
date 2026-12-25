@@ -160,7 +160,7 @@
     },
     "link": {
       "title": "Verknüpfung löschen?",
-      "message": "Nur die Verknüpfung wird gelöscht. Der Ordner, auf den sie verweist, und sein Inhalt bleiben erhalten. Diese Aktion kann nicht rückgängig gemacht werden.",
+      "message": "Nur die Verknüpfung wird gelöscht. Ihr Ziel bleibt erhalten. Diese Aktion kann nicht rückgängig gemacht werden.",
       "confirm": "Verknüpfung löschen",
       "success": "Verknüpfung gelöscht",
       "successMessage": "Die Verknüpfung \"{{folderName}}\" wurde gelöscht."
@@ -214,6 +214,7 @@
   "selection": {
     "count": "{{count}} Elemente ausgewählt",
     "filesAndFolders": "{{files}} Dateien, {{folders}} Ordner ausgewählt",
+    "filesFoldersAndLinks": "{{files}} Dateien, {{folders}} Ordner, {{links}} Verknüpfungen zu Ordnern ausgewählt",
     "files_one": "{{count}} Datei",
     "files_other": "{{count}} Dateien",
     "folders_one": "{{count}} Ordner",

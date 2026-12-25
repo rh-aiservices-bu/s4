@@ -100,7 +100,9 @@ export interface TransferItem {
 }
 
 /** Links in the selected folders that are not copied, by reason */
-export type SkippedLinks = Partial<Record<'folder' | 'broken' | 'loop' | 'outside' | 'unreadable', number>>;
+export type SkippedLinks = Partial<
+  Record<'folder' | 'broken' | 'loop' | 'outside' | 'unreadable' | 'unreadableFolders', number>
+>;
 
 /**
  * Conflict check response with new fields

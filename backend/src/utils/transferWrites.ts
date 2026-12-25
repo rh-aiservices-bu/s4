@@ -7,7 +7,14 @@
 import { promises as fs } from 'fs';
 import { DeleteObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3';
 import { getS3Config } from './config';
-import { leadsNowhere, NotFoundError, publishNewFile, uploadTempPath, validateEntryPath } from './localStorage';
+import {
+  leadsNowhere,
+  NotFoundError,
+  publishNewFile,
+  uploadTempPath,
+  removeTempFile,
+  validateEntryPath,
+} from './localStorage';
 import type { TransferFileJob, WrittenFile } from './transferQueue';
 
 const isNotFound = (error: any): boolean => error?.name === 'NotFound' || error?.$metadata?.httpStatusCode === 404;
@@ -112,7 +119,7 @@ export async function writeLocalFile(
     const { size, mtimeMs, ino } = await fs.stat(absolutePath);
     fileJob.written = { path: destination, replaced, size, modified: mtimeMs, inode: ino };
   } finally {
-    await fs.rm(tempPath, { force: true });
+    await removeTempFile(tempPath);
   }
 }
 

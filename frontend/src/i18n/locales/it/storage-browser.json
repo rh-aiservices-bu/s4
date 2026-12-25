@@ -160,7 +160,7 @@
     },
     "link": {
       "title": "Eliminare il collegamento?",
-      "message": "Viene eliminato solo il collegamento. La cartella a cui punta e il suo contenuto rimangono. Questa azione non può essere annullata.",
+      "message": "Viene eliminato solo il collegamento. Ciò a cui punta rimane. Questa azione non può essere annullata.",
       "confirm": "Elimina collegamento",
       "success": "Collegamento eliminato",
       "successMessage": "Il collegamento \"{{folderName}}\" è stato eliminato."
@@ -214,6 +214,7 @@
   "selection": {
     "count": "{{count}} elementi selezionati",
     "filesAndFolders": "{{files}} file, {{folders}} cartelle selezionate",
+    "filesFoldersAndLinks": "{{files}} file, {{folders}} cartelle e {{links}} collegamenti a cartelle selezionati",
     "files_one": "{{count}} file",
     "files_other": "{{count}} file",
     "folders_one": "{{count}} cartella",

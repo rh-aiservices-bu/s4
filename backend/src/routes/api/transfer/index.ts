@@ -145,8 +145,8 @@ interface ConflictCheckResponse {
     totalSize: number;
     message: string;
   };
-  /** Links in the selected folders that will not be copied */
-  skippedLinks?: Partial<Record<SkippedLinkReason, number>>;
+  /** Links and unreadable subfolders in the selected folders that will not be copied */
+  skippedLinks?: SkippedLinks;
 }
 
 /**
@@ -156,19 +156,19 @@ interface ConflictCheckResponse {
 const LARGE_FOLDER_FILE_THRESHOLD = 1000; // Number of files
 const LARGE_FOLDER_SIZE_THRESHOLD = 10 * 1024 * 1024 * 1024; // 10GB in bytes
 
-/** How many links of the selected folders are not copied, by reason */
-type SkippedLinks = Partial<Record<SkippedLinkReason, number>>;
+/** How many links of the selected folders are not copied, by reason, and how many subfolders */
+type SkippedLinks = Partial<Record<SkippedLinkReason | 'unreadableFolders', number>>;
 
 const skippedLinksOf = (skippedLinks: SkippedLinks) =>
   Object.keys(skippedLinks).length > 0 ? { skippedLinks } : undefined;
 
 /** Errors that are about the request, and the status each is answered with */
-const REFUSALS: Record<string, number> = {
-  BadRequestError: HttpStatus.BAD_REQUEST,
-  SecurityError: HttpStatus.FORBIDDEN,
-  PermissionError: HttpStatus.FORBIDDEN,
-  NotFoundError: HttpStatus.NOT_FOUND,
-  ConflictError: HttpStatus.CONFLICT,
+const REFUSALS: Record<string, { status: number; error: string }> = {
+  BadRequestError: { status: HttpStatus.BAD_REQUEST, error: 'Bad Request' },
+  SecurityError: { status: HttpStatus.FORBIDDEN, error: 'Forbidden' },
+  PermissionError: { status: HttpStatus.FORBIDDEN, error: 'Permission Denied' },
+  NotFoundError: { status: HttpStatus.NOT_FOUND, error: 'Not Found' },
+  ConflictError: { status: HttpStatus.CONFLICT, error: 'Conflict' },
 };
 
 const refusal = (name: keyof typeof REFUSALS, message: string): Error => Object.assign(new Error(message), { name });
@@ -322,11 +322,13 @@ async function retryNetworkOperation<T>(
   throw new Error('Unexpected retry loop exit');
 }
 
+/** An empty .s3keep object, which S3 needs to keep a folder that has nothing in it */
+const isFolderMarker = (key: string, size: number | undefined): boolean => path.basename(key) === '.s3keep' && !size;
+
 /**
  * Transfer S3 → Local
  *
- * Note: .s3keep marker files are skipped during S3→Local transfers.
- * Empty directories are created naturally on the local filesystem via mkdir -p.
+ * Note: an empty .s3keep marker becomes its folder, not a file. One with content is a file like any other.
  */
 async function transferS3ToLocal(
   bucket: string,
@@ -337,14 +339,6 @@ async function transferS3ToLocal(
   onProgress: (loaded: number) => void,
   abortSignal: AbortSignal,
 ): Promise<void> {
-  // Skip .s3keep marker files - local filesystem supports empty directories natively
-  if (path.basename(key) === '.s3keep') {
-    // Mark as completed with zero size - no actual transfer needed
-    fileJob.size = 0;
-    onProgress(0);
-    return;
-  }
-
   // Memory profiling: Start of S3→Local transfer
   const fileName = path.basename(key);
   logMemory(`[S3→Local] Start: ${fileName}`);
@@ -381,6 +375,13 @@ async function transferS3ToLocal(
 
   // Get file size from response
   fileJob.size = response.ContentLength || 0;
+
+  // The folder that the marker stands for was made above
+  if (isFolderMarker(key, fileJob.size)) {
+    (response.Body as Readable).destroy?.();
+    onProgress(0);
+    return;
+  }
 
   // Memory profiling: Metadata received
   const sizeInMB = (fileJob.size / (1024 * 1024)).toFixed(2);
@@ -445,8 +446,8 @@ async function transferLocalToS3(
   // NOTE: S3 doesn't need directory creation - object keys preserve structure
   // The key itself can contain '/' characters which act as virtual directories
 
-  // Check if this is a .s3keep marker file
-  if (fileJob.isMarker || path.basename(key) === '.s3keep') {
+  // A marker for an empty folder. A .s3keep file of the source is uploaded like any other
+  if (fileJob.isMarker) {
     // Create empty .s3keep marker in S3
     const command = new PutObjectCommand({
       Bucket: bucket,
@@ -554,9 +555,10 @@ async function transferLocalToLocal(
   fileJob.size = stats.size;
 
   // A file that is its own source stays as it is: rewriting it would turn a link into a copy
+  // Inode numbers can be too large to be told apart as JavaScript numbers
   const [from, to] = await Promise.all(
     [entryAsWritten(sourceLoc, sourcePath), destAbsolute].map((entry) =>
-      fs.lstat(entry).catch((): undefined => undefined),
+      fs.lstat(entry, { bigint: true }).catch((): undefined => undefined),
     ),
   );
   if (from && to && from.ino === to.ino && from.dev === to.dev) {
@@ -727,7 +729,8 @@ async function executeTransfer(
   let finalDestPath = destPath;
   // Whether something has the final name, if conflict resolution has looked it up already
   let replaced: boolean | undefined;
-  if (conflictResolution === 'skip') {
+  // A marker never replaces anything, and needs no second name: what has its name keeps the folder
+  if (conflictResolution === 'skip' || fileJob.isMarker || isFolderMarker(sourcePath, fileJob.size)) {
     const state = await checkDestination(destType, destLoc, destPath);
     if (state === 'exists') {
       // Skip this file - mark as completed
@@ -968,6 +971,10 @@ async function expandItemsToFiles(
           if (count > 0) {
             skippedLinks[reason as SkippedLinkReason] = (skippedLinks[reason as SkippedLinkReason] ?? 0) + count;
           }
+        }
+
+        if (dirListing.unreadableFolders) {
+          skippedLinks.unreadableFolders = (skippedLinks.unreadableFolders ?? 0) + dirListing.unreadableFolders;
         }
 
         // Log warning about skipped symlinks if any
@@ -1276,7 +1283,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         return reply.code(HttpStatus.BAD_REQUEST).send({ error: error.name, message: error.message });
       }
       const message = asConfigured(error.message || 'Transfer failed');
-      return reply.code(REFUSALS[error.name] ?? HttpStatus.INTERNAL_SERVER_ERROR).send({ error: message });
+      return reply.code(REFUSALS[error.name]?.status ?? HttpStatus.INTERNAL_SERVER_ERROR).send({ error: message });
     }
   });
 
@@ -1691,7 +1698,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
 
         for (const sourceFile of sourceFiles) {
           // Skip .s3keep markers from conflict detection
-          if (sourceFile.path.endsWith('.s3keep')) {
+          if (sourceFile.isMarker || isFolderMarker(sourceFile.path, sourceFile.size)) {
             continue;
           }
 
@@ -1733,9 +1740,9 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         if (isInvalidNameError(error)) {
           return reply.code(HttpStatus.BAD_REQUEST).send({ error: error.name, message: error.message });
         }
-        const status = REFUSALS[error.name] ?? HttpStatus.INTERNAL_SERVER_ERROR;
-        return reply.code(status).send({
-          error: status === HttpStatus.INTERNAL_SERVER_ERROR ? 'Internal Server Error' : error.name,
+        const refused = REFUSALS[error.name];
+        return reply.code(refused?.status ?? HttpStatus.INTERNAL_SERVER_ERROR).send({
+          error: refused?.error ?? 'Internal Server Error',
           message: asConfigured(error.message),
         });
       }

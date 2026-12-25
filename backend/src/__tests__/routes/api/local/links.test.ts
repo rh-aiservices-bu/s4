@@ -11,7 +11,14 @@ import { Readable } from 'stream';
 import Fastify, { FastifyInstance } from 'fastify';
 import multipart from '@fastify/multipart';
 import FormData from 'form-data';
-import { S3Client, HeadObjectCommand, GetObjectCommand, PutObjectCommand, NotFound } from '@aws-sdk/client-s3';
+import {
+  S3Client,
+  HeadObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  ListObjectsV2Command,
+  NotFound,
+} from '@aws-sdk/client-s3';
 import { mockClient } from 'aws-sdk-client-mock';
 import localRoutes from '../../../../routes/api/local';
 import transferRoutes from '../../../../routes/api/transfer';
@@ -1108,6 +1115,264 @@ describe('symbolic links in local storage', () => {
 
       expect(listed.statusCode).toBe(400);
       expect(listed.json().message).toBe(`Not a directory: ${at('alias/file.txt')}`);
+    });
+  });
+
+  describe('empty S3 folders and their markers', () => {
+    // A folder with a file, an empty subfolder, and a subfolder whose .s3keep has content
+    const objects: Record<string, string> = {
+      'models/a.txt': 'aaa',
+      'models/empty/.s3keep': '',
+      'models/deep/er/.s3keep': '',
+      'models/notes/.s3keep': 'kept',
+      'bare/.s3keep': '',
+    };
+    beforeEach(() => {
+      s3Mock.on(ListObjectsV2Command).callsFake(async (input) => ({
+        Contents: Object.entries(objects)
+          .filter(([key]) => key.startsWith(input.Prefix ?? ''))
+          .map(([Key, body]) => ({ Key, Size: body.length })),
+      }));
+      s3Mock.on(HeadObjectCommand).callsFake(async (input) => {
+        if (input.Key in objects) return { ContentLength: objects[input.Key].length };
+        throw new NotFound({ message: 'Not Found', $metadata: { httpStatusCode: 404 } });
+      });
+      s3Mock.on(GetObjectCommand).callsFake(async (input) => ({
+        Body: Readable.from(objects[input.Key] ? [Buffer.from(objects[input.Key])] : []),
+        ContentLength: objects[input.Key].length,
+      }));
+    });
+    const request = (url: string, names: string[], to: string, mode = 'overwrite') =>
+      app.inject({
+        method: 'POST',
+        url,
+        payload: {
+          source: sources.s3,
+          destination: { type: 'local', locationId: 'local-0', path: to },
+          items: names.map(folder),
+          ...(url === '/transfer' && { conflictResolution: mode }),
+        },
+      });
+
+    it('become folders in local storage, and a .s3keep with content stays a file', async () => {
+      const before = tree();
+
+      const response = await request('/transfer', ['models', 'bare'], 'got');
+      const files = await run(response.json().jobId);
+
+      expect(files.map((f) => f.status)).toEqual(files.map(() => 'completed'));
+      expect(tree()).toEqual({
+        ...before,
+        'data/got': 'folder',
+        'data/got/bare': 'folder',
+        'data/got/models': 'folder',
+        'data/got/models/a.txt': 'file aaa',
+        'data/got/models/deep': 'folder',
+        'data/got/models/deep/er': 'folder',
+        'data/got/models/empty': 'folder',
+        'data/got/models/notes': 'folder',
+        'data/got/models/notes/.s3keep': 'file kept',
+      });
+      expect(files.filter((f) => f.written).map((f) => f.written!.path.split('got/')[1])).toEqual([
+        'models/a.txt',
+        'models/notes/.s3keep',
+      ]);
+    });
+
+    it.each(['overwrite', 'skip', 'rename'])('never replace what is there, nor get a second name, %s', async (mode) => {
+      write('data/got/bare/.s3keep', 'mine');
+      const before = tree();
+
+      const response = await request('/transfer', ['bare'], 'got', mode);
+      const [file] = await run(response.json().jobId);
+
+      expect(file.status).toBe('completed');
+      expect(tree()).toEqual(before);
+    });
+
+    it('are not conflicts, but a .s3keep with content is', async () => {
+      write('data/got/models/notes/.s3keep', 'mine');
+      write('data/got/models/empty/.s3keep', 'mine');
+
+      const response = await request('/transfer/check-conflicts', ['models'], 'got');
+
+      expect(response.json().conflicts).toEqual(['models/notes/.s3keep']);
+      expect(response.json().nonConflicting).toEqual(['models/a.txt']);
+    });
+
+    it('a .s3keep file of local storage is uploaded with its content', async () => {
+      write('data/pack/.s3keep', 'kept');
+      fs.mkdirSync(at('data/pack/empty'));
+      const bodies: Record<string, number> = {};
+      s3Mock.on(PutObjectCommand).callsFake(async (input) => {
+        let size = 0;
+        if (typeof input.Body === 'string') size = input.Body.length;
+        else if (Buffer.isBuffer(input.Body)) size = input.Body.length;
+        else for await (const chunk of input.Body) size += chunk.length;
+        bodies[input.Key] = size;
+        return { ETag: '"x"' };
+      });
+
+      const response = await app.inject({
+        method: 'POST',
+        url: '/transfer',
+        payload: {
+          source: { type: 'local', locationId: 'local-0', path: '' },
+          destination: { type: 's3', locationId: 'source', path: 'up' },
+          items: [folder('pack')],
+          conflictResolution: 'overwrite',
+        },
+      });
+      await run(response.json().jobId);
+
+      expect(bodies).toEqual({ 'up/pack/.s3keep': 4, 'up/pack/empty/.s3keep': 0 });
+    });
+  });
+
+  describe('a subfolder that may not be read', () => {
+    const { readdir, stat } = fs.promises;
+    afterEach(() => jest.restoreAllMocks());
+    const denied = () => Object.assign(new Error('EACCES: denied'), { code: 'EACCES' });
+
+    it.each(['listed', 'entered'])('is left out and counted when it cannot be %s', async (how) => {
+      write('data/pack/own.txt', 'own');
+      write('data/pack/locked/a.txt', 'a');
+      write('data/pack/locked/b.txt', 'b');
+      write('data/pack/open/c.txt', 'c');
+      const locked = `${path.sep}locked`;
+      if (how === 'listed') {
+        jest.spyOn(fs.promises, 'readdir').mockImplementation((async (target: string, options: any) => {
+          if (target.endsWith(locked)) throw denied();
+          return readdir(target, options);
+        }) as any);
+      } else {
+        jest.spyOn(fs.promises, 'stat').mockImplementation((async (target: string) => {
+          if (target.includes(`${locked}${path.sep}`)) throw denied();
+          return stat(target);
+        }) as any);
+      }
+
+      const checked = await check('', 'copies', [folder('pack')]);
+      expect(checked.json().skippedLinks).toEqual({ unreadableFolders: 1 });
+      const response = await copy('', 'copies', [folder('pack')]);
+      const files = await run(response.json().jobId);
+      jest.restoreAllMocks();
+
+      expect(files.map((f) => f.status)).toEqual(['completed', 'completed']);
+      expect(fs.readdirSync(at('data/copies/pack')).sort()).toEqual(['open', 'own.txt']);
+    });
+  });
+
+  describe('temporary files', () => {
+    const temp = '.s4-upload-00000000-0000-4000-8000-000000000000.tmp';
+    const temps = () => fs.readdirSync(at('data/dir')).filter((name) => name.endsWith('.tmp'));
+    afterEach(() => jest.restoreAllMocks());
+
+    it('that could not be removed are removed by the next listing', async () => {
+      const { rm } = fs.promises;
+      jest.spyOn(fs.promises, 'link').mockRejectedValue(Object.assign(new Error('EACCES'), { code: 'EACCES' }));
+      jest.spyOn(fs.promises, 'rename').mockRejectedValue(Object.assign(new Error('EACCES'), { code: 'EACCES' }));
+      jest.spyOn(fs.promises, 'rm').mockImplementation((async (target: string, options: any) => {
+        if (target.endsWith('.tmp')) throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
+        return rm(target, options);
+      }) as any);
+
+      expect((await upload('dir/new.txt')).statusCode).toBe(403);
+      expect(temps()).toHaveLength(1);
+      jest.restoreAllMocks();
+      await get('files', 'dir');
+
+      expect(temps()).toEqual([]);
+    });
+
+    it('of a stopped server are removed a day later, and not before', async () => {
+      write(`data/dir/${temp}`, 'half');
+      await get('files', 'dir');
+      expect(temps()).toEqual([temp]);
+
+      const old = new Date(Date.now() - 25 * 60 * 60 * 1000);
+      fs.utimesSync(at(`data/dir/${temp}`), old, old);
+      await get('files', 'dir');
+
+      expect(temps()).toEqual([]);
+    });
+
+    it('have names that nothing else can be given', async () => {
+      const before = tree();
+
+      expect((await upload(`dir/${temp}`)).statusCode).toBe(400);
+      write(`data/src/${temp}`, 'x');
+      const response = await copy('src', 'dir', [file(temp)]);
+      const [copied] = await run(response.json().jobId);
+
+      expect(copied.status).toBe('error');
+      expect(tree()).toEqual({ ...before, [`data/src/${temp}`]: 'file x' });
+    });
+
+    it('of an upload into a folder that moved to another file system give a conflict', async () => {
+      const exdev = Object.assign(new Error('EXDEV: cross-device link not permitted'), { code: 'EXDEV' });
+      jest.spyOn(fs.promises, 'link').mockRejectedValue(exdev);
+      jest.spyOn(fs.promises, 'rename').mockRejectedValue(exdev);
+      const before = tree();
+
+      expect((await upload('dir/new.txt')).statusCode).toBe(409);
+      expect(tree()).toEqual(before);
+    });
+  });
+
+  describe('a name that is too long', () => {
+    const long = 'x'.repeat(300);
+    it.each([
+      ['mkdir', () => mkdir(long)],
+      ['mkdir below new folders', () => mkdir(`a/${long}/b`)],
+      ['view', () => get('view', `${long}.txt`)],
+      ['download', () => get('download', `${long}.txt`)],
+      ['list', () => get('files', long)],
+      ['upload', () => upload(`${long}.txt`)],
+      ['delete', () => remove(long)],
+    ])('is answered 400 by %s', async (_route, request) => {
+      expect((await request()).statusCode).toBe(400);
+    });
+  });
+
+  describe('answers', () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    it('use the same words for conflict checks as the local routes', async () => {
+      expect((await check('', 'out-dir', [file('file.txt')])).json().error).toBe('Forbidden');
+      expect((await check('', 'copies', [file('nothing')])).json().error).toBe('Not Found');
+    });
+
+    it('say that permission is denied for a location that may not be accessed', async () => {
+      const { stat } = fs.promises;
+      jest.spyOn(fs.promises, 'stat').mockImplementation((async (target: string) => {
+        if (target === data) throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
+        return stat(target);
+      }) as any);
+
+      expect((await mkdir('new')).statusCode).toBe(403);
+    });
+
+    it('tells two files apart whose inode numbers are the same as JavaScript numbers', async () => {
+      write('data/copies/file.txt', 'old');
+      const { lstat } = fs.promises;
+      jest.spyOn(fs.promises, 'lstat').mockImplementation((async (target: string, options: any) => {
+        const inos: Record<string, bigint> = {
+          [at('data/file.txt')]: BigInt('9007199254740992'),
+          [at('data/copies/file.txt')]: BigInt('9007199254740993'),
+        };
+        const stats: any = await lstat(target, options);
+        if (target in inos) {
+          stats.ino = options?.bigint ? inos[target] : Number(inos[target]);
+          stats.dev = options?.bigint ? BigInt(1) : 1;
+        }
+        return stats;
+      }) as any);
+
+      const response = await copy('', 'copies', [file('file.txt')]);
+      await run(response.json().jobId);
+
+      expect(fs.readFileSync(at('data/copies/file.txt'), 'utf8')).toBe('content');
     });
   });
 });

@@ -38,6 +38,10 @@ export interface FileInfo {
  * or what it leads to cannot be read */
 export type SkippedLinkReason = 'folder' | 'broken' | 'loop' | 'outside' | 'unreadable';
 
+/** A subfolder that may not be read, which a transfer leaves out and counts */
+class UnreadableFolder extends Error {}
+const isDenied = (error: any): boolean => error?.code === 'EACCES' || error?.code === 'EPERM';
+
 /**
  * Complete directory listing with metadata
  */
@@ -49,6 +53,8 @@ export interface DirectoryListing {
   skippedSymlinks: string[]; // Symbolic links that were skipped (local only)
   /** Links left out of a listing that follows links to files, by reason */
   skippedLinks?: Record<SkippedLinkReason, number>;
+  /** Subfolders that such a listing left out because they may not be read */
+  unreadableFolders?: number;
 }
 
 /**
@@ -215,6 +221,7 @@ export async function listLocalDirectoryRecursive(
   const skippedSymlinks: string[] = [];
   const skippedLinks: Record<SkippedLinkReason, number> = { folder: 0, broken: 0, loop: 0, outside: 0, unreadable: 0 };
   let totalSize = 0;
+  let unreadableFolders = 0;
 
   const fullPath = path.join(basePath, relativePath);
 
@@ -228,6 +235,9 @@ export async function listLocalDirectoryRecursive(
       // Read directory contents (one level at a time)
       entries = await fs.readdir(currentDir, { withFileTypes: true });
     } catch (error: any) {
+      if (followFileLinks && relativeDir !== relativePath && isDenied(error)) {
+        throw new UnreadableFolder();
+      }
       if (error.code === 'EACCES') {
         throw new ListingError(`Permission denied accessing directory: ${relativeDir}`);
       }
@@ -277,7 +287,18 @@ export async function listLocalDirectoryRecursive(
       if (entry.isDirectory()) {
         hasChildren = true;
         // Recursively process subdirectory
-        await recurse(entryFullPath, entryRelativePath);
+        const before = { files: files.length, empty: emptyDirectories.length, links: { ...skippedLinks }, totalSize };
+        try {
+          await recurse(entryFullPath, entryRelativePath);
+        } catch (error) {
+          if (!(error instanceof UnreadableFolder)) throw error;
+          // Nothing of it is copied, also not what was seen before it turned out to be unreadable
+          files.length = before.files;
+          emptyDirectories.length = before.empty;
+          Object.assign(skippedLinks, before.links);
+          totalSize = before.totalSize;
+          unreadableFolders++;
+        }
       } else if (entry.isFile()) {
         hasChildren = true;
         try {
@@ -292,6 +313,10 @@ export async function listLocalDirectoryRecursive(
           if (error.code === 'ENOENT') {
             // File was deleted between readdir and stat, skip it
             continue;
+          }
+          // A folder that may be listed but not entered
+          if (followFileLinks && relativeDir !== relativePath && isDenied(error)) {
+            throw new UnreadableFolder();
           }
           throw new ListingError(`Failed to stat file "${entryRelativePath}": ${error.message}`);
         }
@@ -316,6 +341,7 @@ export async function listLocalDirectoryRecursive(
       emptyDirectories,
       skippedSymlinks,
       skippedLinks,
+      unreadableFolders,
     };
   } catch (err: any) {
     if (err instanceof ListingError) {

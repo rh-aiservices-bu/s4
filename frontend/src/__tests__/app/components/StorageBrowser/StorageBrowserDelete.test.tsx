@@ -120,6 +120,38 @@ describe('StorageBrowser deletion', () => {
     expect(service.deleteFile.mock.calls).toEqual([['bucket1', 'snapshot']]);
   });
 
+  it('uses the words for a link on a link to a file, and counts links to folders apart', async () => {
+    service.listFiles.mockResolvedValue({
+      files: [
+        { name: 'snapshot', path: 'snapshot', type: 'directory', isLink: true },
+        { name: 'config.json', path: 'config.json', type: 'symlink' },
+        { name: 'report', path: 'report', type: 'file', size: 1 },
+      ],
+      nextContinuationToken: null,
+      isTruncated: false,
+    });
+    render(
+      <MemoryRouter initialEntries={['/browse/bucket1']}>
+        <Routes>
+          <Route path="/browse/:locationId?/:path?" element={<StorageBrowser />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await screen.findAllByRole('button', { name: 'Delete folder snapshot' });
+
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select all rows' }));
+    expect(screen.getByText('2 files, 0 folders, 1 links to folders selected')).toBeInTheDocument();
+    expect(screen.getAllByText('Link').length).toBeGreaterThan(0);
+
+    await press('Delete file config.json');
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Delete link?')).toBeInTheDocument();
+    expect(within(dialog).getByText(/What it points to stays/)).toBeInTheDocument();
+    await confirmDeletion('config.json', 'Delete link');
+
+    expect(service.deleteFile.mock.calls).toEqual([['bucket1', 'config.json']]);
+  });
+
   it('sends each selected name as it is listed', async () => {
     await open();
     await deleteSelected();

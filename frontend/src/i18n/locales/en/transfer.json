@@ -100,7 +100,9 @@
     "broken": "{{count}} broken",
     "loop": "{{count}} leading back to itself",
     "outside": "{{count}} leading outside the storage location",
-    "unreadable": "{{count}} pointing to something that cannot be read"
+    "unreadable": "{{count}} pointing to something that cannot be read",
+    "unreadableFolders_one": "{{count}} folder not copied because it cannot be read",
+    "unreadableFolders_other": "{{count}} folders not copied because they cannot be read"
   },
   "actions": {
     "cancel": "Cancel",

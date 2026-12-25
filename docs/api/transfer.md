@@ -66,6 +66,15 @@ Initiate a file transfer between storage locations.
   stays as it is. `overwrite` does not replace a link to a folder, which counts as a folder, or a link that leads
   outside the location, whether or not anything is at the other end: that file fails.
 - A file that is its own source, as when a folder is copied onto itself, is left as it is.
+- A subfolder that may not be read is left out of the copy with everything in it, and counted in `skippedLinks` as
+  `unreadableFolders`.
+
+**Empty folders**: S3 keeps an empty folder as an empty `.s3keep` object. Copied to local storage it becomes the folder,
+not a file, and it never replaces an existing `.s3keep`. A `.s3keep` with content is copied like any other file.
+**Delete Added Files** removes files, not the folders that a copy made.
+
+**Errors**: a request about local storage that is refused is answered `400`, `403`, `404` or `409`, with the reason as
+`error`.
 
 **Request**:
 
@@ -492,7 +501,11 @@ curl -X POST http://localhost:5000/api/transfer/check-conflicts \
 - `conflicts` - Files that exist in both source and destination
 - `nonConflicting` - Files only in source (no conflicts)
 - `warning` - Optional warning for large transfers (>1000 files or >10GB)
-- `skippedLinks` - Optional: links in the selected folders that will not be copied, by reason
+- `skippedLinks` - Optional: links in the selected folders that will not be copied, by reason, and the number of
+  `unreadableFolders`
+
+**Errors** about local storage are answered as by the local storage routes, with `error` and `message`: `400`
+`Bad Request`, `403` `Forbidden` (outside the location) or `Permission Denied`, `404` `Not Found`.
 
 ---
 
