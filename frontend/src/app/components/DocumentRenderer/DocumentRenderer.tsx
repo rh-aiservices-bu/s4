@@ -62,7 +62,7 @@ const decodeText = (fileData: string): string => {
   if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes);
   const utf8 = new TextDecoder('utf-8').decode(bytes);
   // In Windows-1252 text hardly any byte above ASCII happens to be UTF-8
-  const beyondAscii = utf8.match(/[^\x00-\x7f]/gu) ?? [];
+  const beyondAscii = utf8.match(/\P{ASCII}/gu) ?? [];
   const bad = beyondAscii.filter((character) => character === '\ufffd').length;
   const good = beyondAscii.length - bad;
   const isUtf8 = bad === 0 || (good > 0 && (bad === 1 || bad * 10 <= good));
