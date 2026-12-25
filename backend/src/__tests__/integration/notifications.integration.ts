@@ -3,21 +3,30 @@
  * changes do to rules made with other tools.
  */
 import {
+  CompleteMultipartUploadCommand,
+  CopyObjectCommand,
   CreateBucketCommand,
+  CreateMultipartUploadCommand,
+  DeleteObjectCommand,
+  DeleteObjectsCommand,
   Event,
   GetBucketNotificationConfigurationCommand,
   ListBucketsCommand,
   PutBucketNotificationConfigurationCommand,
   PutObjectCommand,
+  UploadPartCommand,
 } from '@aws-sdk/client-s3';
 import { CreateTopicCommand, DeleteTopicCommand } from '@aws-sdk/client-sns';
 import { ChildProcess, execFileSync, spawn } from 'child_process';
+import Fastify, { FastifyInstance } from 'fastify';
 import fs from 'fs';
 import http from 'http';
 import https from 'https';
 import net, { AddressInfo } from 'net';
 import os from 'os';
 import path from 'path';
+import bucketsRoutes from '../../routes/api/buckets';
+import notificationsRoutes from '../../routes/api/notifications';
 import { getS3Config } from '../../utils/config';
 import {
   deleteNotification,
@@ -26,6 +35,9 @@ import {
   saveNotifications,
 } from '../../utils/rgwNotifications';
 import { NotificationSaveEntry, StoredNotification } from '../../types';
+
+// Writes to a log directory that only a started server creates
+jest.mock('../../utils/logAccess', () => ({ logAccess: jest.fn() }));
 
 const REPOSITORY = path.resolve(__dirname, '../../../..');
 const CONTAINER = `s4-integration-${process.pid}`;
@@ -484,7 +496,12 @@ describe('native RGW notifications', () => {
     const bucket = await createBucket('it-errors');
     await expect(
       saveNotifications(bucket, [{ endpoint: 'http://user:pw@127.0.0.1:1/', events: CREATED }]),
-    ).rejects.toMatchObject({ name: 'InvalidArgument', $metadata: { httpStatusCode: 400 } });
+    ).rejects.toMatchObject({ code: 'EndpointCredentialsNotSupported' });
+    // RGW refuses them too, so S4 only says so sooner and more clearly
+    await expect(userTopic('it-credentials', 'http://user:pw@127.0.0.1:1/')).rejects.toMatchObject({
+      name: 'InvalidArgument',
+      $metadata: { httpStatusCode: 400 },
+    });
     await expect(
       saveNotifications(bucket, [{ endpoint: `${hook}/a`, events: ['s3:ObjectCreated:Bogus'] }]),
     ).rejects.toMatchObject({ name: 'InvalidArgument' });
@@ -498,5 +515,148 @@ describe('native RGW notifications', () => {
     await saveNotifications(bucket, [{ id: 'r', endpoint: `${hook}/a`, events }]);
 
     expect((await list(bucket))[0].events).toContain('s3:ObjectLifecycle:Expiration:NonCurrent');
+  });
+
+  describe('through the API', () => {
+    let app: FastifyInstance;
+
+    beforeAll(async () => {
+      app = Fastify();
+      app.register(notificationsRoutes, { prefix: '/notifications' });
+      app.register(bucketsRoutes, { prefix: '/buckets' });
+      await app.ready();
+    });
+
+    afterAll(async () => {
+      await app.close();
+    });
+
+    const get = async (bucket: string) => (await app.inject({ method: 'GET', url: `/notifications/${bucket}` })).json();
+    const put = async (bucket: string, payload: object) => {
+      const response = await app.inject({ method: 'PUT', url: `/notifications/${bucket}`, payload });
+      expect([response.statusCode, response.json()]).toEqual([
+        200,
+        { message: 'Notification configuration updated successfully' },
+      ]);
+    };
+    /** Path and event name of what arrives while `change` runs */
+    const eventsOf = async (change: () => Promise<unknown>) => {
+      deliveries.length = 0;
+      await change();
+      return deliveries.map(({ path, record }) => `${path} ${record.eventName} ${record.s3.object.key}`).sort();
+    };
+    const send = (command: any) => getS3Config().s3Client.send(command);
+    const deleteObject = (Bucket: string, Key: string) => () => send(new DeleteObjectCommand({ Bucket, Key }));
+
+    it('should deliver create and delete events over HTTP and HTTPS, with filters', async () => {
+      const bucket = await createBucket('it-api-deliver');
+      const events = ['s3:ObjectCreated:*', 's3:ObjectRemoved:*'];
+      await put(bucket, {
+        notifications: [
+          { id: 'plain', endpoint: `${hook}/plain`, events, prefix: 'in/', suffix: '.csv' },
+          { id: 'secure', endpoint: `${secureHook}/secure`, verifySsl: false, events, suffix: '.csv' },
+        ],
+      });
+
+      expect((await putObject(bucket, 'in/a.csv')).map(({ record }) => record.eventName)).toEqual([
+        's3:ObjectCreated:Put',
+        's3:ObjectCreated:Put',
+      ]);
+      expect(await eventsOf(deleteObject(bucket, 'in/a.csv'))).toEqual([
+        '/plain s3:ObjectRemoved:Delete in/a.csv',
+        '/secure s3:ObjectRemoved:Delete in/a.csv',
+      ]);
+      expect((await putObject(bucket, 'in/b.csv')).map(({ path }) => path).sort()).toEqual(['/plain', '/secure']);
+      expect((await putObject(bucket, 'out/b.csv')).map(({ path }) => path)).toEqual(['/secure']);
+      expect(await putObject(bucket, 'in/b.txt')).toEqual([]);
+    });
+
+    it('should name multipart, copy and bulk delete events', async () => {
+      const Bucket = await createBucket('it-api-names');
+      await put(Bucket, {
+        notifications: [
+          {
+            endpoint: `${hook}/names`,
+            events: ['s3:ObjectCreated:CompleteMultipartUpload', 's3:ObjectCreated:Copy', 's3:ObjectRemoved:Delete'],
+          },
+        ],
+      });
+
+      const multipart = async () => {
+        const { UploadId } = await send(new CreateMultipartUploadCommand({ Bucket, Key: 'big' }));
+        const part = { Bucket, Key: 'big', UploadId, PartNumber: 1 };
+        const { ETag } = await send(new UploadPartCommand({ ...part, Body: 'x' }));
+        await send(
+          new CompleteMultipartUploadCommand({
+            Bucket,
+            Key: 'big',
+            UploadId,
+            MultipartUpload: { Parts: [{ ETag, PartNumber: 1 }] },
+          }),
+        );
+      };
+      expect(await eventsOf(multipart)).toEqual(['/names s3:ObjectCreated:CompleteMultipartUpload big']);
+      expect(
+        await eventsOf(() => send(new CopyObjectCommand({ Bucket, Key: 'copy', CopySource: `${Bucket}/big` }))),
+      ).toEqual(['/names s3:ObjectCreated:Copy copy']);
+      expect(
+        await eventsOf(() =>
+          send(new DeleteObjectsCommand({ Bucket, Delete: { Objects: [{ Key: 'big' }, { Key: 'copy' }] } })),
+        ),
+      ).toEqual(['/names s3:ObjectRemoved:Delete big', '/names s3:ObjectRemoved:Delete copy']);
+    });
+
+    it('should edit and delete without touching a rule made with another tool', async () => {
+      const bucket = await createBucket('it-api-edit');
+      const topic = await userTopic('it-api-cli', `${hook}/cli`);
+      await getS3Config().s3Client.send(
+        new PutBucketNotificationConfigurationCommand({
+          Bucket: bucket,
+          NotificationConfiguration: {
+            TopicConfigurations: [{ Id: 'cli', TopicArn: topic, Events: ['s3:ObjectCreated:Put'] }],
+          },
+        }),
+      );
+      const before = (await storedXml(bucket)).cli;
+      const paths = async (key: string) => (await putObject(bucket, key)).map(({ path }) => path).sort();
+
+      // What a client does: add to what it got
+      const listed = await get(bucket);
+      await put(bucket, {
+        ...listed,
+        notifications: [...listed.notifications, { id: 'ui', endpoint: `${hook}/old`, events: CREATED }],
+      });
+      expect(await paths('1')).toEqual(['/cli', '/old']);
+
+      const current = await get(bucket);
+      await put(bucket, current);
+      expect(await get(bucket)).toEqual(current);
+
+      await put(bucket, {
+        ...current,
+        notifications: current.notifications.map((rule: StoredNotification) =>
+          rule.id === 'ui' ? { ...rule, endpoint: `${hook}/new` } : rule,
+        ),
+      });
+      expect(await paths('2')).toEqual(['/cli', '/new']);
+
+      const response = await app.inject({ method: 'DELETE', url: `/notifications/${bucket}/ui` });
+      expect(response.statusCode).toBe(200);
+      expect(await paths('3')).toEqual(['/cli']);
+      expect(await storedXml(bucket)).toEqual({ cli: before });
+    });
+
+    it('should find no rules in a bucket that was deleted and created again', async () => {
+      const bucket = await createBucket('it-api-again');
+      await put(bucket, { notifications: [{ endpoint: `${hook}/gone`, events: CREATED }] });
+
+      expect((await app.inject({ method: 'DELETE', url: `/buckets/${bucket}` })).statusCode).toBe(200);
+      const missing = await app.inject({ method: 'GET', url: `/notifications/${bucket}` });
+      expect(missing.json()).toEqual({ error: 'NoSuchBucket', message: expect.any(String) });
+      await createBucket(bucket);
+
+      expect((await get(bucket)).notifications).toEqual([]);
+      expect(await putObject(bucket, 'a')).toEqual([]);
+    });
   });
 });

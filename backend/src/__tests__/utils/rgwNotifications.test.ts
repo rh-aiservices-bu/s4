@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { FastifyReply } from 'fastify';
 import { PutBucketNotificationConfigurationCommand } from '@aws-sdk/client-s3';
-import { GetTopicAttributesCommand } from '@aws-sdk/client-sns';
+import { CreateTopicCommand, GetTopicAttributesCommand } from '@aws-sdk/client-sns';
 import * as config from '../../utils/config';
 import { handleS3Error } from '../../utils/errorHandler';
 import {
@@ -9,6 +9,7 @@ import {
   importNotification,
   listNotifications,
   NotificationError,
+  restoreSettings,
   saveNotifications,
   topicNameFor,
 } from '../../utils/rgwNotifications';
@@ -58,6 +59,8 @@ const failWhen = (matches: (request: FakeRequest) => boolean, failure: FakeFailu
 const BAD_REQUEST = { status: 400, code: 'InvalidArgument' };
 
 describe('rgwNotifications', () => {
+  const { pausesMs } = restoreSettings;
+
   beforeAll(async () => {
     await rgw.start();
     config.updateProxyConfig('', '');
@@ -65,10 +68,12 @@ describe('rgwNotifications', () => {
   });
 
   afterAll(async () => {
+    restoreSettings.pausesMs = pausesMs;
     await rgw.stop();
   });
 
   beforeEach(() => {
+    restoreSettings.pausesMs = pausesMs.map(() => 0);
     rgw.reset();
     rgw.buckets.set(BUCKET, []);
     // The fake listens on a random port; the real rule is tested with config.ts
@@ -884,18 +889,125 @@ describe('rgwNotifications', () => {
       expect(rgw.rules(BUCKET).map((rule) => rule.id)).toEqual(['a']);
     });
 
-    it('should log what to restore when the rules cannot be put back', async () => {
+    it('should pause longer before each new attempt to restore, about 5 seconds in all', () => {
+      expect(pausesMs).toEqual([...pausesMs].sort((a, b) => a - b));
+      expect(pausesMs[0]).toBeGreaterThan(0);
+      expect(pausesMs.reduce((total, pause) => total + pause, 0)).toBe(5000);
+    });
+
+    it('should wait between the attempts to restore', async () => {
+      restoreSettings.pausesMs = [20, 40, 60];
       addS4Rule('a', HOOK);
-      const log = jest.spyOn(console, 'error').mockImplementation();
-      failWhen(({ op }) => op === 'PutConfig', BAD_REQUEST);
+      jest.spyOn(console, 'error').mockImplementation();
+      const attempts: number[] = [];
+      rgw.hook = ({ op }) => {
+        if (op !== 'PutConfig') {
+          return undefined;
+        }
+        attempts.push(Date.now());
+        return BAD_REQUEST;
+      };
 
       await expect(saveNotifications(BUCKET, [{ id: 'a', endpoint: OTHER, events: CREATED }])).rejects.toBeDefined();
 
-      expect(log).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({ bucket: BUCKET, rules: [expect.objectContaining({ Id: 'a' })] }),
-        expect.stringContaining('Failed to restore'),
-      );
+      // The save itself, then one attempt to restore per round
+      expect(attempts).toHaveLength(4);
+      expect(attempts[2] - attempts[1]).toBeGreaterThanOrEqual(15);
+      expect(attempts[3] - attempts[2]).toBeGreaterThanOrEqual(35);
+    });
+
+    // The rule is stored as it was, but a second rule now has its ID
+    it('should remove a duplicate of the rule it restores', async () => {
+      addS4Rule('a', HOOK);
+      const before = rgw.rules(BUCKET);
+      const duplicate = rgw.addTopic('zz-other', OTHER);
+      let puts = 0;
+      rgw.hook = ({ op }) => {
+        if (op === 'PutConfig' && ++puts === 1) {
+          rgw.addRule(BUCKET, 'a', duplicate);
+          return BAD_REQUEST;
+        }
+        return undefined;
+      };
+
+      await expect(
+        saveNotifications(BUCKET, [{ id: 'a', endpoint: HOOK, events: CREATED, prefix: 'p' }]),
+      ).rejects.toMatchObject({ name: 'InvalidArgument' });
+
+      expect(rgw.rules(BUCKET)).toEqual(before);
+    });
+
+    /** What was logged as lost, parsed */
+    const lostRules = (log: jest.SpyInstance) =>
+      log.mock.calls
+        .map(([message]) => String(message))
+        .filter((message) => message.includes('Lost notification rule'))
+        .map((message) => JSON.parse(message.slice(message.indexOf('{'))));
+
+    it('should log in full only the rules that are lost, without anything secret of the URL', async () => {
+      const topic = rgw.addTopic('mine', 'http://user:hunter2@hooks.example.com:8080/path-s3cret?token=qu3ry');
+      rgw.addRule(BUCKET, 'gone', topic, { events: ['s3:ObjectRemoved:*'], filter: key('prefix', 'in/') });
+      addS4Rule('kept', OTHER);
+      const log = jest.spyOn(console, 'error').mockImplementation();
+      // Removing "gone" works, removing "kept" does not, and nothing can be written back
+      let deletes = 0;
+      rgw.hook = ({ op }) =>
+        op === 'PutConfig' || (op === 'DeleteNotification' && ++deletes === 2) ? BAD_REQUEST : undefined;
+
+      await expect(saveNotifications(BUCKET, [])).rejects.toBeDefined();
+
+      expect(rgw.rules(BUCKET).map((rule) => rule.id)).toEqual(['kept']);
+      expect(lostRules(log)).toEqual([
+        {
+          id: 'gone',
+          topicArn: topic,
+          endpoint: 'http://hooks.example.com:8080',
+          events: ['s3:ObjectRemoved:*'],
+          filter: { Key: { FilterRules: [{ Name: 'prefix', Value: 'in/' }] } },
+        },
+      ]);
+      const logged = log.mock.calls.flat().join(' ');
+      expect(logged).not.toMatch(/hunter2|s3cret|qu3ry/);
+      expect(logged).toContain(`bucket "${BUCKET}"`);
+    });
+
+    it('should log every rule as possibly lost when the bucket cannot be read', async () => {
+      addS4Rule('a', HOOK);
+      const log = jest.spyOn(console, 'error').mockImplementation();
+      let failed = false;
+      rgw.hook = ({ op }) => {
+        failed ||= op === 'PutConfig';
+        return failed && (op === 'PutConfig' || op === 'GetConfig') ? BAD_REQUEST : undefined;
+      };
+
+      await expect(saveNotifications(BUCKET, [{ id: 'a', endpoint: OTHER, events: CREATED }])).rejects.toBeDefined();
+
+      expect(lostRules(log)).toEqual([expect.objectContaining({ id: 'a', endpoint: 'http://hooks.example.com' })]);
+      expect(log.mock.calls.flat().join(' ')).toContain('could not be read');
+    });
+
+    it.each([
+      'http://user:pw@hooks.example.com/a',
+      'https://user@hooks.example.com/a',
+      'HTTPS://:pw@hooks.example.com',
+    ])('should refuse %s before sending any request', async (endpoint) => {
+      for (const save of [
+        () =>
+          saveNotifications(BUCKET, [
+            { endpoint: HOOK, events: CREATED },
+            { endpoint, events: CREATED },
+          ]),
+        () => importNotification(BUCKET, { id: 'old', endpoint, events: CREATED }),
+      ]) {
+        await expect(save()).rejects.toMatchObject({ code: 'EndpointCredentialsNotSupported', statusCode: 400 });
+      }
+      expect(rgw.requests).toEqual([]);
+    });
+
+    it('should accept an at sign after the host', async () => {
+      await saveNotifications(BUCKET, [{ endpoint: 'http://hooks.example.com/a@b', events: CREATED }]);
+
+      expect(await list()).toHaveLength(1);
     });
 
     it('should pass on other server errors from a PUT without removing anything', async () => {
@@ -929,6 +1041,12 @@ describe('rgwNotifications', () => {
   });
 
   describe('fake RGW', () => {
+    // Directly, as the module refuses some of these itself
+    const createTopic = (endpoint: string) =>
+      config
+        .getS3Config()
+        .snsClient.send(new CreateTopicCommand({ Name: 't', Attributes: { 'push-endpoint': endpoint } }));
+
     it.each([
       ['http://', 'Malformed URL'],
       ['http://h a/', 'Malformed URL'],
@@ -940,7 +1058,7 @@ describe('rgwNotifications', () => {
       ['http://h?x=a@b', 'Malformed URL'],
       ['http://[::1]:80/', 'Malformed URL'],
     ])('should refuse the push endpoint "%s" like RGW', async (endpoint, message) => {
-      await expect(saveNotifications(BUCKET, [{ endpoint, events: CREATED }])).rejects.toMatchObject({
+      await expect(createTopic(endpoint)).rejects.toMatchObject({
         name: 'InvalidArgument',
         message: expect.stringContaining(message),
       });

@@ -46,6 +46,7 @@ export type NotificationErrorCode =
   | 'NotificationLimitReached'
   | 'UnsupportedEvent'
   | 'EndpointTooLong'
+  | 'EndpointCredentialsNotSupported'
   | 'NotFound';
 
 /** RGW accepts this event, but stores it as `s3:UnknownEvent` */
@@ -55,8 +56,14 @@ const UNKNOWN_EVENT = 's3:UnknownEvent';
 
 /** The longest endpoint URL S4 supports, in bytes of UTF-8 */
 export const MAX_ENDPOINT_BYTES = 512;
-/** How often a failed save tries to bring the rules back to their former state */
-const RESTORE_ATTEMPTS = 4;
+/** A user name or password in the authority part of a URL */
+const URL_CREDENTIALS = /^[a-z][a-z0-9+.-]*:\/\/[^/?#]*@/i;
+
+/**
+ * A failed save tries to bring the rules back to their former state once, and
+ * again after each of these pauses. Tests shorten them
+ */
+export const restoreSettings = { pausesMs: [250, 500, 1250, 3000] };
 
 export class NotificationError extends Error {
   constructor(
@@ -152,6 +159,35 @@ const assertEndpointLength = (endpoint: string): void => {
       `The endpoint URL is longer than ${MAX_ENDPOINT_BYTES} bytes, the maximum S4 supports`,
     );
   }
+};
+
+/**
+ * An endpoint as it may be written to a log: only scheme, host and port. User,
+ * password, path and query can all carry a secret
+ */
+export const loggableEndpoint = (endpoint: string): string => {
+  try {
+    const { protocol, host } = new URL(endpoint);
+    return `${protocol}//${host}`;
+  } catch {
+    return '(unparsable URL)';
+  }
+};
+
+const assertNoCredentials = (endpoint: string): void => {
+  if (URL_CREDENTIALS.test(endpoint)) {
+    throw new NotificationError(
+      'EndpointCredentialsNotSupported',
+      HttpStatus.BAD_REQUEST,
+      'Endpoint URLs with a user name or password are not supported. Put a secret token in the URL path instead.',
+    );
+  }
+};
+
+/** Refuse an endpoint that no rule can be saved with, whatever else the rule says */
+export const assertSupportedEndpoint = (endpoint: string): void => {
+  assertNoCredentials(endpoint);
+  assertEndpointLength(endpoint);
 };
 
 /**
@@ -284,10 +320,7 @@ const readConfig = async (s3: S3Client, bucket: string): Promise<{ rules: RawRul
 };
 
 /** Read the rules and look up each distinct topic once */
-const readRules = async (
-  { s3, sns }: Clients,
-  bucket: string,
-): Promise<{ rules: (RawRule & { notification: StoredNotification })[]; revision: string }> => {
+const readRules = async ({ s3, sns }: Clients, bucket: string): Promise<{ rules: ReadRule[]; revision: string }> => {
   const { rules, revision } = await readConfig(s3, bucket);
 
   const arns = [...new Set(rules.map((rule) => rule.topicArn))];
@@ -396,6 +429,9 @@ const sendDelete = async (s3: S3Client, bucket: string, id: string): Promise<voi
   await s3.send(command);
 };
 
+/** A stored rule together with what S4 reports about it */
+type ReadRule = RawRule & { notification: StoredNotification };
+
 /** What a rule does, apart from its ID */
 const ruleState = (rule: RawRule): string =>
   JSON.stringify([rule.topicArn, eventKey(rule.events), rule.prefix, rule.suffix]);
@@ -406,26 +442,36 @@ const ruleState = (rule: RawRule): string =>
  * reported as failed, so each round starts from what is actually stored. An ID is
  * cleared before its rule is put back, so that it never ends up stored twice.
  *
- * Does not throw: the caller reports the error that made the save fail.
+ * Does not throw: the caller reports the error that made the save fail. Rules
+ * that could not be put back are logged, the only record left of them. Their
+ * topic ARN leads to the full endpoint, which is not logged.
  *
  * @param previous - The rules that were to be removed or rewritten, as they were
  * @param added - IDs that did not exist before
  */
-const restoreRules = async (s3: S3Client, bucket: string, previous: RawRule[], added: string[]): Promise<void> => {
+const restoreRules = async (s3: S3Client, bucket: string, previous: ReadRule[], added: string[]): Promise<void> => {
+  const { pausesMs } = restoreSettings;
   const former = new Map(previous.map((rule) => [rule.id, rule]));
   let failure: unknown;
+  /** What was stored at the last look, or undefined if it could not be read */
+  let current: RawRule[] | undefined;
+  let wrong = new Set<string>();
 
-  for (let round = 0; round <= RESTORE_ATTEMPTS; round++) {
-    let current: RawRule[];
+  for (let round = 0; round <= pausesMs.length; round++) {
+    if (round > 0) {
+      await new Promise((resolve) => setTimeout(resolve, pausesMs[round - 1]));
+    }
     try {
       current = (await readConfig(s3, bucket)).rules;
     } catch (error) {
       failure = error;
+      current = undefined;
       continue;
     }
-    const wrong = new Set(
+    const stored = current;
+    wrong = new Set(
       [...former.keys(), ...added].filter((id) => {
-        const found = current.filter((rule) => rule.id === id);
+        const found = stored.filter((rule) => rule.id === id);
         const before = former.get(id);
         return before ? found.length !== 1 || ruleState(found[0]) !== ruleState(before) : found.length > 0;
       }),
@@ -433,7 +479,7 @@ const restoreRules = async (s3: S3Client, bucket: string, previous: RawRule[], a
     if (wrong.size === 0) {
       return;
     }
-    if (round === RESTORE_ATTEMPTS) {
+    if (round === pausesMs.length) {
       break;
     }
 
@@ -456,10 +502,36 @@ const restoreRules = async (s3: S3Client, bucket: string, previous: RawRule[], a
     }
   }
 
-  logger.error(
-    { bucket, rules: previous.map((rule) => rule.config), added, error: sanitizeErrorForLogging(failure) },
-    'Failed to restore notification rules after a failed save: check the rules of this bucket',
+  logFailedRestore(bucket, previous, current, wrong, failure);
+};
+
+/**
+ * Log each rule that is no longer stored as it was, on one line so that nothing
+ * is cut off
+ */
+const logFailedRestore = (
+  bucket: string,
+  previous: ReadRule[],
+  current: RawRule[] | undefined,
+  wrong: Set<string>,
+  failure: unknown,
+): void => {
+  // If the bucket cannot be read, any of them may be missing
+  const lost = previous.filter(
+    (before) => !current?.some((rule) => rule.id === before.id && ruleState(rule) === ruleState(before)),
   );
+  const summary = current
+    ? `IDs to check: ${JSON.stringify([...wrong])}`
+    : 'The bucket could not be read, so the rules listed as lost may still be there';
+  logger.error(
+    `Failed to restore notification rules of bucket "${bucket}" after a failed save. ${summary}. ` +
+      `Last error: ${JSON.stringify(sanitizeErrorForLogging(failure).message)}`,
+  );
+  for (const { notification, config } of lost) {
+    const { id, topicArn, endpoint, events } = notification;
+    const rule = { id, topicArn, endpoint: endpoint && loggableEndpoint(endpoint), events, filter: config.Filter };
+    logger.error(`Lost notification rule of bucket "${bucket}": ${JSON.stringify(rule)}`);
+  }
 };
 
 const changedError = (): NotificationError =>
@@ -501,7 +573,12 @@ export const saveNotifications = (bucket: string, entries: NotificationSaveEntry
   withBucketLock(bucket, async () => {
     const clients = getClients();
     const { s3, sns } = clients;
-    entries.forEach((entry) => !isKeepEntry(entry) && assertSupportedEvents(entry.events));
+    for (const entry of entries) {
+      if (!isKeepEntry(entry)) {
+        assertSupportedEvents(entry.events);
+        assertNoCredentials(entry.endpoint);
+      }
+    }
 
     const stored = await readRules(clients, bucket);
     if (revision !== undefined && revision !== stored.revision) {
@@ -546,7 +623,7 @@ export const saveNotifications = (bucket: string, entries: NotificationSaveEntry
 
     // Work out what to write
     const usedIds = new Set([...stored.rules.map((rule) => rule.id), ...inputIds, ...keep]);
-    const changes: { rule: DesiredRule; previous?: RawRule; keptTopic?: string }[] = [];
+    const changes: { rule: DesiredRule; previous?: ReadRule; keptTopic?: string }[] = [];
     for (const input of inputs) {
       const rule = toDesiredRule({ ...input, id: input.id || newId(usedIds) });
       const previous = editable.get(rule.id);
@@ -562,7 +639,7 @@ export const saveNotifications = (bucket: string, entries: NotificationSaveEntry
     changes.filter(({ keptTopic }) => !keptTopic).forEach(({ rule }) => assertEndpointLength(rule.endpoint));
 
     // All topics are created before any rule changes
-    const writes: { rule: DesiredRule; topicArn: string; previous?: RawRule }[] = [];
+    const writes: { rule: DesiredRule; topicArn: string; previous?: ReadRule }[] = [];
     const topicArns = new Map<string, string>();
     for (const { rule, previous, keptTopic } of changes) {
       let topicArn = keptTopic;
@@ -583,8 +660,8 @@ export const saveNotifications = (bucket: string, entries: NotificationSaveEntry
     const inPlace = writes.filter((write) => !moved.includes(write));
     /** The rules about to be removed or rewritten, as they are now */
     const before = [
-      ...removed.map((id) => editable.get(id)),
-      ...writes.filter(({ previous }) => previous).map(({ previous }) => previous),
+      ...removed.map((id) => editable.get(id)!),
+      ...writes.filter(({ previous }) => previous).map(({ previous }) => previous!),
     ];
     const added = writes.filter(({ previous }) => !previous).map(({ rule }) => rule.id);
 
@@ -686,7 +763,7 @@ export const importNotification = (
       throw new Error('Cannot import a notification without an ID');
     }
     assertSupportedEvents(entry.events);
-    assertEndpointLength(entry.endpoint);
+    assertSupportedEndpoint(entry.endpoint);
     if ((await readConfig(s3, bucket)).rules.some((rule) => rule.id === entry.id)) {
       return 'exists';
     }

@@ -150,10 +150,6 @@ export interface NotificationEntry {
   suffix?: string;
 }
 
-export interface NotificationConfigBody {
-  notifications: NotificationEntry[];
-}
-
 /** Why S4 cannot fully represent a rule stored in RGW, and therefore never rewrites it */
 export type NotificationReadOnlyReason =
   | 'filter' // regex, metadata or tag filter
@@ -199,6 +195,14 @@ export interface NotificationKeepInput {
 
 export type NotificationSaveEntry = NotificationRuleInput | NotificationKeepInput;
 
+export interface NotificationConfigBody {
+  notifications: NotificationSaveEntry[];
+  /** As returned by GET. If given, the save fails when the configuration has changed since */
+  revision?: string;
+}
+
 export interface TestEndpointBody {
   endpoint: string;
+  /** Defaults to true */
+  verifySsl?: boolean;
 }

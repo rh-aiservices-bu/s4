@@ -107,7 +107,8 @@ const BucketNotificationsModal: React.FunctionComponent<BucketNotificationsModal
   };
 
   const handleEditClick = (entry: NotificationEntry) => {
-    setEndpoint(entry.endpoint);
+    // null when another tool's rule points to a topic that no longer exists
+    setEndpoint(entry.endpoint || '');
     setObjectCreated(entry.events.includes('s3:ObjectCreated:*'));
     setObjectRemoved(entry.events.includes('s3:ObjectRemoved:*'));
     setPrefix(entry.prefix || '');
