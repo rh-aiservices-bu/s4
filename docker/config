@@ -5,6 +5,11 @@ rgw config store = dbstore
 rgw_posix_base_path = /var/lib/ceph/radosgw/buckets
 rgw_posix_database_root = /var/lib/ceph/radosgw/db
 
+# How many cached listings RGW keeps (default 100). Each multipart upload takes
+# a place until RGW restarts, and past the limit listings come back incomplete.
+# A place costs about 1 KB of memory once used (150 bytes before)
+rgw_posix_cache_max_buckets = 100000
+
 admin socket = /var/lib/ceph/radosgw/ceph-$cluster-$name.asok
 
 rgw_enable_apis = s3, s3website, sts, sns, notifications

@@ -550,6 +550,29 @@ deleting it.
 no `[xattr-preflight]` error, and `aws s3 mb s3://<name>` succeeds. A `409` for
 a bucket that `aws s3 ls` does not list means the volume is still wrong.
 
+### Files Missing From Lists
+
+**Symptoms**:
+
+- A bucket lists only some of its files, or looks empty, although the files can still be downloaded by name
+- Copying a folder leaves files out
+
+**Cause**: the storage engine keeps a limited number of bucket listings in memory, and every multipart upload (the way
+most clients send large files) takes one of those places until the engine restarts. S4 allows 100,000
+(`rgw_posix_cache_max_buckets`). Past about that many multipart uploads since the last start, lists can be incomplete
+again, and a few uploads can fail with `InvalidPart`.
+
+**Solution**: restart the container. No stored file is lost, and the lists are complete again.
+
+```bash
+podman restart s4
+
+# Kubernetes/OpenShift
+kubectl rollout restart deployment/s4 -n s4
+```
+
+After a folder copy made while lists were incomplete, compare the copy with the source and copy again what is missing.
+
 ### Upload/Download Fails
 
 **Symptoms**:
