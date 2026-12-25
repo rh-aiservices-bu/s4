@@ -4,6 +4,7 @@ import jwt from 'jsonwebtoken';
 import { isAuthEnabled, getJwtSecret, isPublicRoute } from '../utils/authConfig';
 import { validateSseTicket } from '../utils/sseTickets';
 import { HttpStatus } from '../utils/httpStatus';
+import { NB_PREFIX } from '../utils/constants';
 
 /**
  * User interface representing an authenticated user
@@ -39,37 +40,29 @@ function isAuthDisabled(): boolean {
 // Re-export isPublicRoute for use in app.ts
 export { isPublicRoute };
 
-/**
- * Extract resource information from SSE endpoint URLs
- *
- * @param url - Request URL (may include query string)
- * @returns Object with resource identifier and type, or nulls if not an SSE endpoint
- */
 interface ResourceInfo {
   resource: string | null;
   resourceType: 'transfer' | 'upload' | null;
 }
 
-function extractResourceFromPath(url: string): ResourceInfo {
-  // Remove query string
-  const path = url.split('?')[0];
+/**
+ * Identify the SSE resource a request is for
+ *
+ * Based on the matched route and its parameters, so that a ticket can only be
+ * used on the SSE endpoint it was issued for. The raw URL is not consulted.
+ *
+ * @returns Object with resource identifier and type, or nulls if not an SSE endpoint
+ */
+function extractSseResource(request: FastifyRequest): ResourceInfo {
+  const route = request.routeOptions.url;
+  const params = request.params as { jobId?: string; encodedKey?: string };
 
-  // Match transfer progress endpoint: /api/transfer/progress/:jobId
-  const transferMatch = path.match(/\/api\/transfer\/progress\/([^/]+)/);
-  if (transferMatch) {
-    return {
-      resource: transferMatch[1],
-      resourceType: 'transfer',
-    };
+  if (route === `${NB_PREFIX}/api/transfer/progress/:jobId` && params.jobId) {
+    return { resource: params.jobId, resourceType: 'transfer' };
   }
 
-  // Match upload progress endpoint: /api/objects/upload-progress/:encodedKey
-  const uploadMatch = path.match(/\/api\/objects\/upload-progress\/([^/]+)/);
-  if (uploadMatch) {
-    return {
-      resource: uploadMatch[1],
-      resourceType: 'upload',
-    };
+  if (route === `${NB_PREFIX}/api/objects/upload-progress/:encodedKey` && params.encodedKey) {
+    return { resource: params.encodedKey, resourceType: 'upload' };
   }
 
   return { resource: null, resourceType: null };
@@ -135,9 +128,17 @@ export async function authenticateUser(request: FastifyRequest, reply: FastifyRe
 
   // 3. Check for SSE one-time ticket
   if (!token) {
-    const ticketParam = (request.query as { ticket?: string })?.ticket;
+    // A repeated query parameter arrives as an array
+    const ticketParam = (request.query as { ticket?: unknown })?.ticket;
 
     if (ticketParam) {
+      if (typeof ticketParam !== 'string') {
+        return reply.code(HttpStatus.UNAUTHORIZED).send({
+          error: 'Unauthorized',
+          message: 'Invalid or expired ticket',
+        });
+      }
+
       request.log.debug(
         {
           url: request.url,
@@ -146,13 +147,12 @@ export async function authenticateUser(request: FastifyRequest, reply: FastifyRe
         'Ticket authentication attempt',
       );
 
-      // Extract resource from URL path
-      const { resource, resourceType } = extractResourceFromPath(request.url);
+      const { resource, resourceType } = extractSseResource(request);
 
-      request.log.debug({ resource, resourceType }, 'Extracted resource from URL');
+      request.log.debug({ resource, resourceType }, 'Extracted resource from route');
 
       if (!resource || !resourceType) {
-        request.log.debug('Failed to extract resource from URL');
+        request.log.debug('Ticket presented on a route that is not an SSE endpoint');
         return reply.code(HttpStatus.BAD_REQUEST).send({
           error: 'BadRequest',
           message: 'Invalid SSE endpoint for ticket authentication',

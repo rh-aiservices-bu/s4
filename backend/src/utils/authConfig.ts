@@ -181,6 +181,21 @@ export function isPublicRoute(url: string): boolean {
 }
 
 /**
+ * Whether a registered route requires authentication
+ *
+ * @param routePattern - The pattern the router matched (request.routeOptions.url),
+ *   never the raw request URL: the router decodes percent-encoding before matching,
+ *   so the raw URL can spell an API route in ways a string check does not recognise.
+ * @param prefix - Normalized NB_PREFIX the routes are mounted under, or ''
+ */
+export function isProtectedRoute(routePattern: string, prefix: string): boolean {
+  const underPrefix = routePattern === prefix || routePattern.startsWith(`${prefix}/`);
+  const route = underPrefix ? routePattern.slice(prefix.length) : routePattern;
+
+  return (route === '/api' || route.startsWith('/api/')) && !isPublicRoute(route);
+}
+
+/**
  * Get cookie options for JWT token cookie
  *
  * Security Configuration:
