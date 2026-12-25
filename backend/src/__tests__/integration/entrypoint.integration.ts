@@ -96,7 +96,8 @@ exit 1
     expect(output).toContain('[entrypoint] could not create S3 user s4admin (exit status 1): could not create user');
     expect(output).toContain('refused ***');
     expect(output).not.toContain('log-canary');
-    // The services are still started
-    expect(output).toContain('[entrypoint] started rgw');
+    // The services are still started. Not "started rgw": the web UI, which gives up
+    // at once here, can stop that service before it has said anything
+    expect(output).toContain('[entrypoint] started nodejs');
   }, 90000);
 });

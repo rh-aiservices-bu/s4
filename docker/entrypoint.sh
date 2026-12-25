@@ -86,8 +86,9 @@ create_s3_user() {
   local secret="${AWS_SECRET_ACCESS_KEY:-s4secret}" errors reason rc=0
 
   # Keeps stderr and discards stdout. Only errors go to stderr: other log lines
-  # would land in the middle of the tool's own message
-  errors=$("$RGW_ADMIN" -c "$CEPH_CONF" --log-to-stderr=false --err-to-stderr=true user create \
+  # would land in the middle of the tool's own message. The options go in front of
+  # CEPH_ARGS, because on the command line a bad CEPH_ARGS value gets them refused
+  errors=$(CEPH_ARGS="--log-to-stderr=false --err-to-stderr=true ${CEPH_ARGS:-}" "$RGW_ADMIN" -c "$CEPH_CONF" user create \
     --uid s4admin \
     --display-name "S4 Admin" \
     --access-key "${AWS_ACCESS_KEY_ID:-s4admin}" \

@@ -618,7 +618,8 @@ that the chart or the raw manifests create is `s4-credentials`.
 1. Read the new secret key into a variable, which keeps it out of your shell history:
 
    ```bash
-   read -rs NEW_SECRET
+   printf 'New secret key: '; IFS= read -rs NEW_SECRET; echo
+   [ -n "$NEW_SECRET" ] || echo 'The key is empty: run this step again'
    ```
 
 2. Update the Secret and roll out a new pod. Use the variant that matches your installation.
@@ -631,6 +632,9 @@ that the chart or the raw manifests create is `s4-credentials`.
    helm upgrade s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 -n s4 \
      --reuse-values --set-literal s3.secretAccessKey="$NEW_SECRET"
    ```
+
+   `--set-literal` needs Helm 3.12 or later. With an older Helm, replace that option with
+   `--set-file s3.secretAccessKey=<(printf %s "$NEW_SECRET")`.
 
    Raw manifests, or Helm with `s3.existingSecret` (use the name of your Secret). The patch leaves the other entries
    of the Secret as they are. The chart does not roll the pod for a Secret that it does not manage, so restart it:
@@ -653,7 +657,8 @@ that the chart or the raw manifests create is `s4-credentials`.
    ```bash
    printf '%s\n' "$NEW_SECRET" | kubectl exec -i -n s4 deploy/s4 -c s4 -- sh -c '
      IFS= read -r new
-     [ "$new" = "$AWS_SECRET_ACCESS_KEY" ] || { echo "this pod does not have the new key" >&2; exit 1; }
+     [ -n "$new" ] && [ "$new" = "$AWS_SECRET_ACCESS_KEY" ] ||
+       { echo "no key typed, or this pod does not have it" >&2; exit 1; }
      rgw-standalone-admin -c /etc/ceph/ceph.conf user modify --uid s4admin \
        --access-key "$AWS_ACCESS_KEY_ID" --secret-key "$AWS_SECRET_ACCESS_KEY" >/dev/null 2>&1 && echo changed' &&
      kubectl rollout restart deployment/s4 -n s4
@@ -661,16 +666,36 @@ that the chart or the raw manifests create is `s4-credentials`.
 
    If `changed` is not printed, the key was not changed. The running engine accepts the old key until the restart.
 
-5. Forget the variable: `unset NEW_SECRET`.
+5. Only if you also changed the access key ID (in step 2, with `--set-literal s3.accessKeyId=...` or an
+   `AWS_ACCESS_KEY_ID` entry in the patch): step 4 added a second key. Check that the new one works, then remove the old
+   one, with its ID in place of `OLD_ACCESS_KEY_ID`:
 
-To change the access key ID as well, set it in step 2 (`--set-literal s3.accessKeyId=...`, or an
-`AWS_ACCESS_KEY_ID` entry in the patch). Step 4 then adds a second key. When the new one works, remove the old one:
+   ```bash
+   kubectl exec -n s4 deploy/s4 -c s4 -- sh -c 'rgw-standalone-admin -c /etc/ceph/ceph.conf key rm --uid s4admin \
+     --key-type s3 --access-key OLD_ACCESS_KEY_ID >/dev/null 2>&1 && echo removed' &&
+     kubectl rollout restart deployment/s4 -n s4
+   ```
 
-```bash
-kubectl exec -n s4 deploy/s4 -c s4 -- sh -c 'rgw-standalone-admin -c /etc/ceph/ceph.conf key rm --uid s4admin \
-  --key-type s3 --access-key OLD_ACCESS_KEY_ID >/dev/null 2>&1 && echo removed' &&
-  kubectl rollout restart deployment/s4 -n s4
-```
+6. Check that the old key is refused. Wait for the pod, then type the old key (`s4secret` if you never set one). If
+   you changed the access key ID, put the old ID in place of `$AWS_ACCESS_KEY_ID`:
+
+   ```bash
+   kubectl rollout status deployment/s4 -n s4
+   printf 'Old secret key: '; IFS= read -rs OLD_SECRET; echo
+   printf '%s\n' "$OLD_SECRET" | kubectl exec -i -n s4 deploy/s4 -c s4 -- sh -c '
+     IFS= read -r old
+     [ -n "$old" ] || { echo "no key typed" >&2; exit 1; }
+     curl -s -o /dev/null -w "%{http_code}\n" --aws-sigv4 aws:amz:us-east-1:s3 \
+       --user "$AWS_ACCESS_KEY_ID:$old" http://localhost:7480/'
+   ```
+
+   `403` means the old key is refused. `200` means it still works. `000` means the engine is not up yet.
+
+7. Forget the variables:
+
+   ```bash
+   unset NEW_SECRET OLD_SECRET
+   ```
 
 ### Update Configuration
 
