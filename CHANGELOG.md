@@ -201,6 +201,11 @@ Upgrading from 0.4.x or 0.5.0: read
 - Uploads and transfers of files of 2 MiB or more to an `http://` S3 endpoint through a proxy failed
   (`XAmzContentSHA256Mismatch`, shown as an unknown error).
 - A failed Hugging Face model lookup or token check now logs its status and reason.
+- A private certificate authority from a mounted CA bundle (such as the Open Data Hub or service account ones) was
+  not trusted for S3 connections or through proxies. The bundles now apply to every outgoing HTTPS connection of the
+  web server, in addition to the default authorities, see
+  [Private certificate authorities](docs/deployment/configuration.md#private-certificate-authorities). The
+  connection tests in Settings now say when a certificate was refused, and why.
 
 ## [0.5.0] - 2026-12-20
 

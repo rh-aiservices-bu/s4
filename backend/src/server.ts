@@ -3,8 +3,6 @@ import fastifyMultipart from '@fastify/multipart';
 import { APP_ENV, PORT, IP, LOG_LEVEL, LOG_HEALTH_CHECKS, MAX_PARAM_LENGTH } from './utils/constants';
 import { initializeApp } from './app';
 import { AddressInfo } from 'net';
-import https from 'https';
-import fs from 'fs';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import { getAllowedOrigins, getCorsConfig } from './config/cors';
@@ -12,6 +10,7 @@ import { isHealthCheckRequest } from './utils/healthCheck';
 import { getLocalStoragePaths } from './utils/config';
 import { getStorageLocations } from './utils/localStorage';
 import { findNestedLocations } from './utils/nestedLocations';
+import { trustCaBundles } from './utils/trustedCas';
 import { migrateNotifications } from './utils/notificationMigration';
 
 const app = fastify({
@@ -129,6 +128,9 @@ app.register(fastifyMultipart);
 
 app.register(initializeApp);
 
+// Before the first outgoing connection
+trustCaBundles(app.log);
+
 app.listen({ port: PORT, host: IP }, (err) => {
   if (err) {
     app.log.error(err);
@@ -211,23 +213,6 @@ app.listen({ port: PORT, host: IP }, (err) => {
       app.log.error({ err }, 'Failed to check local storage locations');
     });
 
-  // Load CA bundle used in our API calls
-  // tls-ca-bundle.pem is the default CA bundle used by the system in CentOS/RHEL
-  // ca.crt is the default CA bundle provided by the service account for kubernetes
-  // service-ca.crt is the CA bundle provided by the service account for kubernetes used by prometheus
-  // odh-ca-bundle.crt and odh-trusted-ca-bundle.crt are the CA bundles provided by the ODH platform
-  const caPaths = [
-    '/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem',
-    '/var/run/secrets/kubernetes.io/serviceaccount/ca.crt',
-    '/var/run/secrets/kubernetes.io/serviceaccount/service-ca.crt',
-    '/etc/pki/tls/certs/odh-ca-bundle.crt',
-    '/etc/pki/tls/certs/odh-trusted-ca-bundle.crt',
-  ]
-    .map(getCABundle)
-    .filter((ca) => ca !== undefined);
-
-  https.globalAgent.options.ca = caPaths as Buffer[];
-
   // Not awaited: it waits for RGW, which may start after this server. Never rejects
   migrateNotifications({ logger: app.log });
 
@@ -235,12 +220,3 @@ app.listen({ port: PORT, host: IP }, (err) => {
   console.log('Fastify Connected...');
   console.log(`Server listening on >>>  ${address.address}:${address.port}`);
 });
-
-const getCABundle = (path: string) => {
-  try {
-    return fs.readFileSync(path);
-  } catch (_e) {
-    // ignore
-  }
-  return undefined;
-};

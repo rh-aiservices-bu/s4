@@ -25,6 +25,7 @@ import { HttpProxyAgent } from 'http-proxy-agent';
 import { HttpsProxyAgent } from 'https-proxy-agent';
 import { S3RequestHandler } from '../../../utils/requestHandler';
 import { TunnelAgent } from '../../../utils/httpsProxyAgent';
+import { describeCertificateError } from '../../../utils/certificateError';
 import { logAccess } from '../../../utils/logAccess';
 import {
   updateS3ConfigSchema,
@@ -194,6 +195,11 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       await s3ClientTest.send(new ListBucketsCommand({}));
       reply.send({ message: 'Connection successful' });
     } catch (error) {
+      const refused = describeCertificateError(error);
+      if (refused) {
+        req.log.error(sanitizeErrorForLogging(error), 'S3 connection test failed');
+        return reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send(refused);
+      }
       await handleS3Error(error, reply);
     }
   });
@@ -278,6 +284,10 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       }
     } catch (error: any) {
       req.log.error(sanitizeErrorForLogging(error), 'HuggingFace connection test failed');
+      const refused = describeCertificateError(error);
+      if (refused) {
+        return reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send(refused);
+      }
       reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send({
         error: error.response?.data?.error || 'Hugging Face API error',
         message: error.response?.data?.error || 'Error testing Hugging Face connection',
@@ -471,6 +481,11 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     } catch (error: any) {
       req.log.error(sanitizeErrorForLogging(error), 'Error testing proxy connection');
       const err = error as Error;
+
+      const refused = describeCertificateError(error);
+      if (refused) {
+        return reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send(refused);
+      }
 
       // Check for response field first (more specific)
       if (error && typeof error === 'object' && 'response' in error && error.response) {

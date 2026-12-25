@@ -252,6 +252,45 @@ Entries are separated by commas or spaces:
 Host names are not resolved: an address or block matches only a URL written with an IP address. Other
 wildcards, such as `10.*`, are not supported.
 
+### Private Certificate Authorities
+
+If an HTTPS S3 endpoint, or an `https://` proxy, uses a certificate from a private authority, mount that authority's
+certificate (PEM) into the container at `/etc/pki/tls/certs/odh-trusted-ca-bundle.crt` and restart S4:
+
+```bash
+# Docker/Podman: add to your usual `run` options (`,Z` is for SELinux)
+-v "$PWD/my-ca.crt:/etc/pki/tls/certs/odh-trusted-ca-bundle.crt:ro,Z"
+```
+
+On Kubernetes and OpenShift, put the file in a ConfigMap and mount it. With the Helm chart:
+
+```bash
+kubectl create configmap s4-private-ca -n s4 --from-file=ca.crt=my-ca.crt
+```
+
+```yaml
+extraVolumes:
+  - name: private-ca
+    configMap:
+      name: s4-private-ca
+extraVolumeMounts:
+  - name: private-ca
+    mountPath: /etc/pki/tls/certs/odh-trusted-ca-bundle.crt
+    subPath: ca.crt
+    readOnly: true
+```
+
+With plain manifests, add the same volume and mount to the deployment. On OpenShift AI, the platform's bundles at
+`/etc/pki/tls/certs/odh-ca-bundle.crt` and `odh-trusted-ca-bundle.crt` are used if they are mounted.
+
+The web server reads these files, the system bundle and the Kubernetes service account CA at start, and trusts them
+in addition to the public authorities and `NODE_EXTRA_CA_CERTS`. This applies to its S3 requests, the connection and
+proxy tests, proxies and Hugging Face. Certificates are still checked: the name or address must match and the
+certificate must not have expired. When running S4 from source, this needs Node.js 22.19 or later.
+
+Webhook notifications are delivered by the storage engine, which reads only the system bundle, see
+[Private CA for webhooks](../api/notifications.md#private-ca).
+
 ### CORS Configuration
 
 | Variable          | Default      | Required | Description                                                     |

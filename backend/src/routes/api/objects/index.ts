@@ -26,6 +26,7 @@ import { base64Decode, decodeName } from '../../../utils/encoding';
 import { getHFConfig, getMaxFileSizeBytes, getProxyConfig, getS3Config } from '../../../utils/config';
 import { formatBytes } from '../../../utils/formatting';
 import { proxiesFor, shouldBypassProxy } from '../../../utils/proxy';
+import { TunnelAgent } from '../../../utils/httpsProxyAgent';
 import { resolveSecret } from '../../../utils/secretRedaction';
 import { logAccess } from '../../../utils/logAccess';
 import { validatePath, SecurityError } from '../../../utils/localStorage';
@@ -992,7 +993,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       // Add proxy agent if configured. Decided per request, as redirects change the host
       const { httpProxy, httpsProxy } = proxiesFor(currentUrl, proxies);
       if (url.protocol === 'https:' && httpsProxy) {
-        requestOptions.agent = new HttpsProxyAgent(httpsProxy);
+        requestOptions.agent = new TunnelAgent(httpsProxy);
       } else if (url.protocol === 'http:' && httpProxy) {
         requestOptions.agent = new HttpProxyAgent(httpProxy);
       }
