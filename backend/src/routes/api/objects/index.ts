@@ -37,7 +37,7 @@ import {
   multipartSettings,
   discardBody,
 } from '../../../utils/streamHelpers';
-import { cancellableUpload, UploadOutcome } from '../../../utils/cancellableUpload';
+import { cancellableUpload, UploadOutcome, EarlierUploadPendingError } from '../../../utils/cancellableUpload';
 import { sanitizeErrorForLogging } from '../../../utils/errorLogging';
 import { destroyOnAbort, recordS3Write, s3ObjectExists, writeLocalFile } from '../../../utils/transferWrites';
 import {
@@ -64,10 +64,6 @@ interface UploadProgress {
   total?: number;
 }
 
-interface UploadProgresses {
-  [key: string]: UploadProgress;
-}
-
 type Sibling = {
   rfilename: string;
 };
@@ -79,12 +75,17 @@ type Siblings = Sibling[];
 const PROGRESS_TTL_MS = 60_000;
 
 interface ActiveUpload {
+  /** Whether the request that stores the object has been sent */
+  commitSent: () => boolean;
   cancel: () => void;
   outcome: Promise<UploadOutcome>;
 }
 
 // The uploads in progress under each key, so that an abort stops only those. Keys are held
 // decoded here and in the progress list: a client may encode them either way
+/** How long the abort route waits to learn what became of an upload */
+const ABORT_WAIT_MS = 10_000;
+
 const activeUploads = new Map<string, Set<ActiveUpload>>();
 
 export default async (fastify: FastifyInstance): Promise<void> => {
@@ -667,7 +668,8 @@ export default async (fastify: FastifyInstance): Promise<void> => {
   });
 
   // Progress tracking for uploads
-  const uploadProgresses: UploadProgresses = {};
+  // A Map, since a key may be any name, such as "constructor"
+  const uploadProgresses = new Map<string, UploadProgress>();
 
   /**
    * GET /upload-progress/:encodedKey
@@ -704,13 +706,13 @@ export default async (fastify: FastifyInstance): Promise<void> => {
 
     // Every stream ends: with the upload's outcome, or as unknown when there is none to report
     const interval = setInterval(() => {
-      const progress = uploadProgresses[key];
+      const progress = uploadProgresses.get(key);
       if (progress) {
         seen = true;
         sendEvent({ loaded: progress.loaded, status: progress.status });
         if (progress.status === 'uploading') return;
         req.log.info({ key: encodedKey, status: progress.status }, 'Upload ended');
-        delete uploadProgresses[key];
+        uploadProgresses.delete(key);
       } else {
         waited += 1000;
         if (!seen && waited < PROGRESS_TTL_MS) return;
@@ -727,9 +729,9 @@ export default async (fastify: FastifyInstance): Promise<void> => {
   // Keeps an upload's outcome for a while, then forgets it whether or not anyone asked
   const finishProgress = (key: string, status: 'completed' | 'failed' | 'unknown') => {
     const outcome: UploadProgress = { loaded: 0, status };
-    uploadProgresses[key] = outcome;
+    uploadProgresses.set(key, outcome);
     setTimeout(() => {
-      if (uploadProgresses[key] === outcome) delete uploadProgresses[key];
+      if (uploadProgresses.get(key) === outcome) uploadProgresses.delete(key);
     }, PROGRESS_TTL_MS).unref();
   };
 
@@ -741,7 +743,17 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     }
 
     uploads.forEach((upload) => upload.cancel());
-    const outcomes = await Promise.all(uploads.map((upload) => upload.outcome));
+    // A storing request can hang for as long as the client's retries last
+    const outcomes = await Promise.all(
+      uploads.map((upload) => {
+        let timer: NodeJS.Timeout | undefined;
+        const tooLong = new Promise<UploadOutcome>((resolve) => {
+          // Cancelled before its storing request was sent, an upload can no longer send it
+          timer = setTimeout(() => resolve(upload.commitSent() ? 'unknown' : 'not stored'), ABORT_WAIT_MS);
+        });
+        return Promise.race([upload.outcome, tooLong]).finally(() => clearTimeout(timer));
+      }),
+    );
     if (outcomes.includes('stored')) {
       return reply.code(HttpStatus.CONFLICT).send({
         error: 'UploadCompleted',
@@ -751,7 +763,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     if (outcomes.includes('unknown')) {
       return reply.code(HttpStatus.BAD_GATEWAY).send({
         error: 'UploadOutcomeUnknown',
-        message: 'The storage did not confirm either way: the object may or may not have been stored',
+        message: 'The storage has not confirmed either way: the object may or may not be stored',
       });
     }
     return reply.send({ message: 'Upload aborted' });
@@ -775,6 +787,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         // With no file yet there is nothing that could still be stored
         if (!receiving) settle('not stored');
       },
+      commitSent,
       outcome: new Promise((resolve) => (settle = resolve)),
     };
     const uploads = activeUploads.get(key) ?? new Set<ActiveUpload>();
@@ -819,7 +832,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       cancellation.signal.addEventListener('abort', endFile);
       if (cancellation.signal.aborted) endFile();
 
-      uploadProgresses[key] = { loaded: 0, status: 'uploading' };
+      uploadProgresses.set(key, { loaded: 0, status: 'uploading' });
 
       const target = {
         Bucket: bucketName,
@@ -842,7 +855,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         const throttledProgress = (loaded: number) => {
           // Only update progress every 1MB
           if (loaded - lastReported >= PROGRESS_THRESHOLD) {
-            uploadProgresses[key] = { loaded, status: 'uploading' };
+            uploadProgresses.set(key, { loaded, status: 'uploading' });
             lastReported = loaded;
           }
         };
@@ -869,6 +882,8 @@ export default async (fastify: FastifyInstance): Promise<void> => {
             error: 'AbortError',
             message: 'Upload aborted',
           });
+        } else if (e instanceof EarlierUploadPendingError) {
+          await reply.code(HttpStatus.SERVICE_UNAVAILABLE).send({ error: e.name, message: e.message });
         } else {
           await handleS3Error(e, reply, req.log);
         }

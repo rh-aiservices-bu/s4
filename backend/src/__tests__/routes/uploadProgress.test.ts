@@ -179,6 +179,16 @@ describe('upload progress streams', () => {
     expect(await readStream('cut off', 1000)).toEqual(['unknown']);
   });
 
+  it.each(['constructor', '__proto__', 'toString'])('treats %s as any other name', async (name) => {
+    fakeTimers();
+    expect(await readStream(name, 60_000)).toEqual(['unknown']);
+    jest.useRealTimers();
+    fakeTimers();
+    expect(await upload(name).answer).toBe(200);
+
+    expect(await readStream(name, 1000)).toEqual(['completed']);
+  });
+
   it('forgets an outcome that no one asked for', async () => {
     fakeTimers();
     expect(await upload('unwatched').answer).toBe(200);
@@ -316,6 +326,100 @@ describe('cancelling an upload', () => {
 
     expect(await second.answer).toBe(200);
     expect(stored).toEqual([1, 2]);
+  });
+
+  describe('while the storage does not answer for an object', () => {
+    /** Holds the first request that stores, and counts how many were sent */
+    const hang = () => {
+      const release = gate();
+      let sent = 0;
+      s3Mock.on(PutObjectCommand).callsFake(async () => {
+        if (++sent === 1) await release.passed;
+        return {};
+      });
+      return { release: release.open, sent: () => sent };
+    };
+    /** Time for the server to get the file of an upload as far as it can */
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 200));
+    /** Fake timers, set before the request whose timeout is to be run */
+    const skippable = () =>
+      jest.useFakeTimers({ doNotFake: ['hrtime', 'nextTick', 'setImmediate', 'queueMicrotask', 'setInterval'] });
+    /** Lets real input and output happen while time is simulated */
+    const turns = async () => {
+      const deadline = process.hrtime.bigint() + BigInt(2e8);
+      while (process.hrtime.bigint() < deadline) await new Promise((resolve) => setImmediate(resolve));
+    };
+
+    it('gives up on a later upload after 30 seconds with 503, without sending it', async () => {
+      const storage = hang();
+      const first = upload('hung');
+      await until(() => storage.sent() === 1);
+      skippable();
+      const second = app.inject({
+        method: 'POST',
+        url: `/api/objects/upload/bucket/${encode('hung')}`,
+        headers: { 'content-type': 'multipart/form-data; boundary=b' },
+        payload: '--b\r\nContent-Disposition: form-data; name="file"; filename="a"\r\n\r\nx\r\n--b--\r\n',
+      });
+      let answered = false;
+      const answer = second.then((response) => {
+        answered = true;
+        return response;
+      });
+      await turns();
+      await jest.advanceTimersByTimeAsync(29_000);
+      await turns();
+      expect(answered).toBe(false);
+
+      await jest.advanceTimersByTimeAsync(1_000);
+
+      expect((await answer).statusCode).toBe(503);
+      expect((await answer).json()).toMatchObject({ error: 'EarlierUploadPending' });
+      expect(storage.sent()).toBe(1);
+      storage.release();
+      expect(await first.answer).toBe(200);
+    });
+
+    it.each(['the abort route', 'leaving'])('ends the wait of a later upload at once by %s', async (how) => {
+      const storage = hang();
+      const first = upload(`hung ${how}`);
+      await until(() => storage.sent() === 1);
+      const second = upload(`hung ${how}`);
+      await settle();
+      if (how === 'leaving') {
+        second.leave();
+        await settle();
+      } else {
+        skippable();
+        const aborted = abort(`hung ${how}`).then((response) => response);
+        await turns();
+        // The waiting one ends at once; the one in flight is waited for
+        expect(await second.answer).toBe(499);
+        await jest.advanceTimersByTimeAsync(10_000);
+        expect((await aborted).statusCode).toBe(502);
+        jest.useRealTimers();
+      }
+      // A third one still waits for the first, whoever has given up meanwhile
+      const third = upload(`hung ${how}`);
+      await settle();
+      expect(storage.sent()).toBe(1);
+      storage.release();
+
+      expect(await first.answer).toBe(200);
+      expect(await third.answer).toBe(200);
+      expect(storage.sent()).toBe(2);
+    });
+
+    it('does not delay other objects', async () => {
+      const storage = hang();
+      const first = upload('hung one');
+      await until(() => storage.sent() === 1);
+
+      expect(await upload('another').answer).toBe(200);
+
+      storage.release();
+      expect(await first.answer).toBe(200);
+    });
   });
 
   it('through the abort route removes the parts of a file that is still arriving', async () => {

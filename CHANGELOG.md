@@ -164,6 +164,8 @@ Upgrading from 0.4.x or 0.5.0: read
 - Upload progress streams now always end, with the new statuses `failed` and `unknown`. Aborting an upload through
   the API stops only the uploads under the given key, removes their parts, and answers `409` if the object was
   stored all the same, or `502` if that is not known.
+  Uploads of one object are stored one after another: while the storage does not answer for one, the next waits
+  up to 30 seconds and then fails with `503`.
 
 ## [0.5.0] - 2026-12-20
 
