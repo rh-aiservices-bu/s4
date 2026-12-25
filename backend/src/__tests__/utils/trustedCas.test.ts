@@ -29,14 +29,33 @@ describe('CA bundles', () => {
       `req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=${name} -keyout ${name}.key -out ${name}.pem`.split(' '),
     );
 
-  const certificate = (name: string, names: string, signer = 'ca', days = '2') => {
-    fs.writeFileSync(file(`${name}.ext`), `subjectAltName=${names}\n`);
-    openssl(`req -newkey rsa:2048 -nodes -subj /CN=${name} -keyout ${name}.key -out ${name}.csr`.split(' '));
+  // Newer OpenSSL versions refuse a negative -days, so an expired certificate gets fixed dates,
+  // which only `openssl ca` takes in every version. It needs a configuration and an index
+  const signExpired = (name: string, signer: string) => {
+    fs.writeFileSync(file('index.txt'), '');
+    fs.writeFileSync(
+      file('ca.cnf'),
+      '[ca]\ndefault_ca=d\n[d]\ndatabase=index.txt\nnew_certs_dir=.\nrand_serial=yes\ndefault_md=sha256\npolicy=p\n[p]\ncommonName=supplied\n',
+    );
     openssl(
-      `x509 -req -in ${name}.csr -CA ${signer}.pem -CAkey ${signer}.key -CAcreateserial -days ${days} -extfile ${name}.ext -out ${name}.pem`.split(
+      `ca -batch -notext -config ca.cnf -in ${name}.csr -cert ${signer}.pem -keyfile ${signer}.key -startdate 20200101000000Z -enddate 20200102000000Z -extfile ${name}.ext -out ${name}.pem`.split(
         ' ',
       ),
     );
+  };
+
+  const certificate = (name: string, names: string, signer = 'ca', expired = false) => {
+    fs.writeFileSync(file(`${name}.ext`), `subjectAltName=${names}\n`);
+    openssl(`req -newkey rsa:2048 -nodes -subj /CN=${name} -keyout ${name}.key -out ${name}.csr`.split(' '));
+    if (expired) {
+      signExpired(name, signer);
+    } else {
+      openssl(
+        `x509 -req -in ${name}.csr -CA ${signer}.pem -CAkey ${signer}.key -CAcreateserial -days 2 -extfile ${name}.ext -out ${name}.pem`.split(
+          ' ',
+        ),
+      );
+    }
     return { key: fs.readFileSync(file(`${name}.key`)), cert: fs.readFileSync(file(`${name}.pem`)) };
   };
 
@@ -81,7 +100,7 @@ describe('CA bundles', () => {
     cases.good = certificate('good', 'IP:127.0.0.1');
     cases.unknown = certificate('unknown', 'IP:127.0.0.1', 'other');
     cases.wrong = certificate('wrong', 'IP:192.0.2.1');
-    cases.expired = certificate('expired', 'IP:127.0.0.1', 'ca', '-1');
+    cases.expired = certificate('expired', 'IP:127.0.0.1', 'ca', true);
     for (const [name, pair] of Object.entries(cases)) {
       ports[name] = await listen(https.createServer(pair, (_req, res) => res.end()));
     }
@@ -141,7 +160,7 @@ describe('CA bundles', () => {
   // As with --use-openssl-ca, where SSL_CERT_FILE and SSL_CERT_DIR are not listed as defaults
   it('keeps the authorities of OpenSSL when Node.js does not list them as defaults', () => {
     const [bundled, extra, system] = [defaults[0], defaults[1], fs.readFileSync(file('other.pem'), 'utf-8')];
-    const lists = jest.spyOn(tls, 'getCACertificates').mockImplementation((type) => {
+    jest.spyOn(tls, 'getCACertificates').mockImplementation((type) => {
       if (type === 'bundled') return [bundled];
       return type === 'system' ? [system] : [extra];
     });
