@@ -206,7 +206,6 @@ Upgrading from 0.4.x or 0.5.0: read
   web server, in addition to the default authorities, see
   [Private certificate authorities](docs/deployment/configuration.md#private-certificate-authorities). The
   connection tests in Settings now say when a certificate was refused, and why.
-- With `NODE_OPTIONS=--use-openssl-ca`, mounted CA files no longer drop the authorities of `SSL_CERT_FILE` and `SSL_CERT_DIR`.
 - A mounted CA file that holds no certificate in PEM form is now reported with a warning at start.
 - A file that was removed outside S4 and uploaded again through another local storage location is no longer counted twice.
 - A Hugging Face import that fails because a certificate is refused now says so.
@@ -322,7 +321,7 @@ Upgrading from 0.4.x or 0.5.0: read
 
 - **S3 credentials rejected after restart** (`InvalidAccessKeyId` on every
   request with RGW logs repeating `failed to prepare statement for
-Op(PrepareGetUser); Errmsg -no such column: AccessKeyID`): the RGW user
+  Op(PrepareGetUser); Errmsg -no such column: AccessKeyID`): the RGW user
   database's access-key join table could persist with a stale schema created
   by an older rgw build. rgw only re-creates missing tables at startup and
   never alters existing ones, so the broken schema survived restarts and
