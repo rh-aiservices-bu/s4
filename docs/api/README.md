@@ -316,6 +316,7 @@ Rate limits are hardcoded and stored in-memory. Exceeded limits return HTTP 429 
 - [Objects API](objects.md)
   - `GET /objects/:bucketName` - List objects
   - `POST /objects/upload/:bucketName/:encodedKey` - Upload object
+  - `POST /objects/folder/:bucketName/:encodedKey` - Create folder
   - `GET /objects/download/:bucketName/:encodedKey` - Download object
   - `DELETE /objects/:bucketName/:encodedKey` - Delete object
   - `GET /objects/view/:bucketName/:encodedKey` - View object metadata

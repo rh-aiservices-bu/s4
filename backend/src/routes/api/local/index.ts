@@ -616,22 +616,23 @@ export default async (fastify: FastifyInstance): Promise<void> => {
 
   /**
    * With `?exclusive=true`, creating a folder is refused when the name is taken, so that the user
-   * can be told. Without it the request succeeds for a folder that exists, as `mkdir -p` does
+   * can be told. The folder is made here, without `recursive`: of two requests at the same time,
+   * one is refused. Without it the request succeeds for a folder that exists, as `mkdir -p` does
    */
   async function refuseExisting(req: FastifyRequest, reply: FastifyReply) {
     if ((req.query as { exclusive?: string }).exclusive !== 'true') return;
     const { locationId, '*': encodedPath } = req.params as LocalStorageParams;
     try {
       const absolutePath = await validatePath(locationId, encodedPath ? base64Decode(encodedPath) : '');
-      await fs.lstat(absolutePath);
+      await fs.mkdir(path.dirname(absolutePath), { recursive: true });
+      await fs.mkdir(absolutePath);
     } catch (error: any) {
-      // Nothing has the name; anything else is for the handler to report
-      if (error.code === 'ENOENT') return;
-      return handleError(error, reply);
+      // Anything else than a taken name is for the handler to meet and report
+      if (error.code !== 'EEXIST') return;
+      return reply
+        .code(HttpStatus.CONFLICT)
+        .send({ error: 'FolderExists', message: 'A file or folder with this name already exists' });
     }
-    return reply
-      .code(HttpStatus.CONFLICT)
-      .send({ error: 'FolderExists', message: 'A file or folder with this name already exists' });
   }
 
   /**

@@ -109,6 +109,12 @@ describe('creating a local folder', () => {
     expect(await fsp.readFile(path.join(localRoot, 'new', 'kept'), 'utf8')).toBe('data');
   });
 
+  it('lets one of several requests at the same time create the folder', async () => {
+    const answers = await Promise.all(Array.from({ length: 12 }, () => create('contested')));
+
+    expect(answers.map((response) => response.statusCode).sort()).toEqual([200, ...Array(11).fill(409)]);
+  });
+
   it('accepts a folder that exists without the option, as mkdir -p does', async () => {
     await create('parent', '');
 
