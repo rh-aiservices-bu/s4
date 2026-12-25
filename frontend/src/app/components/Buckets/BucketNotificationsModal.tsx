@@ -1,38 +1,40 @@
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 import apiClient from '@app/utils/apiClient';
-import { notifyApiError, notifySuccess } from '@app/utils/notifications';
+import { notifyError, notifySuccess } from '@app/utils/notifications';
 import {
   Alert,
+  AlertActionLink,
   Button,
-  Checkbox,
   Content,
-  ContentVariants,
   EmptyState,
   EmptyStateBody,
   ExpandableSection,
-  Form,
-  FormGroup,
-  FormHelperText,
-  HelperText,
-  HelperTextItem,
   Modal,
   ModalBody,
+  ModalFooter,
   ModalHeader,
   Skeleton,
-  TextInput,
-  Tooltip,
 } from '@patternfly/react-core';
-import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
-import { BellIcon, PencilAltIcon, TrashIcon } from '@patternfly/react-icons';
-
-interface NotificationEntry {
-  id?: string;
-  endpoint: string;
-  events: string[];
-  prefix?: string;
-  suffix?: string;
-}
+import { BellIcon } from '@patternfly/react-icons';
+import NotificationRuleForm from './NotificationRuleForm';
+import NotificationRulesTable from './NotificationRulesTable';
+import useModalGuard from './useModalGuard';
+import {
+  NotificationRule,
+  RuleFormValues,
+  TestResult,
+  emptyForm,
+  endpointText,
+  errorCode,
+  explainError,
+  failedTest,
+  formFromRule,
+  matchesForm,
+  ruleState,
+  sameValues,
+  toSaveEntry,
+} from './notificationRules';
 
 interface BucketNotificationsModalProps {
   bucketName: string;
@@ -40,385 +42,507 @@ interface BucketNotificationsModalProps {
   onClose: () => void;
 }
 
-const BucketNotificationsModal: React.FunctionComponent<BucketNotificationsModalProps> = ({
+const FORM_TOGGLE_ID = 'notification-form-toggle';
+const CANCEL_DELETE_ID = 'notification-delete-cancel';
+const KEEP_EDITING_ID = 'notification-discard-cancel';
+
+/** A question cut off with an ellipsis, as PatternFly does on a phone, cannot be answered */
+const wrappedTitle: React.CSSProperties = { whiteSpace: 'normal' };
+
+const ignore = () => undefined;
+
+/** The dialog of one bucket. Its state lasts as long as it is open */
+const NotificationsDialog: React.FunctionComponent<Omit<BucketNotificationsModalProps, 'isOpen'>> = ({
   bucketName,
-  isOpen,
   onClose,
 }) => {
   const { t } = useTranslation(['buckets', 'translation']);
 
-  // Notification list state
-  const [notifications, setNotifications] = React.useState<NotificationEntry[]>([]);
-  const [isLoading, setIsLoading] = React.useState(false);
+  /** The stored rules as last read, or null before they are known */
+  const [stored, setStored] = React.useState<{ rules: NotificationRule[]; revision: string } | null>(null);
+  const [isLoading, setIsLoading] = React.useState(true);
+  const [isExternal, setIsExternal] = React.useState(false);
+  const [loadError, setLoadError] = React.useState<unknown>(null);
+  const [deleteError, setDeleteError] = React.useState<unknown>(null);
+  /** The rule whose removal is waiting to be confirmed */
+  const [ruleToDelete, setRuleToDelete] = React.useState<NotificationRule | null>(null);
 
-  // Add form state
-  const [endpoint, setEndpoint] = React.useState('');
-  const [objectCreated, setObjectCreated] = React.useState(true);
-  const [objectRemoved, setObjectRemoved] = React.useState(true);
-  const [prefix, setPrefix] = React.useState('');
-  const [suffix, setSuffix] = React.useState('');
-  const [isSaving, setIsSaving] = React.useState(false);
-  const [isTesting, setIsTesting] = React.useState(false);
-  const [testResult, setTestResult] = React.useState<{ success: boolean; message: string } | null>(null);
+  const [form, setForm] = React.useState<RuleFormValues>(emptyForm);
   const [isFormExpanded, setIsFormExpanded] = React.useState(false);
-  const [editingNotificationId, setEditingNotificationId] = React.useState<string | null>(null);
-  const isEditMode = editingNotificationId !== null;
+  /** The rule being edited, as it was when the values were taken into the form */
+  const [editing, setEditing] = React.useState<NotificationRule | null>(null);
+  const [saveError, setSaveError] = React.useState<unknown>(null);
+  const [isSaving, setIsSaving] = React.useState(false);
+  const [isDeleting, setIsDeleting] = React.useState(false);
+  const [isTesting, setIsTesting] = React.useState(false);
+  const [testResult, setTestResult] = React.useState<TestResult | null>(null);
+  /** For screen readers, which cannot reach notifications behind an open dialog */
+  const [announcement, setAnnouncement] = React.useState('');
 
-  const loadNotifications = React.useCallback(async () => {
+  /** What to do once the user has agreed to lose what was typed */
+  const [pendingDiscard, setPendingDiscard] = React.useState<{ run: () => void } | null>(null);
+  const agreedDiscard = React.useRef<(() => void) | null>(null);
+  const isBusy = isSaving || isDeleting;
+
+  const isMounted = React.useRef(true);
+  React.useEffect(() => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+    };
+  }, []);
+
+  const loadNumber = React.useRef(0);
+  const testNumber = React.useRef(0);
+  const endpointRef = React.useRef<HTMLInputElement>(null);
+  const saveErrorRef = React.useRef<HTMLDivElement>(null);
+  const [focusTarget, setFocusTarget] = React.useState<'endpoint' | 'toggle' | 'saveError' | null>(null);
+
+  React.useEffect(() => {
+    // What is disabled cannot take the focus
+    if (!focusTarget || isBusy) return;
+    if (focusTarget === 'endpoint') endpointRef.current?.focus();
+    if (focusTarget === 'toggle') document.getElementById(FORM_TOGGLE_ID)?.focus();
+    if (focusTarget === 'saveError') saveErrorRef.current?.focus();
+    setFocusTarget(null);
+  }, [focusTarget, isBusy]);
+
+  // Only after the confirmation has gone, and has put the focus back
+  React.useEffect(() => {
+    const run = agreedDiscard.current;
+    if (pendingDiscard || !run) return;
+    agreedDiscard.current = null;
+    setTimeout(run, 0);
+  }, [pendingDiscard]);
+
+  const path = `/notifications/${bucketName}`;
+
+  /** Resolves to the rules now stored, or null if they could not be read */
+  const loadNotifications = React.useCallback(async (): Promise<NotificationRule[] | null> => {
+    const number = ++loadNumber.current;
+    let rules: NotificationRule[] | null = null;
     setIsLoading(true);
     try {
-      const response = await apiClient.get(`/notifications/${bucketName}`);
-      setNotifications(response.data.notifications || []);
+      const { data } = await apiClient.get(path);
+      if (number !== loadNumber.current) return null;
+      rules = data.notifications ?? [];
+      setStored({ rules: rules!, revision: data.revision });
+      setIsExternal(false);
+      setLoadError(null);
     } catch (error) {
-      notifyApiError(t('notifications.error.loadFailed'), error);
-    } finally {
-      setIsLoading(false);
+      if (number !== loadNumber.current) return null;
+      if (errorCode(error) === 'NotificationsNotSupported') {
+        setIsExternal(true);
+      } else {
+        console.error('Failed to load notifications:', error);
+        setLoadError(error);
+      }
     }
-  }, [bucketName, t]);
+    setIsLoading(false);
+    return rules;
+  }, [path]);
 
-  // Load notifications when modal opens
   React.useEffect(() => {
-    if (isOpen && bucketName) {
-      loadNotifications();
-    }
-  }, [isOpen, bucketName, loadNotifications]);
+    loadNotifications();
+  }, [loadNotifications]);
+
+  const rules = stored?.rules ?? [];
+
+  // The edited rule as it is stored now: another tool may have changed or removed it
+  const current = editing ? rules.find((rule) => rule.id === editing.id) : undefined;
+  const isEditMode = current !== undefined && !current.readOnly;
+  const isGone = editing !== null && !isEditMode;
+  const changedElsewhere = isEditMode && ruleState(current) !== ruleState(editing!);
+  /** Something was typed or chosen that is not stored */
+  const isDirty = !isExternal && isFormExpanded && !sameValues(form, editing ? formFromRule(editing) : emptyForm());
+  const alreadyStored = saveError !== null && !editing && rules.some((rule) => matchesForm(rule, form));
+
+  const clearTest = () => {
+    testNumber.current++;
+    setTestResult(null);
+    setIsTesting(false);
+  };
 
   const resetForm = () => {
-    setEndpoint('');
-    setObjectCreated(true);
-    setObjectRemoved(true);
-    setPrefix('');
-    setSuffix('');
-    setTestResult(null);
-    setEditingNotificationId(null);
+    clearTest();
+    setForm(emptyForm());
+    setEditing(null);
+    setSaveError(null);
   };
 
-  const handleClose = () => {
+  const changeForm = (changes: Partial<RuleFormValues>) => {
+    // It was about what had been submitted
+    setSaveError(null);
+    if ('endpoint' in changes || 'verifySsl' in changes) {
+      clearTest();
+    }
+    setForm((values) => ({ ...values, ...changes }));
+  };
+
+  const editRule = (rule: NotificationRule) => {
     resetForm();
-    setIsFormExpanded(false);
-    onClose();
-  };
-
-  const validateForm = (): boolean => {
-    if (!endpoint.trim()) return false;
-    if (!/^https?:\/\/.+/.test(endpoint)) return false;
-    if (!objectCreated && !objectRemoved) return false;
-    return true;
-  };
-
-  const handleEditClick = (entry: NotificationEntry) => {
-    // null when another tool's rule points to a topic that no longer exists
-    setEndpoint(entry.endpoint || '');
-    setObjectCreated(entry.events.includes('s3:ObjectCreated:*'));
-    setObjectRemoved(entry.events.includes('s3:ObjectRemoved:*'));
-    setPrefix(entry.prefix || '');
-    setSuffix(entry.suffix || '');
-    setTestResult(null);
-    setEditingNotificationId(entry.id || null);
+    setForm(formFromRule(rule));
+    setEditing(rule);
     setIsFormExpanded(true);
+    setFocusTarget('endpoint');
   };
 
-  const handleCancelEdit = () => {
+  const closeForm = () => {
     resetForm();
     setIsFormExpanded(false);
+    setFocusTarget('toggle');
   };
 
-  const handleSaveNotification = async () => {
-    if (!validateForm()) return;
-
-    const events: string[] = [];
-    if (objectCreated) events.push('s3:ObjectCreated:*');
-    if (objectRemoved) events.push('s3:ObjectRemoved:*');
-
-    let updatedNotifications: NotificationEntry[];
-
-    if (isEditMode) {
-      updatedNotifications = notifications.map((n) =>
-        n.id === editingNotificationId
-          ? { ...n, endpoint, events, prefix: prefix || undefined, suffix: suffix || undefined }
-          : n,
-      );
+  /** Do `run`, but ask first if that loses what was typed. While saving, it has been sent */
+  const unlessDirty = (run: () => void) => {
+    if (isDirty && !isSaving) {
+      setPendingDiscard({ run });
     } else {
-      const newEntry: NotificationEntry = {
-        endpoint,
-        events,
-        prefix: prefix || undefined,
-        suffix: suffix || undefined,
-      };
-      updatedNotifications = [...notifications, newEntry];
+      run();
+    }
+  };
+
+  const isAsking = pendingDiscard !== null || ruleToDelete !== null;
+
+  /** Escape answers the question on top with "no", or else leaves the window */
+  const escape = () => {
+    if (pendingDiscard) setPendingDiscard(null);
+    else if (ruleToDelete) setRuleToDelete(null);
+    else unlessDirty(onClose);
+  };
+  const escapeRef = React.useRef(escape);
+  escapeRef.current = escape;
+  useModalGuard(React.useCallback(() => escapeRef.current(), []));
+
+  const reportClosed = (title: string, error: unknown) =>
+    notifyError(title, t('notifications.error.inBucket', { bucket: bucketName, message: explainError(t, error) }));
+
+  const saveRule = async () => {
+    if (!stored) return;
+    // Every rule is sent: whatever is left out would be removed
+    const entries: object[] = stored.rules.map((rule) => {
+      if (rule.readOnly) return { id: rule.id, readOnly: true };
+      const values = isEditMode && rule.id === current.id ? form : formFromRule(rule);
+      return { id: rule.id, ...toSaveEntry(values) };
+    });
+    if (!isEditMode) {
+      entries.push(toSaveEntry(form));
     }
 
+    const submitted = form;
+    const editedId = isEditMode ? current.id : undefined;
+    const knownIds = new Set(stored.rules.map((rule) => rule.id));
+    const succeeded = () => {
+      const title = t(`notifications.success.${editedId ? 'updated' : 'created'}`);
+      notifySuccess(title, t(`notifications.success.${editedId ? 'updatedMessage' : 'createdMessage'}`));
+      setAnnouncement(title);
+      closeForm();
+    };
+
     setIsSaving(true);
+    setSaveError(null);
+    setDeleteError(null);
+    setAnnouncement('');
     try {
-      await apiClient.put(`/notifications/${bucketName}`, {
-        notifications: updatedNotifications,
-      });
-      if (isEditMode) {
-        notifySuccess(t('notifications.success.updated'), t('notifications.success.updatedMessage'));
-      } else {
-        notifySuccess(t('notifications.success.created'), t('notifications.success.createdMessage'));
-      }
-      resetForm();
-      setIsFormExpanded(false);
+      await apiClient.put(path, { revision: stored.revision, notifications: entries });
+      succeeded();
       await loadNotifications();
     } catch (error) {
-      notifyApiError(t('notifications.error.saveFailed'), error);
+      console.error('Failed to save notification:', error);
+      // The form is kept; the list shows what is stored now
+      const latest = await loadNotifications();
+      // The answer may have been lost, or someone else may have made the same change
+      const isStored = latest?.some(
+        (rule) => (editedId ? rule.id === editedId : !knownIds.has(rule.id)) && matchesForm(rule, submitted),
+      );
+      if (isStored) {
+        succeeded();
+      } else if (isMounted.current) {
+        setSaveError(error);
+        setFocusTarget('saveError');
+      } else {
+        reportClosed(t('notifications.error.saveFailed'), error);
+      }
     } finally {
       setIsSaving(false);
     }
   };
 
-  const handleDeleteNotification = async (notificationId: string) => {
+  const deleteRule = async ({ id }: NotificationRule) => {
+    setRuleToDelete(null);
+    setIsDeleting(true);
+    setDeleteError(null);
+    setAnnouncement('');
     try {
-      await apiClient.delete(`/notifications/${bucketName}/${notificationId}`);
+      // IDs made with other tools can hold "/", "?", "#" or "%"
+      await apiClient.delete(`${path}/${encodeURIComponent(id)}`);
       notifySuccess(t('notifications.success.deleted'), t('notifications.success.deletedMessage'));
-      if (editingNotificationId === notificationId) {
+      setAnnouncement(t('notifications.success.deleted'));
+      // What was typed stays, and can be saved as a new rule
+      if (editing?.id === id && !isDirty) {
         resetForm();
         setIsFormExpanded(false);
       }
-      await loadNotifications();
     } catch (error) {
-      notifyApiError(t('notifications.error.deleteFailed'), error);
+      console.error('Failed to remove notification:', error);
+      setDeleteError(error);
+      if (!isMounted.current) reportClosed(t('notifications.error.deleteFailed'), error);
     }
+    await loadNotifications();
+    setIsDeleting(false);
+    // The button that had the focus was disabled, and may be gone
+    setFocusTarget('toggle');
   };
 
-  const handleTestEndpoint = async () => {
+  const testEndpoint = async () => {
+    const number = ++testNumber.current;
     setIsTesting(true);
     setTestResult(null);
+    let result: TestResult;
     try {
-      const response = await apiClient.post('/notifications/test-endpoint', {
-        endpoint,
-      });
-      setTestResult({
-        success: true,
-        message: t('notifications.success.testSuccessMessage', {
-          statusCode: response.data.statusCode,
-        }),
-      });
-    } catch (error: unknown) {
-      const errMsg =
-        error && typeof error === 'object' && 'response' in error
-          ? (error as { response?: { data?: { message?: string } } }).response?.data?.message || 'Unknown error'
-          : error instanceof Error
-            ? error.message
-            : 'Unknown error';
-      setTestResult({
-        success: false,
-        message: t('notifications.error.testFailedMessage', { message: errMsg }),
-      });
-    } finally {
-      setIsTesting(false);
+      const { endpoint, verifySsl } = toSaveEntry(form);
+      const { data } = await apiClient.post('/notifications/test-endpoint', { endpoint, verifySsl });
+      result = { reached: true, statusCode: data.statusCode, responseTimeMs: data.responseTimeMs };
+    } catch (error) {
+      result = failedTest(t, error);
     }
+    if (number !== testNumber.current) return;
+    setTestResult(result);
+    setIsTesting(false);
   };
 
-  const formatEvents = (events: string[]): string => {
-    return events
-      .map((e) => {
-        if (e === 's3:ObjectCreated:*') return t('notifications.form.objectCreated');
-        if (e === 's3:ObjectRemoved:*') return t('notifications.form.objectRemoved');
-        return e;
-      })
-      .join(', ');
+  const retry = <AlertActionLink onClick={loadNotifications}>{t('notifications.retry')}</AlertActionLink>;
+
+  const renderList = () => {
+    if (!stored) {
+      return isLoading ? (
+        <>
+          <Skeleton width="100%" screenreaderText={t('translation:common.actions.loading')} />
+          <br />
+          <Skeleton width="100%" screenreaderText={t('translation:common.actions.loading')} />
+        </>
+      ) : null;
+    }
+    if (rules.length === 0) {
+      return (
+        <EmptyState headingLevel="h2" icon={BellIcon} titleText={t('notifications.emptyState.title')}>
+          <EmptyStateBody>{t('notifications.emptyState.description')}</EmptyStateBody>
+        </EmptyState>
+      );
+    }
+    return (
+      <NotificationRulesTable
+        rules={rules}
+        isBusy={isBusy}
+        onEdit={(rule) => unlessDirty(() => editRule(rule))}
+        onDelete={setRuleToDelete}
+      />
+    );
   };
 
-  const formatFilters = (entry: NotificationEntry): string => {
-    const parts: string[] = [];
-    if (entry.prefix) parts.push(`prefix: ${entry.prefix}`);
-    if (entry.suffix) parts.push(`suffix: ${entry.suffix}`);
-    return parts.length > 0 ? parts.join(', ') : '-';
-  };
+  const formMessages = (
+    <>
+      {saveError !== null && (
+        <div ref={saveErrorRef} tabIndex={-1}>
+          <Alert
+            variant={errorCode(saveError) === 'NotificationsChanged' ? 'warning' : 'danger'}
+            title={t(
+              errorCode(saveError) === 'NotificationsChanged'
+                ? 'notifications.conflict.title'
+                : 'notifications.error.saveFailed',
+            )}
+            isInline
+            isLiveRegion
+          >
+            <p>{explainError(t, saveError)}</p>
+            <p>{t(loadError === null ? 'notifications.conflict.kept' : 'notifications.conflict.keptStale')}</p>
+            {alreadyStored && <p>{t('notifications.conflict.alreadyStored')}</p>}
+          </Alert>
+        </div>
+      )}
+      {changedElsewhere && (
+        <Alert
+          variant="warning"
+          title={t('notifications.conflict.changedTitle')}
+          isInline
+          isLiveRegion
+          actionLinks={
+            <AlertActionLink onClick={() => editRule(current!)}>
+              {t('notifications.conflict.useCurrent')}
+            </AlertActionLink>
+          }
+        >
+          {t('notifications.conflict.changed')}
+        </Alert>
+      )}
+      {isGone && (
+        <Alert variant="warning" title={t('notifications.conflict.goneTitle')} isInline isLiveRegion>
+          {t(current ? 'notifications.conflict.nowReadOnly' : 'notifications.conflict.gone')}
+        </Alert>
+      )}
+    </>
+  );
 
   return (
-    <Modal
-      className="standard-modal"
-      isOpen={isOpen}
-      onClose={handleClose}
-      aria-labelledby="bucket-notifications-modal-title"
-      variant="large"
-    >
-      <ModalHeader
-        labelId="bucket-notifications-modal-title"
-        title={t('notifications.title')}
-        description={`${bucketName} - ${t('notifications.description')}`}
-      />
-      <ModalBody>
-        {/* Notification list */}
-        {isLoading ? (
-          <>
-            <Skeleton width="100%" screenreaderText={t('translation:common.actions.loading')} />
-            <br />
-            <Skeleton width="100%" screenreaderText={t('translation:common.actions.loading')} />
-          </>
-        ) : notifications.length === 0 ? (
-          <EmptyState headingLevel="h4" icon={BellIcon} titleText={t('notifications.emptyState.title')}>
-            <EmptyStateBody>{t('notifications.emptyState.description')}</EmptyStateBody>
-          </EmptyState>
-        ) : (
-          <Table aria-label={t('notifications.title')} variant="compact">
-            <Thead>
-              <Tr>
-                <Th>{t('notifications.table.endpoint')}</Th>
-                <Th>{t('notifications.table.events')}</Th>
-                <Th>{t('notifications.table.filters')}</Th>
-                <Th screenReaderText={t('notifications.table.actions')} />
-              </Tr>
-            </Thead>
-            <Tbody>
-              {notifications.map((entry, index) => (
-                <Tr key={entry.id || index}>
-                  <Td dataLabel={t('notifications.table.endpoint')}>
-                    <Content component={ContentVariants.small} style={{ wordBreak: 'break-all' }}>
-                      {entry.endpoint}
-                    </Content>
-                  </Td>
-                  <Td dataLabel={t('notifications.table.events')}>{formatEvents(entry.events)}</Td>
-                  <Td dataLabel={t('notifications.table.filters')}>{formatFilters(entry)}</Td>
-                  <Td>
-                    {entry.id && (
-                      <div style={{ display: 'flex', gap: 'var(--pf-t--global--spacer--xs)' }}>
-                        <Tooltip content={<div>{t('tooltips.editNotification')}</div>}>
-                          <Button
-                            variant="plain"
-                            aria-label={t('notifications.form.editTitle')}
-                            onClick={() => handleEditClick(entry)}
-                          >
-                            <PencilAltIcon />
-                          </Button>
-                        </Tooltip>
-                        <Tooltip content={<div>{t('tooltips.deleteNotification')}</div>}>
-                          <Button
-                            variant="plain"
-                            aria-label={t('translation:common.actions.delete')}
-                            onClick={() => handleDeleteNotification(entry.id as string)}
-                          >
-                            <TrashIcon />
-                          </Button>
-                        </Tooltip>
-                      </div>
-                    )}
-                  </Td>
-                </Tr>
-              ))}
-            </Tbody>
-          </Table>
-        )}
+    <>
+      <Modal
+        isOpen
+        onClose={() => unlessDirty(onClose)}
+        // Escape is handled by useModalGuard, for all three dialogs
+        onEscapePress={ignore}
+        aria-labelledby="bucket-notifications-modal-title"
+        variant="large"
+      >
+        <ModalHeader
+          labelId="bucket-notifications-modal-title"
+          title={t('notifications.title')}
+          description={`${bucketName} - ${t('notifications.description')}`}
+        />
+        <ModalBody>
+          <div className="pf-v6-screen-reader" role="status">
+            {announcement}
+          </div>
+          {isExternal ? (
+            <EmptyState headingLevel="h2" icon={BellIcon} titleText={t('notifications.external.title')}>
+              <EmptyStateBody>{t('notifications.external.description')}</EmptyStateBody>
+            </EmptyState>
+          ) : (
+            <>
+              <Content component="p">{t('notifications.info')}</Content>
 
-        {/* Add notification form */}
-        <ExpandableSection
-          toggleText={isEditMode ? t('notifications.form.editTitle') : t('notifications.form.addTitle')}
-          isExpanded={isFormExpanded}
-          onToggle={(_event, expanded) => {
-            if (!expanded) {
-              resetForm();
-            }
-            setIsFormExpanded(expanded);
-          }}
-          className="pf-u-margin-top-md"
+              {loadError !== null && (
+                <Alert
+                  variant="danger"
+                  title={t('notifications.error.loadFailed')}
+                  isInline
+                  isLiveRegion
+                  actionLinks={retry}
+                >
+                  {explainError(t, loadError)}
+                </Alert>
+              )}
+              {deleteError !== null && (
+                <Alert variant="danger" title={t('notifications.error.deleteFailed')} isInline isLiveRegion>
+                  {explainError(t, deleteError)}
+                </Alert>
+              )}
+
+              {renderList()}
+
+              {/* Disables the toggle and the whole form while a change is being made */}
+              {stored && (
+                <fieldset disabled={isBusy} style={{ display: 'contents' }}>
+                  <ExpandableSection
+                    toggleId={FORM_TOGGLE_ID}
+                    toggleText={t(isEditMode ? 'notifications.form.editTitle' : 'notifications.form.addTitle')}
+                    isExpanded={isFormExpanded}
+                    onToggle={(_event, expanded) => {
+                      if (expanded) {
+                        setIsFormExpanded(true);
+                        return;
+                      }
+                      unlessDirty(() => {
+                        resetForm();
+                        setIsFormExpanded(false);
+                      });
+                    }}
+                    style={{ marginTop: 'var(--pf-t--global--spacer--md)' }}
+                  >
+                    <NotificationRuleForm
+                      values={form}
+                      onChange={changeForm}
+                      isEditMode={isEditMode}
+                      isSaving={isSaving}
+                      canSave={!isLoading && !isDeleting}
+                      isBlocked={isAsking}
+                      isTesting={isTesting}
+                      testResult={testResult}
+                      endpointRef={endpointRef}
+                      onSave={saveRule}
+                      onTest={testEndpoint}
+                      onCancel={() => unlessDirty(closeForm)}
+                    >
+                      {formMessages}
+                    </NotificationRuleForm>
+                  </ExpandableSection>
+                </fieldset>
+              )}
+            </>
+          )}
+        </ModalBody>
+      </Modal>
+      {ruleToDelete && (
+        <Modal
+          className="standard-modal"
+          isOpen
+          onClose={() => setRuleToDelete(null)}
+          onEscapePress={ignore}
+          aria-labelledby="delete-notification-modal-title"
+          aria-describedby="delete-notification-modal-body"
+          elementToFocus={`#${CANCEL_DELETE_ID}`}
         >
-          <Form>
-            <FormGroup label={t('notifications.form.endpointLabel')} isRequired fieldId="notification-endpoint">
-              <TextInput
-                isRequired
-                type="url"
-                id="notification-endpoint"
-                placeholder={t('notifications.form.endpointPlaceholder')}
-                value={endpoint}
-                onChange={(_event, value) => setEndpoint(value)}
-                validated={endpoint && !/^https?:\/\/.+/.test(endpoint) ? 'error' : 'default'}
-              />
-              <FormHelperText>
-                <HelperText>
-                  <HelperTextItem>
-                    {endpoint && !/^https?:\/\/.+/.test(endpoint)
-                      ? t('notifications.error.endpointInvalid')
-                      : t('notifications.form.endpointHelperText')}
-                  </HelperTextItem>
-                </HelperText>
-              </FormHelperText>
-            </FormGroup>
-
-            <FormGroup label={t('notifications.form.eventsLabel')} isRequired fieldId="notification-events">
-              <Checkbox
-                label={t('notifications.form.objectCreated')}
-                id="event-object-created"
-                isChecked={objectCreated}
-                onChange={(_event, checked) => setObjectCreated(checked)}
-              />
-              <Checkbox
-                label={t('notifications.form.objectRemoved')}
-                id="event-object-removed"
-                isChecked={objectRemoved}
-                onChange={(_event, checked) => setObjectRemoved(checked)}
-              />
-              {!objectCreated && !objectRemoved && (
-                <FormHelperText>
-                  <HelperText>
-                    <HelperTextItem variant="error">{t('notifications.error.eventsRequired')}</HelperTextItem>
-                  </HelperText>
-                </FormHelperText>
-              )}
-            </FormGroup>
-
-            <FormGroup label={t('notifications.form.prefixLabel')} fieldId="notification-prefix">
-              <TextInput
-                type="text"
-                id="notification-prefix"
-                placeholder={t('notifications.form.prefixPlaceholder')}
-                value={prefix}
-                onChange={(_event, value) => setPrefix(value)}
-              />
-            </FormGroup>
-
-            <FormGroup label={t('notifications.form.suffixLabel')} fieldId="notification-suffix">
-              <TextInput
-                type="text"
-                id="notification-suffix"
-                placeholder={t('notifications.form.suffixPlaceholder')}
-                value={suffix}
-                onChange={(_event, value) => setSuffix(value)}
-              />
-            </FormGroup>
-
-            {testResult && (
-              <Alert
-                variant={testResult.success ? 'success' : 'danger'}
-                title={
-                  testResult.success ? t('notifications.success.testSuccess') : t('notifications.error.testFailed')
-                }
-                isInline
-              >
-                {testResult.message}
-              </Alert>
-            )}
-
-            <div className="pf-v6-l-flex" style={{ gap: 'var(--pf-t--global--spacer--sm)' }}>
-              <Button
-                variant="secondary"
-                onClick={handleTestEndpoint}
-                isLoading={isTesting}
-                isDisabled={!endpoint || !/^https?:\/\/.+/.test(endpoint) || isTesting}
-              >
-                {t('notifications.form.testButton')}
-              </Button>
-              <Button
-                variant="primary"
-                onClick={handleSaveNotification}
-                isLoading={isSaving}
-                isDisabled={!validateForm() || isSaving}
-              >
-                {isEditMode ? t('notifications.form.saveButton') : t('notifications.form.addButton')}
-              </Button>
-              {isEditMode && (
-                <Button variant="link" onClick={handleCancelEdit}>
-                  {t('notifications.form.cancelButton')}
-                </Button>
-              )}
-            </div>
-          </Form>
-        </ExpandableSection>
-      </ModalBody>
-    </Modal>
+          <ModalHeader
+            labelId="delete-notification-modal-title"
+            title={<span style={wrappedTitle}>{t('notifications.deleteConfirm.title')}</span>}
+            titleIconVariant="warning"
+          />
+          <ModalBody id="delete-notification-modal-body">
+            <Content component="p">{t('notifications.deleteConfirm.message')}</Content>
+            <Content component="p" style={{ overflowWrap: 'anywhere' }}>
+              <strong>{endpointText(t, ruleToDelete)}</strong>
+              <br />
+              {t('notifications.rule.id')} <code>{ruleToDelete.id}</code>
+            </Content>
+            {ruleToDelete.readOnly && <Content component="p">{t('notifications.deleteConfirm.readOnly')}</Content>}
+          </ModalBody>
+          <ModalFooter>
+            <Button key="confirm" variant="danger" onClick={() => deleteRule(ruleToDelete)}>
+              {t('translation:common.actions.delete')}
+            </Button>
+            <Button key="cancel" id={CANCEL_DELETE_ID} variant="secondary" onClick={() => setRuleToDelete(null)}>
+              {t('translation:common.actions.cancel')}
+            </Button>
+          </ModalFooter>
+        </Modal>
+      )}
+      {pendingDiscard && (
+        <Modal
+          className="standard-modal"
+          isOpen
+          onClose={() => setPendingDiscard(null)}
+          onEscapePress={ignore}
+          aria-labelledby="discard-notification-modal-title"
+          aria-describedby="discard-notification-modal-body"
+          elementToFocus={`#${KEEP_EDITING_ID}`}
+        >
+          <ModalHeader
+            labelId="discard-notification-modal-title"
+            title={<span style={wrappedTitle}>{t('notifications.discard.title')}</span>}
+            titleIconVariant="warning"
+          />
+          <ModalBody id="discard-notification-modal-body">{t('notifications.discard.message')}</ModalBody>
+          <ModalFooter>
+            <Button
+              key="confirm"
+              variant="danger"
+              onClick={() => {
+                agreedDiscard.current = pendingDiscard.run;
+                setPendingDiscard(null);
+              }}
+            >
+              {t('notifications.discard.confirm')}
+            </Button>
+            <Button key="cancel" id={KEEP_EDITING_ID} variant="secondary" onClick={() => setPendingDiscard(null)}>
+              {t('notifications.discard.keep')}
+            </Button>
+          </ModalFooter>
+        </Modal>
+      )}
+    </>
   );
 };
+
+const BucketNotificationsModal: React.FunctionComponent<BucketNotificationsModalProps> = ({ isOpen, ...props }) =>
+  isOpen ? <NotificationsDialog key={props.bucketName} {...props} /> : null;
 
 export default BucketNotificationsModal;

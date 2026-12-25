@@ -93,11 +93,23 @@
       "testButton": "Testa endpoint",
       "editTitle": "Modifica notifica",
       "saveButton": "Salva modifiche",
-      "cancelButton": "Annulla modifica"
+      "cancelButton": "Annulla modifica",
+      "allCreated": "Tutte le creazioni di oggetti",
+      "allRemoved": "Tutte le rimozioni di oggetti",
+      "put": "Put (caricamento singolo)",
+      "copy": "Copia",
+      "multipart": "Caricamento multipart completato",
+      "delete": "Delete (eliminazione)",
+      "multipartHint": "I file di grandi dimensioni vengono caricati in parti: generano l'evento multipart, non Put.",
+      "otherEvents": "Altri eventi, mantenuti invariati:",
+      "verifyLabel": "Verifica il certificato",
+      "unverifiedTitle": "La verifica del certificato è disattivata",
+      "unverifiedWarning": "Chi può intercettare la connessione può fingersi l'endpoint e leggere o modificare gli eventi."
     },
     "deleteConfirm": {
       "title": "Rimuovere la notifica?",
-      "message": "Questo interromperà l'invio di eventi a questo endpoint."
+      "message": "Questo interromperà l'invio di eventi a questo endpoint.",
+      "readOnly": "S4 non può ricreare questa regola."
     },
     "success": {
       "created": "Notifica aggiunta",
@@ -114,13 +126,103 @@
       "saveFailed": "Impossibile salvare la notifica",
       "deleteFailed": "Impossibile rimuovere la notifica",
       "testFailed": "Endpoint non raggiungibile",
-      "testFailedMessage": "Impossibile raggiungere l'endpoint: {{message}}",
       "endpointRequired": "L'URL dell'endpoint è obbligatorio",
       "endpointInvalid": "L'endpoint deve iniziare con http:// o https://",
-      "eventsRequired": "È necessario selezionare almeno un tipo di evento"
+      "eventsRequired": "È necessario selezionare almeno un tipo di evento",
+      "inBucket": "Bucket {{bucket}}: {{message}}"
     },
     "actions": {
       "notifications": "Notifiche"
+    },
+    "retry": "Riprova",
+    "info": "I caricamenti e le eliminazioni in questo bucket attendono la risposta del webhook, il cui tempo di risposta si aggiunge quindi a queste operazioni. Le regole sono conservate dal motore di archiviazione e condivise con gli strumenti S3 standard, come la AWS CLI.",
+    "rule": {
+      "id": "ID regola:",
+      "cannotDelete": "S4 non può eliminare una regola con questo ID. Usa gli strumenti S3.",
+      "topic": "ARN del topic:",
+      "readOnly": "Sola lettura",
+      "unverified": "Certificato non verificato",
+      "endpointUnknown": "Endpoint sconosciuto",
+      "mayDeliver": "La regola potrebbe continuare a inviare eventi.",
+      "prefix": "Prefisso: {{value}}",
+      "suffix": "Suffisso: {{value}}",
+      "otherFilters": "Altri filtri che S4 non può mostrare",
+      "editLabel": "Modifica la notifica {{id}}",
+      "deleteLabel": "Elimina la notifica {{id}}",
+      "noEndpoint": "Nessun endpoint impostato"
+    },
+    "readOnly": {
+      "filter": "Ha un filtro su chiave, metadati o tag che S4 non può modificare. Modificala con gli strumenti S3.",
+      "endpoint": "La destinazione non è HTTP né HTTPS.",
+      "topicSettings": "Il topic ha impostazioni che S4 perderebbe.",
+      "topicUnavailable": "Impossibile leggere il topic.",
+      "event": "Contiene un evento che il motore di archiviazione non può salvare di nuovo.",
+      "duplicateId": "Più regole condividono questo ID, quindi S4 non può modificarla né eliminarla. Usa gli strumenti S3."
+    },
+    "eventNames": {
+      "allCreated": "Creazione: tutte",
+      "put": "Creazione: put",
+      "copy": "Creazione: copia",
+      "multipart": "Creazione: caricamento multipart",
+      "allRemoved": "Rimozione: tutte",
+      "delete": "Rimozione: delete"
+    },
+    "test": {
+      "note": "Il test è inviato dal server S4 e non dal motore di archiviazione, che potrebbero fidarsi di certificati diversi.",
+      "responseTime": "Tempo di risposta: {{ms}} ms.",
+      "slow": "Questo endpoint è lento. Ogni caricamento ed eliminazione interessata attenderà altrettanto.",
+      "errorStatus": "L'endpoint ha risposto con uno stato di errore",
+      "refused": "Il test non è stato inviato",
+      "timedOut": "Nessuna risposta in tempo",
+      "noResult": "Impossibile eseguire il test",
+      "reasons": {
+        "timeout": "Nessuna risposta completa entro 10 secondi. Caricamenti ed eliminazioni potrebbero attendere almeno altrettanto.",
+        "notFound": "Nome host non trovato.",
+        "refused": "Connessione rifiutata. Controlla l’host, la porta e che il destinatario sia in esecuzione.",
+        "certificate": "Il certificato dell’endpoint non è stato accettato.",
+        "reset": "La connessione è stata chiusa prima dell’arrivo di una risposta.",
+        "other": "La richiesta non è riuscita."
+      },
+      "detail": "Dettagli: {{detail}}"
+    },
+    "external": {
+      "title": "Le notifiche non sono disponibili",
+      "description": "S4 è connesso a un server S3 esterno. Le notifiche si possono gestire solo con il motore di archiviazione integrato di S4 (http://localhost:7480 nelle impostazioni). Per gli altri server, usa i loro strumenti."
+    },
+    "conflict": {
+      "title": "Nel frattempo le regole sono cambiate",
+      "kept": "I dati inseriti sono ancora qui e l'elenco mostra ciò che è salvato ora. Controllalo prima di salvare di nuovo.",
+      "alreadyStored": "L'elenco contiene già una regola con queste impostazioni. Salvando di nuovo se ne potrebbe aggiungere una seconda.",
+      "changedTitle": "Questa regola è stata modificata altrove",
+      "changed": "Salvando di nuovo, la regola memorizzata viene sostituita da tutto il contenuto del modulo, compresi i campi che non hai modificato.",
+      "useCurrent": "Scarta i miei dati e carica i valori attuali",
+      "goneTitle": "La regola che stavi modificando non può più essere cambiata qui",
+      "gone": "È stata rimossa. Salvando, i dati inseriti vengono aggiunti come nuova regola.",
+      "nowReadOnly": "Ora è di sola lettura. Salvando, i dati inseriti vengono aggiunti come nuova regola e quella vecchia resta invariata.",
+      "keptStale": "I dati inseriti sono ancora qui, ma non è stato possibile ricaricare l’elenco, che potrebbe non essere aggiornato."
+    },
+    "errors": {
+      "NotificationsNotSupported": "Le notifiche non sono supportate sui server S3 esterni.",
+      "NotificationsChanged": "Qualcun altro, ad esempio uno strumento S3, ha modificato le regole di questo bucket.",
+      "ReadOnlyNotification": "Una delle regole ora può essere modificata solo con strumenti S3.",
+      "AmbiguousNotificationId": "Più regole condividono questo ID, quindi S4 non sa quale rimuovere. Usa gli strumenti S3.",
+      "DuplicateNotificationId": "Due regole avrebbero lo stesso ID. Riapri la finestra e riprova.",
+      "NotificationLimitReached": "Questo bucket non ha più spazio: il motore di archiviazione conserva tutte le sue regole in uno spazio ridotto. Rimuovi alcune regole o usa URL più brevi.",
+      "UnsupportedEvent": "Il motore di archiviazione non può salvare uno degli eventi di queste regole.",
+      "EndpointTooLong": "L'URL dell'endpoint è troppo lungo. Sono supportati al massimo 512 byte.",
+      "EndpointCredentialsNotSupported": "Nome utente o password nell'URL non sono supportati. Inserisci invece un token segreto nel percorso dell'URL.",
+      "NotFound": "La regola non esiste più.",
+      "NoSuchBucket": "Il bucket non esiste più.",
+      "network": "Impossibile raggiungere il server S4.",
+      "rejected": "La richiesta non è stata accettata: {{message}}",
+      "refused": "Rifiutato dal motore di archiviazione ({{code}}). {{message}}",
+      "engineFailed": "Il motore di archiviazione non è riuscito a eseguire l'operazione ({{code}}). Se stavi aggiungendo o allungando regole, il bucket potrebbe non avere più spazio. {{message}}"
+    },
+    "discard": {
+      "title": "Scartare le modifiche non salvate?",
+      "message": "I dati inseriti non sono stati salvati.",
+      "confirm": "Scarta",
+      "keep": "Continua a modificare"
     }
   },
   "tooltips": {

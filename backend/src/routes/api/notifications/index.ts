@@ -1,4 +1,5 @@
 import https from 'https';
+import { addAbortSignal, Readable } from 'stream';
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import axios from 'axios';
 
@@ -23,10 +24,36 @@ import {
 } from '../../../utils/rgwNotifications';
 
 /**
- * Longer than the slowness worth reporting: RGW waits for the endpoint far
- * longer than this, so a slow endpoint must not look unreachable
+ * For the whole exchange. Longer than the slowness worth reporting: RGW waits for
+ * the endpoint far longer than this, so a slow endpoint must not look unreachable
  */
 const TEST_TIMEOUT_MS = 10000;
+
+/** How much of an answer is read. More than any acknowledgement needs */
+const TEST_MAX_RESPONSE_BYTES = 64 * 1024;
+
+/**
+ * Wait for the end of the answer, as the storage engine does, so that it counts
+ * in the response time. A longer answer is cut off: the endpoint was reached
+ */
+const readResponse = async (body: Readable, signal: AbortSignal): Promise<void> => {
+  let size = 0;
+  for await (const chunk of addAbortSignal(signal, body)) {
+    size += chunk.length;
+    if (size > TEST_MAX_RESPONSE_BYTES) {
+      break; // closes the connection
+    }
+  }
+};
+
+/** What kind of failure an endpoint test ran into, for the UI to explain */
+const testFailureReason = (timedOut: boolean, code = ''): string | undefined => {
+  if (timedOut) return 'timeout';
+  if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') return 'notFound';
+  if (code === 'ECONNREFUSED') return 'refused';
+  if (code === 'ECONNRESET' || code === 'EPIPE') return 'reset';
+  return /CERT|SELF_SIGNED|UNABLE_TO_(VERIFY|GET)/.test(code) ? 'certificate' : undefined;
+};
 
 const sendError = async (error: unknown, req: FastifyRequest, reply: FastifyReply): Promise<void> => {
   if (error instanceof NotificationError) {
@@ -198,15 +225,19 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       ...(Array.isArray(ca) && ca.length === 0 ? {} : { ca }),
     });
 
+    // A limit on the whole exchange: a timeout of axios restarts with every byte
+    const signal = AbortSignal.timeout(TEST_TIMEOUT_MS);
     const start = Date.now();
     try {
-      const response = await axios.post(endpoint, testPayload(), {
-        timeout: TEST_TIMEOUT_MS,
+      const response = await axios.post<Readable>(endpoint, testPayload(), {
+        signal,
+        responseType: 'stream',
         headers: { 'Content-Type': 'application/json' },
         validateStatus: () => true, // Accept any HTTP status
         maxRedirects: 0, // RGW does not follow redirects either
         httpsAgent,
       });
+      await readResponse(response.data, signal);
       const responseTimeMs = Date.now() - start;
 
       const isSuccess = response.status >= 200 && response.status < 300;
@@ -221,15 +252,21 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       });
     } catch (error) {
       const responseTimeMs = Date.now() - start;
-      const errMsg = error instanceof Error ? error.message : 'Unknown error';
+      const errMsg = signal.aborted
+        ? `timeout of ${TEST_TIMEOUT_MS}ms exceeded`
+        : error instanceof Error
+          ? error.message
+          : 'Unknown error';
       // The error code, not the message, which may quote parts of the URL
-      const reason = (error as { code?: string }).code || 'request failed';
+      const reason = signal.aborted ? 'timeout' : (error as { code?: string }).code || 'request failed';
       audit('failure', `Endpoint ${loggableEndpoint(endpoint)} failed: ${reason}`);
 
       reply.code(HttpStatus.BAD_REQUEST).send({
         success: false,
         responseTimeMs,
         message: `Failed to reach endpoint: ${errMsg}`,
+        reason: testFailureReason(signal.aborted, (error as { code?: string }).code),
+        detail: errMsg,
       });
     }
   });

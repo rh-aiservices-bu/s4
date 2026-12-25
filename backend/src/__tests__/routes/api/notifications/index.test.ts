@@ -452,6 +452,19 @@ describe('Notification Routes', () => {
         if (req.url === '/slow') {
           return; // never answers
         }
+        if (req.url === '/drip') {
+          // Starts to answer, and then never finishes
+          res.writeHead(200);
+          const drip = setInterval(() => res.write('.'), 500);
+          res.on('close', () => clearInterval(drip));
+          return;
+        }
+        if (req.url === '/huge') {
+          // Far more than is read, and no end
+          res.writeHead(200);
+          res.write(Buffer.alloc(1024 * 1024));
+          return;
+        }
         const status = req.url === '/redirect' ? 302 : req.url === '/broken' ? 500 : 200;
         res.writeHead(status, status === 302 ? { location: '/elsewhere' } : {});
         res.end();
@@ -552,6 +565,8 @@ describe('Notification Routes', () => {
             success: false,
             responseTimeMs: expect.any(Number),
             message: expect.stringContaining('self-signed certificate'),
+            reason: 'certificate',
+            detail: expect.stringContaining('self-signed certificate'),
           });
         }
         expect(received).toEqual([]);
@@ -572,8 +587,34 @@ describe('Notification Routes', () => {
 
       expect(response.statusCode).toBe(400);
       expect(response.json().message).toContain('timeout');
+      expect(response.json().reason).toBe('timeout');
       expect(response.json().responseTimeMs).toBeGreaterThanOrEqual(9900);
     }, 20000);
+
+    it('should name the reason when nothing listens', async () => {
+      const response = await test({ endpoint: 'http://127.0.0.1:1/' });
+
+      expect(response.json()).toMatchObject({ success: false, reason: 'refused' });
+      expect(response.json().detail).toContain('ECONNREFUSED');
+    });
+
+    it('should give up after 10 seconds on an answer that trickles in', async () => {
+      const response = await test({ endpoint: `${url}/drip` });
+
+      expect(response.statusCode).toBe(400);
+      expect(response.json().message).toContain('timeout');
+      expect(response.json().reason).toBe('timeout');
+      expect(response.json().responseTimeMs).toBeGreaterThanOrEqual(9900);
+      expect(response.json().responseTimeMs).toBeLessThan(12000);
+    }, 20000);
+
+    it('should count an oversized answer as reachable without reading all of it', async () => {
+      const response = await test({ endpoint: `${url}/huge` });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toMatchObject({ success: true, statusCode: 200 });
+      expect(response.json().responseTimeMs).toBeLessThan(5000);
+    });
 
     it('should report an unreachable endpoint', async () => {
       const response = await test({ endpoint: 'http://127.0.0.1:1/hook' });

@@ -93,11 +93,23 @@
       "testButton": "엔드포인트 테스트",
       "editTitle": "알림 편집",
       "saveButton": "변경 사항 저장",
-      "cancelButton": "편집 취소"
+      "cancelButton": "편집 취소",
+      "allCreated": "모든 객체 생성",
+      "allRemoved": "모든 객체 삭제",
+      "put": "Put (단일 업로드)",
+      "copy": "복사",
+      "multipart": "멀티파트 업로드 완료",
+      "delete": "Delete (삭제)",
+      "multipartHint": "큰 파일은 여러 부분으로 나누어 업로드되며 Put이 아닌 멀티파트 이벤트가 발생합니다.",
+      "otherEvents": "다른 이벤트(그대로 유지됨):",
+      "verifyLabel": "인증서 확인",
+      "unverifiedTitle": "인증서 확인이 꺼져 있습니다",
+      "unverifiedWarning": "연결을 가로챌 수 있는 사람은 엔드포인트로 위장해 이벤트를 읽거나 변조할 수 있습니다."
     },
     "deleteConfirm": {
       "title": "알림을 제거하시겠습니까?",
-      "message": "이 엔드포인트로의 이벤트 전송이 중지됩니다."
+      "message": "이 엔드포인트로의 이벤트 전송이 중지됩니다.",
+      "readOnly": "S4에서는 이 규칙을 다시 만들 수 없습니다."
     },
     "success": {
       "created": "알림 추가됨",
@@ -114,13 +126,103 @@
       "saveFailed": "알림을 저장하지 못했습니다",
       "deleteFailed": "알림을 제거하지 못했습니다",
       "testFailed": "엔드포인트 도달 불가",
-      "testFailedMessage": "엔드포인트에 도달할 수 없습니다: {{message}}",
       "endpointRequired": "엔드포인트 URL은 필수입니다",
       "endpointInvalid": "엔드포인트는 http:// 또는 https://로 시작해야 합니다",
-      "eventsRequired": "최소 하나의 이벤트 유형을 선택해야 합니다"
+      "eventsRequired": "최소 하나의 이벤트 유형을 선택해야 합니다",
+      "inBucket": "Bucket {{bucket}}: {{message}}"
     },
     "actions": {
       "notifications": "알림"
+    },
+    "retry": "다시 시도",
+    "info": "이 bucket의 업로드와 삭제는 웹훅이 응답할 때까지 기다리므로 웹훅의 응답 시간이 더해집니다. 이 규칙은 스토리지 엔진이 보관하며 AWS CLI 같은 표준 S3 도구와 공유됩니다.",
+    "rule": {
+      "id": "규칙 ID:",
+      "cannotDelete": "이 ID의 규칙은 S4에서 삭제할 수 없습니다. S3 도구를 사용하세요.",
+      "topic": "토픽 ARN:",
+      "readOnly": "읽기 전용",
+      "unverified": "인증서 확인 안 함",
+      "endpointUnknown": "엔드포인트를 알 수 없음",
+      "mayDeliver": "이 규칙은 계속 이벤트를 전달할 수 있습니다.",
+      "prefix": "접두사: {{value}}",
+      "suffix": "접미사: {{value}}",
+      "otherFilters": "S4에서 표시할 수 없는 다른 필터",
+      "editLabel": "알림 {{id}} 편집",
+      "deleteLabel": "알림 {{id}} 삭제",
+      "noEndpoint": "설정된 엔드포인트 없음"
+    },
+    "readOnly": {
+      "filter": "S4에서 편집할 수 없는 키, 메타데이터 또는 태그 필터가 있습니다. S3 도구로 변경하세요.",
+      "endpoint": "대상이 HTTP 또는 HTTPS가 아닙니다.",
+      "topicSettings": "토픽에 S4에서 변경하면 사라지는 설정이 있습니다.",
+      "topicUnavailable": "토픽을 읽을 수 없습니다.",
+      "event": "스토리지 엔진이 다시 저장할 수 없는 이벤트가 있습니다.",
+      "duplicateId": "여러 규칙이 이 ID를 함께 사용하므로 S4에서 변경하거나 삭제할 수 없습니다. S3 도구를 사용하세요."
+    },
+    "eventNames": {
+      "allCreated": "생성: 모두",
+      "put": "생성: Put",
+      "copy": "생성: 복사",
+      "multipart": "생성: 멀티파트 업로드",
+      "allRemoved": "삭제: 모두",
+      "delete": "삭제: Delete"
+    },
+    "test": {
+      "note": "테스트는 스토리지 엔진이 아니라 S4 서버가 보내므로 신뢰하는 인증서가 서로 다를 수 있습니다.",
+      "responseTime": "응답 시간: {{ms}}ms.",
+      "slow": "이 엔드포인트는 느립니다. 해당하는 모든 업로드와 삭제가 이 시간만큼 기다립니다.",
+      "errorStatus": "엔드포인트가 오류 상태로 응답했습니다",
+      "refused": "테스트를 보내지 않았습니다",
+      "timedOut": "제시간에 응답 없음",
+      "noResult": "테스트를 실행할 수 없습니다",
+      "reasons": {
+        "timeout": "10초 안에 완전한 응답이 오지 않았습니다. 업로드와 삭제가 적어도 이 시간만큼 기다릴 수 있습니다.",
+        "notFound": "호스트 이름을 찾을 수 없습니다.",
+        "refused": "연결이 거부되었습니다. 호스트, 포트, 수신 측이 실행 중인지 확인하세요.",
+        "certificate": "엔드포인트의 인증서가 수락되지 않았습니다.",
+        "reset": "응답이 도착하기 전에 연결이 닫혔습니다.",
+        "other": "요청에 실패했습니다."
+      },
+      "detail": "세부 정보: {{detail}}"
+    },
+    "external": {
+      "title": "알림을 사용할 수 없습니다",
+      "description": "S4가 외부 S3 서버에 연결되어 있습니다. 알림은 S4 내장 스토리지 엔진(설정에서 http://localhost:7480)에서만 관리할 수 있습니다. 다른 서버는 해당 서버의 도구를 사용하세요."
+    },
+    "conflict": {
+      "title": "그사이에 규칙이 변경되었습니다",
+      "kept": "입력한 내용은 그대로 있으며 목록에는 현재 저장된 내용이 표시됩니다. 확인한 후 다시 저장하세요.",
+      "alreadyStored": "이 설정과 같은 규칙이 이미 목록에 있습니다. 다시 저장하면 두 번째 규칙이 추가될 수 있습니다.",
+      "changedTitle": "이 규칙이 다른 곳에서 변경되었습니다",
+      "changed": "다시 저장하면 저장된 규칙이 이 양식의 모든 내용으로 바뀝니다. 변경하지 않은 항목도 포함됩니다.",
+      "useCurrent": "입력을 버리고 현재 값 불러오기",
+      "goneTitle": "편집 중이던 규칙은 더 이상 여기에서 변경할 수 없습니다",
+      "gone": "규칙이 삭제되었습니다. 저장하면 입력한 내용이 새 규칙으로 추가됩니다.",
+      "nowReadOnly": "이제 읽기 전용입니다. 저장하면 입력한 내용이 새 규칙으로 추가되고 기존 규칙은 그대로 유지됩니다.",
+      "keptStale": "입력한 내용은 그대로 있지만 목록을 다시 불러오지 못해 최신 상태가 아닐 수 있습니다."
+    },
+    "errors": {
+      "NotificationsNotSupported": "외부 S3 서버에서는 알림이 지원되지 않습니다.",
+      "NotificationsChanged": "S3 도구 등 다른 곳에서 이 bucket의 규칙을 변경했습니다.",
+      "ReadOnlyNotification": "규칙 중 하나는 이제 S3 도구로만 변경할 수 있습니다.",
+      "AmbiguousNotificationId": "여러 규칙이 이 ID를 함께 사용해 S4가 어느 것을 삭제할지 알 수 없습니다. S3 도구를 사용하세요.",
+      "DuplicateNotificationId": "두 규칙의 ID가 같아집니다. 창을 다시 연 후 시도하세요.",
+      "NotificationLimitReached": "이 bucket에는 더 추가할 공간이 없습니다. 스토리지 엔진은 모든 규칙을 작은 공간에 보관합니다. 규칙을 삭제하거나 더 짧은 URL을 사용하세요.",
+      "UnsupportedEvent": "스토리지 엔진이 이 규칙의 이벤트 중 하나를 저장할 수 없습니다.",
+      "EndpointTooLong": "엔드포인트 URL이 너무 깁니다. 최대 512바이트까지 지원합니다.",
+      "EndpointCredentialsNotSupported": "URL에 사용자 이름이나 비밀번호를 넣을 수 없습니다. 대신 URL 경로에 비밀 토큰을 넣으세요.",
+      "NotFound": "규칙이 더 이상 존재하지 않습니다.",
+      "NoSuchBucket": "bucket이 더 이상 존재하지 않습니다.",
+      "network": "S4 서버에 연결할 수 없습니다.",
+      "rejected": "요청이 수락되지 않았습니다: {{message}}",
+      "refused": "스토리지 엔진이 거부했습니다({{code}}). {{message}}",
+      "engineFailed": "스토리지 엔진이 작업을 처리하지 못했습니다({{code}}). 규칙을 추가하거나 늘리는 중이었다면 bucket에 공간이 없을 수 있습니다. {{message}}"
+    },
+    "discard": {
+      "title": "저장하지 않은 변경 사항을 버리시겠습니까?",
+      "message": "입력한 내용이 저장되지 않았습니다.",
+      "confirm": "버리기",
+      "keep": "계속 편집"
     }
   },
   "tooltips": {
