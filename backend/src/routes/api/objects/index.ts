@@ -47,7 +47,7 @@ import {
 import { authenticateUser } from '../../../plugins/auth';
 import { auditLog } from '../../../utils/auditLog';
 import { checkRateLimit, getRateLimitResetTime } from '../../../utils/rateLimit';
-import { sanitizeFileName } from '../../../utils/sanitization';
+import { attachmentDisposition } from '../../../utils/sanitization';
 import { HttpStatus } from '../../../utils/httpStatus';
 import { BucketParams, ObjectParams, ObjectPrefixParams, ObjectQueryParams, ObjectTagsBody } from '../../../types';
 import { handleS3Error } from '../../../utils/errorHandler';
@@ -515,7 +515,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       const s3Stream = item.Body as Readable;
 
       // Set the appropriate headers for the response
-      reply.header('Content-Disposition', `attachment; filename="${sanitizeFileName(fileName)}"`);
+      reply.header('Content-Disposition', attachmentDisposition(fileName));
       reply.header('Access-Control-Expose-Headers', 'Content-Disposition');
       reply.header('Content-Type', 'application/octet-stream');
 

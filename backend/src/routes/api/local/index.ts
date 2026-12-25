@@ -11,6 +11,7 @@ import {
   deleteFileOrDirectory,
   getFileMetadata,
   streamFile,
+  streamFileWithSize,
   checkFileSize,
   uploadTempPath,
   publishNewFile,
@@ -27,6 +28,7 @@ import { validateFileType } from '../../../utils/fileValidation';
 import { checkQuota, updateQuota } from '../../../utils/quotaManager';
 import { checkRateLimit, getRateLimitResetTime } from '../../../utils/rateLimit';
 import { HttpStatus } from '../../../utils/httpStatus';
+import { attachmentDisposition } from '../../../utils/sanitization';
 import { formatBytes } from '../../../utils/formatting';
 import { discardBody } from '../../../utils/streamHelpers';
 import { LocalStorageParams, LocalQueryParams } from '../../../types';
@@ -514,12 +516,17 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       await checkFileSize(absolutePath);
 
       const metadata = await getFileMetadata(absolutePath);
-      const stream = await streamFile(absolutePath);
+      if (metadata.type === 'directory') {
+        return reply.code(HttpStatus.BAD_REQUEST).send({ error: 'Bad Request', message: 'Path is a directory' });
+      }
+      // The size comes from the open file: it may have grown since the checks above
+      const { stream, size } = await streamFileWithSize(absolutePath);
 
-      reply
+      // Must be returned: otherwise Fastify ends the response before the stream is read
+      return reply
         .type('application/octet-stream')
-        .header('Content-Disposition', `attachment; filename="${metadata.name}"`)
-        .header('Content-Length', metadata.size || 0)
+        .header('Content-Disposition', attachmentDisposition(metadata.name))
+        .header('Content-Length', size)
         .send(stream);
     } catch (error: any) {
       return handleError(error, reply);
