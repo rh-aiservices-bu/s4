@@ -76,6 +76,12 @@ Upgrading from 0.4.x or 0.5.0: read
   reports that a test URL reached directly does not test the proxy, instead of sending it through the proxy.
 - The webhook endpoint test takes the same proxy route as a delivery by the storage engine
   ([notification proxies](docs/api/notifications.md#proxies)).
+- Downloading a file from local storage returned `200` with an empty body.
+- Downloading an object with a name outside Latin-1 (for example Chinese or Cyrillic) from a
+  bucket returned `500`.
+- Downloads from buckets and local storage keep file names with quotes or non-Latin
+  characters, and downloading a local directory returns `400`.
+- Downloading or viewing a local file above `MAX_FILE_SIZE_GB` returns `413` instead of `500`.
 
 ## [0.5.0] - 2026-12-20
 

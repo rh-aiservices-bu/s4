@@ -26,6 +26,7 @@ import { validateFileType } from '../../../utils/fileValidation';
 import { checkQuota, updateQuota } from '../../../utils/quotaManager';
 import { checkRateLimit, getRateLimitResetTime } from '../../../utils/rateLimit';
 import { HttpStatus } from '../../../utils/httpStatus';
+import { attachmentDisposition } from '../../../utils/sanitization';
 import { LocalStorageParams, LocalQueryParams } from '../../../types';
 
 /**
@@ -488,11 +489,15 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       await checkFileSize(absolutePath);
 
       const metadata = await getFileMetadata(absolutePath);
+      if (metadata.type === 'directory') {
+        return reply.code(HttpStatus.BAD_REQUEST).send({ error: 'Bad Request', message: 'Path is a directory' });
+      }
       const stream = await streamFile(absolutePath);
 
-      reply
+      // Must be returned: otherwise Fastify ends the response before the stream is read
+      return reply
         .type('application/octet-stream')
-        .header('Content-Disposition', `attachment; filename="${metadata.name}"`)
+        .header('Content-Disposition', attachmentDisposition(metadata.name))
         .header('Content-Length', metadata.size || 0)
         .send(stream);
     } catch (error: any) {

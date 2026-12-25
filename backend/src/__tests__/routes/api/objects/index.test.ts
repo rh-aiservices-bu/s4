@@ -411,9 +411,27 @@ describe('Object Routes', () => {
       });
 
       expect(response.statusCode).toBe(200);
-      expect(response.headers['content-disposition']).toBe(`attachment; filename="${key}"`);
+      expect(response.headers['content-disposition']).toBe(`attachment; filename="${key}"; filename*=UTF-8''${key}`);
       expect(response.headers['content-type']).toBe('application/octet-stream');
       expect(response.payload).toBe('zip content');
+    });
+
+    it('should download an object whose name is outside Latin-1', async () => {
+      const key = 'folder/\u6587\u4ef6.bin';
+      s3Mock.on(GetObjectCommand, { Bucket: 'test-bucket', Key: key }).resolves({
+        Body: Readable.from(['content']) as any,
+      });
+
+      const response = await fastify.inject({
+        method: 'GET',
+        url: `/download/test-bucket/${Buffer.from(key).toString('base64')}`,
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.headers['content-disposition']).toBe(
+        `attachment; filename="__.bin"; filename*=UTF-8''%E6%96%87%E4%BB%B6.bin`,
+      );
+      expect(response.payload).toBe('content');
     });
 
     it('should handle S3ServiceException when downloading an object', async () => {

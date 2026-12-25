@@ -442,7 +442,8 @@ export async function checkFileSize(absolutePath: string): Promise<void> {
     if (stats.size > maxSize) {
       const sizeGB = (stats.size / (1024 * 1024 * 1024)).toFixed(2);
       const limitGB = (maxSize / (1024 * 1024 * 1024)).toFixed(2);
-      throw new StorageError(`File size ${sizeGB}GB exceeds limit of ${limitGB}GB`);
+      // The routes answer 413 for messages containing "File too large"
+      throw new StorageError(`File too large: ${sizeGB}GB exceeds limit of ${limitGB}GB`);
     }
   } catch (error: any) {
     if (error instanceof StorageError) {

@@ -210,7 +210,7 @@ curl "http://localhost:5000/api/objects/download/my-bucket/$key" \
 ```
 Content-Type: application/json
 Content-Length: 1024
-Content-Disposition: attachment; filename="config.json"
+Content-Disposition: attachment; filename="config.json"; filename*=UTF-8''config.json
 ```
 
 **Response Body**: File content (streamed)
