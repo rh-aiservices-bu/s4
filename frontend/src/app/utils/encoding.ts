@@ -56,8 +56,8 @@ export function base64Decode(base64Str: string): string {
       bytes[i] = binaryString.charCodeAt(i);
     }
 
-    // Decode UTF-8 bytes back to string
-    return new TextDecoder().decode(bytes);
+    // Decode UTF-8 bytes back to string. ignoreBOM keeps a leading U+FEFF, which is part of the name
+    return new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes);
   } catch (error) {
     throw new Error(`Failed to decode base64 string: ${error instanceof Error ? error.message : String(error)}`);
   }
