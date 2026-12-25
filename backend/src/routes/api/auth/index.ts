@@ -297,7 +297,8 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       const sseUrl =
         resourceType === 'transfer'
           ? `/transfer/progress/${resource}?ticket=${ticket}`
-          : `/objects/upload-progress/${resource}?ticket=${ticket}`;
+          : // An encoded key in standard base64 may contain "/"
+            `/objects/upload-progress/${encodeURIComponent(resource)}?ticket=${ticket}`;
 
       const expiresIn = Math.floor((expiresAt - Date.now()) / 1000);
 

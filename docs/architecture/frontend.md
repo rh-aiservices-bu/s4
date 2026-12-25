@@ -364,7 +364,7 @@ const AuthGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 - Local locations: Pattern `local-0`, `local-1` (always URL-safe)
 - Benefit: Human-readable URLs like `/browse/my-bucket`
 
-**Path (Base64-encoded)**:
+**Path (URL-safe Base64)**:
 
 - Contains slashes, spaces, special characters
 - Example: `models/llama/config.json` → `bW9kZWxzL2xsYW1hL2NvbmZpZy5qc29u`
@@ -374,7 +374,7 @@ const AuthGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 
 ```typescript
 // Frontend encoding
-const encodedPath = btoa(path).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+const encodedPath = base64Encode(path); // URL-safe base64 of the UTF-8 bytes
 
 // Backend decoding
 const path = base64Decode(encodedPath);

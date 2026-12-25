@@ -103,6 +103,26 @@ export async function publishNewFile(tempPath: string, filePath: string): Promis
 }
 
 /**
+ * For reading what may have been stored under the NFC form of a name: a part of the path
+ * that does not exist as spelled, but does in NFC, is taken in NFC.
+ */
+async function existingSpelling(basePath: string, relativePath: string): Promise<string> {
+  const exists = (parts: string[]) =>
+    fs.lstat(path.join(basePath, ...parts)).then(
+      () => true,
+      () => false,
+    );
+  const parts = relativePath.split(path.sep);
+  for (let i = 0; i < parts.length; i++) {
+    const composed = [...parts.slice(0, i), parts[i].normalize('NFC')];
+    if (composed[i] !== parts[i] && !(await exists(parts.slice(0, i + 1))) && (await exists(composed))) {
+      parts[i] = composed[i];
+    }
+  }
+  return parts.join(path.sep);
+}
+
+/**
  * Validate and resolve a path within a storage location
  *
  * SECURITY: This function prevents directory traversal attacks
@@ -110,11 +130,12 @@ export async function publishNewFile(tempPath: string, filePath: string): Promis
  *
  * @param locationId - Storage location ID (e.g., "local-0")
  * @param relativePath - Relative path within location
+ * @param forReading - Accept the NFC form of a name that does not exist as spelled
  * @returns Validated absolute filesystem path
  * @throws SecurityError if path escapes bounds
  * @throws NotFoundError if location is invalid
  */
-export async function validatePath(locationId: string, relativePath = ''): Promise<string> {
+export async function validatePath(locationId: string, relativePath = '', forReading = false): Promise<string> {
   // 1. Parse location index from ID
   const match = locationId.match(/^local-(\d+)$/);
   if (!match) {
@@ -131,32 +152,34 @@ export async function validatePath(locationId: string, relativePath = ''): Promi
 
   const basePath = allowedPaths[index];
 
-  // 3. Security: Decode URL-encoded characters to prevent encoded traversal attacks
+  // 3. Security: refuse a path that would be a traversal if URL-decoded. Only a check: the path
+  // is a file name, not a URL, and a "%20" in it means those three characters.
   let decodedPath = relativePath;
   try {
     decodedPath = decodeURIComponent(relativePath);
   } catch (_error) {
-    // If decoding fails, use original (better safe than sorry)
-    decodedPath = relativePath;
+    // Not valid percent-encoding: nothing to unmask
+  }
+  const unmasked = path.normalize(decodedPath);
+  if (decodedPath !== relativePath && (path.isAbsolute(unmasked) || unmasked.split(path.sep)[0] === '..')) {
+    throw new SecurityError(`Path escapes allowed directory: ${relativePath}`);
   }
 
-  // 4. Security: Normalize Unicode to prevent Unicode normalization attacks
-  // Convert Unicode characters like \u002e (.) and \u002f (/) to their canonical form
-  const normalizedUnicode = decodedPath.normalize('NFC');
+  // 4. No Unicode normalization: NFC and NFD spellings are different files
 
   // 5. Security: Reject backslashes (Windows-style paths on Linux)
-  if (normalizedUnicode.includes('\\')) {
+  if (relativePath.includes('\\')) {
     throw new SecurityError('Backslash characters not allowed in paths');
   }
 
   // 6. Security: Reject null bytes
-  if (normalizedUnicode.includes('\0')) {
+  if (relativePath.includes('\0')) {
     throw new SecurityError('Null bytes not allowed in paths');
   }
 
   // 7. Normalize and join paths
   const normalizedBase = path.normalize(basePath);
-  const normalizedRelative = path.normalize(normalizedUnicode || '.');
+  const normalizedRelative = path.normalize(relativePath || '.');
 
   // 7. Security check: reject absolute paths in relativePath
   if (path.isAbsolute(normalizedRelative)) {
@@ -172,14 +195,19 @@ export async function validatePath(locationId: string, relativePath = ''): Promi
     throw new SecurityError(`Path escapes allowed directory: ${relativePath}`);
   }
 
-  // 10. Resolve symlinks
+  // 10. Only reads may look for another spelling: a write or delete must not reach a twin
+  const targetPath = forReading
+    ? path.join(normalizedBase, await existingSpelling(normalizedBase, normalizedRelative))
+    : joinedPath;
+
+  // 11. Resolve symlinks
   let resolvedPath: string;
   try {
-    resolvedPath = await fs.realpath(joinedPath);
+    resolvedPath = await fs.realpath(targetPath);
   } catch (error: any) {
     // If path doesn't exist yet (e.g., for creation), check parent
     if (error.code === 'ENOENT') {
-      const parentPath = path.dirname(joinedPath);
+      const parentPath = path.dirname(targetPath);
       try {
         const resolvedParent = await fs.realpath(parentPath);
         // Verify parent is within bounds
@@ -187,7 +215,7 @@ export async function validatePath(locationId: string, relativePath = ''): Promi
           throw new SecurityError(`Path escapes allowed directory: ${relativePath}`);
         }
         // Return the non-existent path (validated via parent)
-        return path.join(resolvedParent, path.basename(joinedPath));
+        return path.join(resolvedParent, path.basename(targetPath));
       } catch (_parentError: any) {
         // If parent resolution also fails, it might be a traversal attempt
         // Check if the requested path is trying to escape

@@ -211,6 +211,16 @@ export interface LocationsWithStatus {
 }
 
 /**
+ * A success status alone does not show that a file was stored: a request that reaches no
+ * API route can be answered with a web page, by S4 or by a proxy in front of it.
+ */
+function assertUploaded(confirmed: boolean): void {
+  if (!confirmed) {
+    throw new Error('Unexpected response from the server: the file may not have been stored');
+  }
+}
+
+/**
  * Unified Storage Service
  *
  * Provides a consistent API for both S3 and local storage operations,
@@ -454,11 +464,13 @@ class StorageService {
       if (location.type === 's3') {
         // S3 requires encoded path to match backend route: /objects/upload/:bucketName/:encodedKey
         const encodedPath = base64Encode(path);
-        await apiClient.post(`/objects/upload/${locationId}/${encodedPath}`, formData, axiosConfig);
+        const response = await apiClient.post(`/objects/upload/${locationId}/${encodedPath}`, formData, axiosConfig);
+        assertUploaded(typeof response.data?.message === 'string');
       } else {
         // Local storage requires base64-encoded paths
         const encodedPath = base64Encode(path);
-        await apiClient.post(`/local/files/${locationId}/${encodedPath}`, formData, axiosConfig);
+        const response = await apiClient.post(`/local/files/${locationId}/${encodedPath}`, formData, axiosConfig);
+        assertUploaded(response.data?.uploaded === true);
       }
     } catch (error) {
       console.error(`Failed to upload file to ${locationId}/${path}:`, error);
@@ -523,9 +535,10 @@ class StorageService {
         const emptyFile = new File([''], '.s3keep');
         formData.append('file', emptyFile);
         const encodedKey = base64Encode(`${path}/.s3keep`);
-        await apiClient.post(`/objects/upload/${locationId}/${encodedKey}`, formData, {
+        const response = await apiClient.post(`/objects/upload/${locationId}/${encodedKey}`, formData, {
           headers: { 'Content-Type': 'multipart/form-data' },
         });
+        assertUploaded(typeof response.data?.message === 'string');
       } else {
         // Local storage requires base64-encoded paths
         const encodedPath = base64Encode(path);

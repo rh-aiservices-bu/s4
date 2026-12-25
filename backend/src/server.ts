@@ -1,6 +1,6 @@
 import { fastify } from 'fastify';
 import fastifyMultipart from '@fastify/multipart';
-import { APP_ENV, PORT, IP, LOG_LEVEL, LOG_HEALTH_CHECKS } from './utils/constants';
+import { APP_ENV, PORT, IP, LOG_LEVEL, LOG_HEALTH_CHECKS, MAX_PARAM_LENGTH } from './utils/constants';
 import { initializeApp } from './app';
 import { AddressInfo } from 'net';
 import https from 'https';
@@ -32,7 +32,7 @@ const app = fastify({
   },
   disableRequestLogging: true, // Disable default logging so we can filter health checks
   pluginTimeout: 10000,
-  maxParamLength: 1000,
+  maxParamLength: MAX_PARAM_LENGTH,
 });
 
 // Custom request logging hook - filters out health check requests

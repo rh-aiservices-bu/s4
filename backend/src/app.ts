@@ -12,6 +12,7 @@ import type { FastifyReply } from 'fastify';
 import { authenticateUser } from './plugins/auth';
 import { isProtectedRoute, isPublicRoute } from './utils/authConfig';
 import { transferQueue } from './utils/transferQueue';
+import { apiNotFound } from './utils/apiNotFound';
 import { attachTransferHistoryRecorder } from './utils/transferHistoryStore';
 import 'dotenv/config';
 
@@ -43,6 +44,23 @@ function loadTemplatedIndexHtml(): string {
   html = html.replace(/<base href="[^"]*">/, `<base href="${baseHref}">`);
 
   return html;
+}
+
+/**
+ * Whether an address that matched no route is under /api, with or without NB_PREFIX
+ */
+function isApiPath(url: string): boolean {
+  let urlPath = url.split(/[?#]/)[0];
+  try {
+    // As the router does: "%2F" is part of a segment, not a separator
+    urlPath = decodeURI(urlPath);
+  } catch {
+    // Not valid percent-encoding: judge the address as it is
+  }
+  if (NB_PREFIX && urlPath.startsWith(NB_PREFIX)) {
+    urlPath = urlPath.substring(NB_PREFIX.length);
+  }
+  return urlPath === '/api' || urlPath.startsWith('/api/');
 }
 
 // eslint-disable-next-line @typescript-eslint/explicit-module-boundary-types
@@ -77,9 +95,9 @@ export const initializeApp = async (fastify: FastifyInstance, opts: any): Promis
         return;
       }
     } else {
-      // No route matched: only the not-found handler runs, which serves the public
-      // index.html. This raw path check protects nothing; it only keeps the 401
-      // response for unknown API paths.
+      // No route matched: only the not-found handler runs, which answers with a 404 or
+      // the public index.html. This raw path check protects nothing; it only keeps the
+      // 401 response for unknown API paths.
       if (request.method === 'OPTIONS') {
         return;
       }
@@ -163,8 +181,12 @@ export const initializeApp = async (fastify: FastifyInstance, opts: any): Promis
   }
   fastify.register(fastifyStatic, staticOptions);
 
-  // Set NotFoundHandler to serve templated index.html for client-side routing
+  // Unknown API addresses get a JSON 404: a web page with status 200 would pass for success.
+  // Everything else gets the templated index.html for client-side routing
   fastify.setNotFoundHandler((req, res) => {
+    if (isApiPath(req.url)) {
+      return apiNotFound(res);
+    }
     res.type('text/html').send(templatedIndexHtml);
   });
 

@@ -600,7 +600,7 @@ export const routes = [
 - PVC locations: Pattern `local-0`, `local-1` (always URL-safe)
 - Benefit: Human-readable URLs like `/browse/my-bucket`
 
-**Path (Base64-encoded)**:
+**Path (URL-safe Base64)**:
 
 - Contains slashes, spaces, special characters
 - Example: `models/llama/config.json` → `bW9kZWxzL2xsYW1hL2NvbmZpZy5qc29u`
