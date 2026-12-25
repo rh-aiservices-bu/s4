@@ -9,6 +9,8 @@
  * - Concurrent changes to one bucket can be lost, so writes are serialized here.
  * - The SDK drops metadata and tag filters, so the raw XML is inspected and
  *   rules that S4 cannot fully represent are never sent back.
+ * - A rule keeps a copy of its topic's settings, taken when the rule is stored.
+ *   So a topic can change without the rules' XML changing.
  * - All rules of a bucket share one extended attribute of the filesystem, which
  *   on ext4 holds only a handful of them. Topic names and IDs are kept short.
  */
@@ -100,6 +102,8 @@ interface TopicInfo {
   endpoint: string | null;
   verifySsl: boolean | null;
   reasons: NotificationReadOnlyReason[];
+  /** Everything that can be read about the topic, in a canonical order. For the revision */
+  state: unknown;
 }
 
 /** A rule to write, normalized */
@@ -240,18 +244,35 @@ const assertSupportedEvents = (events: string[]): void => {
   }
 };
 
-const createTopic = async (sns: SNSClient, endpoint: string, verifySsl: boolean): Promise<string> => {
+/** A request that may well succeed if repeated, as opposed to one about something that is not there */
+const isAnswerAboutTopic = (status: number | undefined): status is number =>
+  status !== undefined && status >= 400 && status < 500 && status !== 408 && status !== 429;
+
+const putTopic = async (sns: SNSClient, name: string, endpoint: string, verifySsl: boolean): Promise<string> => {
   const attributes: Record<string, string> = { 'push-endpoint': endpoint };
   if (!effectiveVerifySsl(endpoint, verifySsl)) {
     attributes['verify-ssl'] = 'false';
   }
-  const { TopicArn } = await sns.send(
-    new CreateTopicCommand({ Name: topicNameFor(endpoint, verifySsl), Attributes: attributes }),
-  );
+  const { TopicArn } = await sns.send(new CreateTopicCommand({ Name: name, Attributes: attributes }));
   if (!TopicArn) {
     throw new Error('CreateTopic returned no topic ARN');
   }
   return TopicArn;
+};
+
+/** The same value with the keys of every object sorted */
+const canonical = (value: unknown): unknown => {
+  if (Array.isArray(value)) {
+    return value.map(canonical);
+  }
+  if (value === null || typeof value !== 'object') {
+    return value;
+  }
+  return Object.fromEntries(
+    Object.keys(value)
+      .sort()
+      .map((key) => [key, canonical((value as Record<string, unknown>)[key])]),
+  );
 };
 
 const describeTopic = async (sns: SNSClient, topicArn: string): Promise<TopicInfo> => {
@@ -260,8 +281,10 @@ const describeTopic = async (sns: SNSClient, topicArn: string): Promise<TopicInf
     attributes = (await sns.send(new GetTopicAttributesCommand({ TopicArn: topicArn }))).Attributes ?? {};
   } catch (error: any) {
     const status = error?.$metadata?.httpStatusCode;
-    if (status >= 400 && status < 500) {
-      return { endpoint: null, verifySsl: null, reasons: ['topicUnavailable'] };
+    // Anything else is thrown: a revision made without knowing the topic would be wrong
+    if (isAnswerAboutTopic(status)) {
+      const state = status === HttpStatus.NOT_FOUND ? 'missing' : 'unreadable';
+      return { endpoint: null, verifySsl: null, reasons: ['topicUnavailable'], state };
     }
     throw error;
   }
@@ -287,7 +310,55 @@ const describeTopic = async (sns: SNSClient, topicArn: string): Promise<TopicInf
   if (hasExtraSettings) {
     reasons.push('topicSettings');
   }
-  return { endpoint, verifySsl: effectiveVerifySsl(endpoint, verifySsl), reasons };
+  const state = canonical({
+    ...attributes,
+    EndPoint: {
+      ...details,
+      EndpointArgs: String(details.EndpointArgs ?? '')
+        .split('&')
+        .sort(),
+    },
+  });
+  return { endpoint, verifySsl: effectiveVerifySsl(endpoint, verifySsl), reasons, state };
+};
+
+/** The ARN RGW gives a topic. The built-in storage engine has one zonegroup, "default" */
+const topicArnFor = (name: string): string => `arn:aws:sns:default::${name}`;
+
+/** How many names are tried for the topic of one endpoint */
+const TOPIC_NAMES_TRIED = 5;
+
+/**
+ * The S4 topic for an endpoint and certificate setting. A topic is created only
+ * under a name that is free. One that exists with these settings is used as it
+ * is, and one that was changed by someone else is left alone: writing it again
+ * would undo that change, so the next name is taken.
+ */
+const createTopic = async (
+  sns: SNSClient,
+  endpoint: string,
+  verifySsl: boolean,
+  /** Takes the ARN if the topic did not exist */
+  created?: Set<string>,
+): Promise<string> => {
+  const baseName = topicNameFor(endpoint, verifySsl);
+  for (let attempt = 1; attempt <= TOPIC_NAMES_TRIED; attempt++) {
+    const name = attempt === 1 ? baseName : `${baseName}-${attempt}`;
+    const existing = await describeTopic(sns, topicArnFor(name));
+    if (existing.endpoint === null && existing.state === 'missing') {
+      const arn = await putTopic(sns, name, endpoint, verifySsl);
+      created?.add(arn);
+      return arn;
+    }
+    if (
+      existing.endpoint === endpoint &&
+      existing.verifySsl === effectiveVerifySsl(endpoint, verifySsl) &&
+      existing.reasons.every((reason) => reason === 'endpoint')
+    ) {
+      return topicArnFor(name);
+    }
+  }
+  throw new Error(`No free topic name: "${baseName}" and its variants were all changed by someone else`);
 };
 
 const toRawRule = (config: TopicConfiguration, xml: string): RawRule => {
@@ -312,7 +383,7 @@ const toRawRule = (config: TopicConfiguration, xml: string): RawRule => {
 };
 
 /** Read the bucket's rules together with their raw XML */
-const readConfig = async (s3: S3Client, bucket: string): Promise<{ rules: RawRule[]; revision: string }> => {
+const readConfig = async (s3: S3Client, bucket: string): Promise<{ rules: RawRule[]; xml: string }> => {
   const command = new GetBucketNotificationConfigurationCommand({ Bucket: bucket });
   let xml = '';
   command.middlewareStack.add(
@@ -336,19 +407,35 @@ const readConfig = async (s3: S3Client, bucket: string): Promise<{ rules: RawRul
 
   return {
     rules: parsed.map((config, index) => toRawRule(config, blocks[index])),
-    revision: createHash('sha256').update(xml).digest('hex').slice(0, 32),
+    xml,
   };
 };
 
-/** Read the rules and look up each distinct topic once */
-const readRules = async ({ s3, sns }: Clients, bucket: string): Promise<{ rules: ReadRule[]; revision: string }> => {
-  const { rules, revision } = await readConfig(s3, bucket);
+/** `topicStates` is in the order of the ARNs */
+const revisionOf = (xml: string, topicStates: Map<string, unknown>): string =>
+  createHash('sha256')
+    .update(JSON.stringify([xml, [...topicStates]]))
+    .digest('hex')
+    .slice(0, 32);
 
-  const arns = [...new Set(rules.map((rule) => rule.topicArn))];
+/**
+ * Read the rules and look up each distinct topic once. The revision covers the
+ * rules and their topics, since either can change without the other.
+ */
+const readRules = async (
+  { s3, sns }: Clients,
+  bucket: string,
+): Promise<{ rules: ReadRule[]; revision: string; xml: string; topicStates: Map<string, unknown> }> => {
+  const { rules, xml } = await readConfig(s3, bucket);
+
+  const arns = [...new Set(rules.map((rule) => rule.topicArn))].sort();
   const topics = new Map(await Promise.all(arns.map(async (arn) => [arn, await describeTopic(sns, arn)] as const)));
+  const topicStates = new Map(arns.map((arn) => [arn, topics.get(arn)!.state]));
 
   return {
-    revision,
+    revision: revisionOf(xml, topicStates),
+    xml,
+    topicStates,
     rules: rules.map((rule) => {
       const topic = topics.get(rule.topicArn)!;
       const reasons: NotificationReadOnlyReason[] = [
@@ -591,7 +678,8 @@ export const listNotifications = async (bucket: string): Promise<NotificationLis
  *
  * @param bucket - Bucket name
  * @param entries - The wanted rules; `readOnly: true` entries leave that ID alone
- * @param revision - If given, fail unless the configuration still has this revision
+ * @param revision - If given, fail unless the rules and their topics still have
+ *   this revision, both at the start and right before the first write
  */
 export const saveNotifications = (bucket: string, entries: NotificationSaveEntry[], revision?: string): Promise<void> =>
   withBucketLock(bucket, async () => {
@@ -668,17 +756,34 @@ export const saveNotifications = (bucket: string, entries: NotificationSaveEntry
     // All topics are created before any rule changes
     const writes: { rule: DesiredRule; topicArn: string; previous?: ReadRule }[] = [];
     const topicArns = new Map<string, string>();
+    /** Topics that this save brought into being */
+    const createdTopics = new Set<string>();
     for (const { rule, previous, keptTopic } of changes) {
       let topicArn = keptTopic;
       if (!topicArn) {
         const name = topicNameFor(rule.endpoint, rule.verifySsl);
-        topicArn = topicArns.get(name) ?? (await createTopic(sns, rule.endpoint, rule.verifySsl));
+        topicArn = topicArns.get(name) ?? (await createTopic(sns, rule.endpoint, rule.verifySsl, createdTopics));
         topicArns.set(name, topicArn);
       }
       writes.push({ rule, topicArn, previous });
     }
     if (writes.length === 0 && removed.length === 0) {
       return;
+    }
+    // Creating topics takes a while, so look again right before the first write.
+    // RGW has no conditional write, so a change made from here on can be missed
+    if (revision !== undefined) {
+      const now = await readRules(clients, bucket);
+      // A rule's topic that had been deleted is back if this save just made it.
+      // That is no change by someone else
+      for (const arn of createdTopics) {
+        if (stored.topicStates.has(arn) && now.topicStates.has(arn)) {
+          now.topicStates.set(arn, stored.topicStates.get(arn));
+        }
+      }
+      if (revision !== revisionOf(now.xml, now.topicStates)) {
+        throw changedError();
+      }
     }
 
     const toConfigs = (list: typeof writes) => list.map(({ rule, topicArn }) => toTopicConfiguration(rule, topicArn));

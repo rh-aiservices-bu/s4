@@ -148,9 +148,9 @@ const createBucket = async (bucket: string): Promise<string> => {
   return bucket;
 };
 
-const userTopic = async (name: string, endpoint: string): Promise<string> => {
+const userTopic = async (name: string, endpoint: string, more: Record<string, string> = {}): Promise<string> => {
   const { snsClient } = getS3Config();
-  const command = new CreateTopicCommand({ Name: name, Attributes: { 'push-endpoint': endpoint } });
+  const command = new CreateTopicCommand({ Name: name, Attributes: { 'push-endpoint': endpoint, ...more } });
   return (await snsClient.send(command)).TopicArn!;
 };
 
@@ -574,6 +574,109 @@ describe('native RGW notifications', () => {
       ['/trailing', '/', '/a%20b', '/?a=1&b=2', '/%C3%A9/%E6%97%A5%E6%9C%AC'].sort(),
     );
   }, 180000);
+
+  describe('a topic changed with the CLI while the rules are open', () => {
+    /** What `aws sns create-topic` and `put-bucket-notification-configuration` do */
+    const putAgain = async (bucket: string, topicArn: string) => {
+      const configuration = { TopicConfigurations: [{ Id: 'cli', TopicArn: topicArn, Events: CREATED as Event[] }] };
+      await getS3Config().s3Client.send(
+        new PutBucketNotificationConfigurationCommand({ Bucket: bucket, NotificationConfiguration: configuration }),
+      );
+    };
+    const changes = [
+      ['endpoint', 'http', {}],
+      ['verify-ssl', 'https', { 'verify-ssl': 'false' }],
+    ] as const;
+    const edits = ['adding an unrelated rule', 'editing that rule'] as const;
+
+    it.each(changes.flatMap((change) => edits.map((edit) => [...change, edit] as const)))(
+      'should refuse to save over a changed %s (%s), %s',
+      async (what, scheme, more, edit) => {
+        const base = scheme === 'http' ? hook : secureHook;
+        const name = `it-rev-${what}-${edits.indexOf(edit)}`;
+        const bucket = await createBucket(name);
+        await putAgain(bucket, await userTopic(name, `${base}/old`));
+        const { notifications, revision } = await listNotifications(bucket);
+        const stored = await storedXml(bucket);
+
+        const endpoint = what === 'endpoint' ? `${base}/new` : `${base}/old`;
+        await putAgain(bucket, await userTopic(name, endpoint, more));
+        // The XML does not show the change
+        expect(await storedXml(bucket)).toEqual(stored);
+
+        const [rule] = notifications;
+        const same = { id: rule.id, endpoint: rule.endpoint!, verifySsl: rule.verifySsl!, events: rule.events };
+        const entries =
+          edit === 'editing that rule'
+            ? [{ ...same, suffix: '.x' }]
+            : [same, { id: 'ui', endpoint: `${hook}/ui`, events: CREATED }];
+        await expect(saveNotifications(bucket, entries, revision)).rejects.toMatchObject({
+          code: 'NotificationsChanged',
+        });
+
+        const after = await listNotifications(bucket);
+        expect(after.revision).not.toBe(revision);
+        expect(after.notifications).toEqual([
+          expect.objectContaining({ id: 'cli', endpoint, verifySsl: what === 'endpoint' }),
+        ]);
+        expect((await putObject(bucket, 'k')).map((delivery) => delivery.path)).toEqual([new URL(endpoint).pathname]);
+      },
+    );
+
+    it('should keep the revision while nothing changes', async () => {
+      const bucket = await createBucket('it-rev-same');
+      await putAgain(bucket, await userTopic('it-rev-same', `${hook}/same`, { OpaqueData: 'o' }));
+      const { revision } = await listNotifications(bucket);
+
+      await putAgain(bucket, await userTopic('it-rev-same', `${hook}/same`, { OpaqueData: 'o' }));
+
+      expect((await listNotifications(bucket)).revision).toBe(revision);
+    });
+
+    it('should add a rule for the endpoint of a deleted S4 topic', async () => {
+      const bucket = await createBucket('it-rev-deleted');
+      const endpoint = `${hook}/deleted`;
+      await saveNotifications(bucket, [{ id: 'first', endpoint, events: CREATED }]);
+      const [{ topicArn }] = await list(bucket);
+      await getS3Config().snsClient.send(new DeleteTopicCommand({ TopicArn: topicArn }));
+      const { revision } = await listNotifications(bucket);
+
+      await saveNotifications(
+        bucket,
+        [
+          { id: 'first', readOnly: true },
+          { id: 'second', endpoint, events: CREATED },
+        ],
+        revision,
+      );
+
+      expect(await ids(bucket)).toEqual(['first', 'second']);
+    });
+
+    it('should not write over an S4 topic that was changed with the CLI', async () => {
+      const bucket = await createBucket('it-rev-s4');
+      const endpoint = `${hook}/s4-old`;
+      await saveNotifications(bucket, [{ id: 'first', endpoint, events: CREATED }]);
+      const [{ topicArn }] = await list(bucket);
+      await userTopic(topicArn.split(':').pop()!, `${hook}/s4-repointed`);
+
+      const { notifications, revision } = await listNotifications(bucket);
+      const [first] = notifications;
+      await saveNotifications(
+        bucket,
+        [
+          { id: first.id, endpoint: first.endpoint!, events: first.events },
+          { id: 'second', endpoint, events: CREATED },
+        ],
+        revision,
+      );
+
+      expect(await list(bucket)).toEqual([
+        expect.objectContaining({ id: 'first', endpoint: `${hook}/s4-repointed`, topicArn }),
+        expect.objectContaining({ id: 'second', endpoint, topicArn: `${topicArn}-2` }),
+      ]);
+    });
+  });
 
   describe('through the API', () => {
     let app: FastifyInstance;

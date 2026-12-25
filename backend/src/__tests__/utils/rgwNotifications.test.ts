@@ -1033,10 +1033,192 @@ describe('rgwNotifications', () => {
       const results = await Promise.allSettled([save('a', 'stale'), save('b'), save('c')]);
 
       expect(results.map((result) => result.status)).toEqual(['rejected', 'fulfilled', 'fulfilled']);
-      const save2 = ['GetConfig', 'CreateTopic', 'PutConfig', 'GetConfig'];
-      const save3 = ['GetConfig', 'GetTopicAttributes', 'CreateTopic', 'PutConfig', 'DeleteNotification', 'GetConfig'];
+      // The second GetTopicAttributes of each looks for the topic before making it
+      const save2 = ['GetConfig', 'GetTopicAttributes', 'CreateTopic', 'PutConfig', 'GetConfig'];
+      const readAndReuse = ['GetConfig', 'GetTopicAttributes', 'GetTopicAttributes'];
+      const save3 = [...readAndReuse, 'PutConfig', 'DeleteNotification', 'GetConfig'];
       expect(order).toEqual(['GetConfig', ...save2, ...save3]);
       expect(rgw.rules(BUCKET).map((rule) => rule.id)).toEqual(['c']);
+    });
+  });
+
+  describe('revision and topic changes', () => {
+    const CLI = 'http://cli.example.com/old';
+    const revisionNow = async () => (await listNotifications(BUCKET)).revision;
+    /** A rule on a user's topic, and one on an S4 topic */
+    const addRules = () => {
+      rgw.addRule(BUCKET, 'cli', rgw.addTopic('mine', CLI));
+      addS4Rule('s4', OTHER);
+    };
+    const ruleWrites = () => writes().filter((write) => !write.startsWith('CreateTopic'));
+
+    it.each([
+      ['endpoint', () => rgw.addTopic('mine', `${CLI}-new`)],
+      ['certificate setting', () => rgw.addTopic('mine', CLI, 'verify-ssl=false')],
+      ['opaque data', () => rgw.addTopic('mine', CLI, '', 'note')],
+      ['other settings', () => rgw.addTopic('mine', CLI, 'persistent=true')],
+      ['deletion', () => rgw.topics.delete('mine')],
+    ])('should change with the %s of a topic, without a change of the XML', async (_name, change) => {
+      addRules();
+      const before = await revisionNow();
+
+      change();
+
+      expect(await revisionNow()).not.toBe(before);
+    });
+
+    it('should tell a topic that cannot be read from one that is missing', async () => {
+      addRules();
+      const present = await revisionNow();
+      const answer = async (status: number, code: string) => {
+        failWhen(({ op, topic }) => op === 'GetTopicAttributes' && topic!.endsWith(':mine'), { status, code });
+        return revisionNow();
+      };
+
+      const unreadable = await answer(403, 'AuthorizationError');
+      const missing = await answer(404, 'NotFound');
+
+      expect(new Set([present, unreadable, missing]).size).toBe(3);
+      expect(await answer(403, 'AuthorizationError')).toBe(unreadable);
+    });
+
+    it('should not depend on the order of settings or of topic answers', async () => {
+      rgw.addRule(BUCKET, 'a', rgw.addTopic('mine', CLI, 'x=1&y=2'));
+      addS4Rule('b', OTHER);
+      const before = await revisionNow();
+
+      rgw.addTopic('mine', CLI, 'y=2&x=1');
+      // The first topic answers last
+      rgw.hook = async ({ topic }) => {
+        if (topic?.endsWith(':mine')) {
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+      };
+
+      expect(await revisionNow()).toBe(before);
+    });
+
+    it.each([
+      ['adding an unrelated rule', (rules: NotificationSaveEntry[]) => [...rules, { endpoint: HOOK, events: CREATED }]],
+      [
+        'editing that rule',
+        (rules: NotificationSaveEntry[]) => rules.map((rule) => ({ ...rule, suffix: rule.id === 'cli' ? '.x' : '' })),
+      ],
+    ])('should refuse a save when the endpoint changed elsewhere, %s', async (_name, edit) => {
+      addRules();
+      const { notifications, revision } = await listNotifications(BUCKET);
+      rgw.addTopic('mine', `${CLI}-new`);
+      rgw.requests = [];
+
+      await expect(saveNotifications(BUCKET, edit(notifications.map(asInput)), revision)).rejects.toMatchObject({
+        code: 'NotificationsChanged',
+        statusCode: 409,
+      });
+      expect(writes()).toEqual([]);
+      expect(rgw.topics.get('mine')!.endpoint).toBe(`${CLI}-new`);
+    });
+
+    it.each([
+      [500, 'InternalError'],
+      [503, 'ServiceUnavailable'],
+      [429, 'TooManyRequests'],
+      [408, 'RequestTimeout'],
+    ])(
+      'should fail, rather than report a conflict or write, while a topic answers %i',
+      async (status, code) => {
+        addRules();
+        const { notifications, revision } = await listNotifications(BUCKET);
+        const entries = [...notifications.map(asInput), { id: 'new', endpoint: HOOK, events: CREATED }];
+        failWhen(({ op }) => op === 'GetTopicAttributes', { status, code });
+        rgw.requests = [];
+
+        const answered = { $metadata: { httpStatusCode: status } };
+        await expect(listNotifications(BUCKET)).rejects.toMatchObject(answered);
+        await expect(saveNotifications(BUCKET, entries, revision)).rejects.toMatchObject(answered);
+        expect(writes()).toEqual([]);
+
+        // The same revision is good again afterwards
+        rgw.hook = undefined;
+        await saveNotifications(BUCKET, entries, revision);
+        expect(rgw.rules(BUCKET).map((rule) => rule.id)).toEqual(['cli', 'new', 's4']);
+      },
+      90000,
+    );
+
+    it('should look again before writing, so that a change made meanwhile is not lost', async () => {
+      addRules();
+      const { notifications, revision } = await listNotifications(BUCKET);
+      rgw.hook = ({ op }) => {
+        if (op === 'CreateTopic') {
+          rgw.addTopic('mine', `${CLI}-new`);
+        }
+      };
+      rgw.requests = [];
+
+      const entries = [...notifications.map(asInput), { endpoint: HOOK, events: CREATED }];
+      await expect(saveNotifications(BUCKET, entries, revision)).rejects.toMatchObject({
+        code: 'NotificationsChanged',
+      });
+      expect(ruleWrites()).toEqual([]);
+    });
+
+    it('should add a rule for the endpoint of a deleted S4 topic without a false conflict', async () => {
+      const arn = addS4Rule('old', HOOK);
+      rgw.topics.clear();
+      const { notifications, revision } = await listNotifications(BUCKET);
+
+      await saveNotifications(
+        BUCKET,
+        [...notifications.map(asInput), { id: 'new', endpoint: HOOK, events: CREATED }],
+        revision,
+      );
+
+      expect(rgw.rules(BUCKET).map((rule) => rule.id)).toEqual(['new', 'old']);
+      expect(await byId('new')).toMatchObject({ topicArn: arn, endpoint: HOOK });
+    });
+
+    it('should still see another change made while it recreates a deleted S4 topic', async () => {
+      addS4Rule('old', HOOK);
+      rgw.addRule(BUCKET, 'cli', rgw.addTopic('mine', CLI));
+      rgw.topics.delete(topicNameFor(HOOK));
+      const { notifications, revision } = await listNotifications(BUCKET);
+      rgw.hook = ({ op }) => {
+        if (op === 'CreateTopic') {
+          rgw.addTopic('mine', `${CLI}-new`);
+        }
+      };
+      rgw.requests = [];
+
+      const entries = [...notifications.map(asInput), { endpoint: HOOK, events: CREATED }];
+      await expect(saveNotifications(BUCKET, entries, revision)).rejects.toMatchObject({
+        code: 'NotificationsChanged',
+      });
+      expect(ruleWrites()).toEqual([]);
+    });
+
+    it('should leave an S4 topic that was changed elsewhere alone, and use another name', async () => {
+      const arn = addS4Rule('cli', HOOK);
+      rgw.addTopic(topicNameFor(HOOK), CLI);
+      const rules = (await list()).map(asInput);
+
+      await saveNotifications(BUCKET, [...rules, { id: 'new', endpoint: HOOK, events: CREATED }]);
+
+      expect(rgw.topics.get(topicNameFor(HOOK))!.endpoint).toBe(CLI);
+      expect(rgw.rules(BUCKET).find((rule) => rule.id === 'cli')!.topicArn).toBe(arn);
+      expect(await byId('new')).toMatchObject({ endpoint: HOOK, topicArn: `${arn}-2` });
+
+      // And again: the second name is used as it is
+      rgw.requests = [];
+      await saveNotifications(BUCKET, [...(await list()).map(asInput), { endpoint: HOOK, events: CREATED }]);
+      expect(rgw.requests.filter(({ op }) => op === 'CreateTopic')).toEqual([]);
+    });
+
+    it('should give up without a write when every name is taken', async () => {
+      const name = topicNameFor(HOOK);
+      [name, `${name}-2`, `${name}-3`, `${name}-4`, `${name}-5`].forEach((taken) => rgw.addTopic(taken, CLI));
+
+      await expect(saveNotifications(BUCKET, [{ endpoint: HOOK, events: CREATED }])).rejects.toThrow('No free topic');
+      expect(writes()).toEqual([]);
     });
   });
 
