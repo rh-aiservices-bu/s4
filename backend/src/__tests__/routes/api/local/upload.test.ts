@@ -77,6 +77,98 @@ describe('Local storage upload', () => {
   });
 
   it.each([
+    ['small', 10, 10],
+    ['large', 10, 16 * MiB],
+    ['large, after a large first file', LIMIT, 16 * MiB],
+  ])(
+    'stores only the first of two files and answers when the second is %s',
+    async (_label, size, extra) => {
+      const { port } = app.server.address() as AddressInfo;
+
+      expect(await sendThenRead(port, urlFor('two.bin'), size, extra)).toBe(200);
+      expect(fs.readdirSync(dir)).toEqual(['two.bin']);
+      expect(fs.statSync(path.join(dir, 'two.bin')).size).toBe(size);
+    },
+    20000,
+  );
+
+  it.each(['files', 'download', 'view'])('answers HEAD on the root of a location as GET does (%s)', async (route) => {
+    const url = `/api/local/${route}/local-0/`;
+
+    const get = await app.inject({ method: 'GET', url });
+    const head = await app.inject({ method: 'HEAD', url });
+
+    expect(head.statusCode).toBe(get.statusCode);
+    expect(get.statusCode).toBe(route === 'files' ? 200 : 400);
+  });
+
+  it('frees as many files of the quota as a deleted folder held', async () => {
+    const before = getQuotaStatus('local-0').currentFileCount;
+    for (const name of ['kept.bin', 'folder/one.bin', 'folder/sub/two.bin']) {
+      expect((await upload(name, Buffer.from('x'))).statusCode).toBe(200);
+    }
+
+    expect((await app.inject({ method: 'DELETE', url: urlFor('folder') })).statusCode).toBe(200);
+
+    expect(getQuotaStatus('local-0').currentFileCount).toBe(before + 1);
+  });
+
+  it('counts a file once that went away without S4 and was uploaded through an outer location', async () => {
+    const inner = path.join(dir, 'inner');
+    fs.mkdirSync(inner);
+    updateLocalStoragePaths([dir, inner]);
+    const used = () => [0, 1].map((i) => getQuotaStatus(`local-${i}`).currentFileCount);
+    const [outerBefore, innerBefore] = used();
+    const send = async (location: number, name: string) => {
+      const form = new FormData();
+      form.append('file', Buffer.from('x'), { filename: 'twice.bin' });
+      const url = `/api/local/files/local-${location}/${Buffer.from(name).toString('base64')}`;
+      expect(
+        (await app.inject({ method: 'POST', url, headers: form.getHeaders(), payload: form.getBuffer() })).statusCode,
+      ).toBe(200);
+    };
+
+    await send(1, 'twice.bin');
+    fs.rmSync(path.join(inner, 'twice.bin'));
+    await send(0, 'inner/twice.bin');
+
+    expect(used()).toEqual([outerBefore + 1, innerBefore]);
+  });
+
+  it('frees only what uploads have counted when files are deleted', async () => {
+    const used = () => {
+      const { currentFileCount, currentStorageBytes } = getQuotaStatus('local-0');
+      return [currentFileCount, currentStorageBytes];
+    };
+    const [files, bytes] = used();
+    const remove = async (name: string) =>
+      expect((await app.inject({ method: 'DELETE', url: urlFor(name) })).statusCode).toBe(200);
+    const send = async (name: string, size: number) =>
+      expect((await upload(name, Buffer.alloc(size))).statusCode).toBe(200);
+
+    await send('mine/a.bin', 3);
+    await send('mine/b.bin', 5);
+    fs.writeFileSync(path.join(dir, 'other.bin'), 'there before');
+    fs.writeFileSync(path.join(dir, 'mine/other.bin'), 'there before');
+
+    await remove('other.bin');
+    expect(used()).toEqual([files + 2, bytes + 8]);
+
+    // Written over by something else: what the upload counted is freed, not the new size
+    fs.writeFileSync(path.join(dir, 'mine/a.bin'), Buffer.alloc(100));
+    await remove('mine/a.bin');
+    expect(used()).toEqual([files + 1, bytes + 5]);
+
+    // Removed without S4 and uploaded again: counted once
+    fs.rmSync(path.join(dir, 'mine/b.bin'));
+    await send('mine/b.bin', 7);
+    expect(used()).toEqual([files + 1, bytes + 7]);
+
+    await remove('mine');
+    expect(used()).toEqual([files, bytes]);
+  });
+
+  it.each([
     ['just over 1 MiB', MiB + 1],
     ['exactly at the limit', LIMIT],
   ])('stores every byte of a file %s', async (_label, size) => {

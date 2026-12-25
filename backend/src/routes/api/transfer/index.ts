@@ -1,4 +1,5 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { setStreamCorsHeaders } from '../../../config/cors';
 import { pipeline } from 'stream/promises';
 import { Transform, Readable } from 'stream';
 import { promises as fs } from 'fs';
@@ -1234,9 +1235,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
   fastify.get<{ Params: { jobId: string } }>('/progress/:jobId', (request, reply) => {
     const { jobId } = request.params;
 
-    // Set CORS headers for EventSource
-    reply.raw.setHeader('Access-Control-Allow-Origin', '*');
-    reply.raw.setHeader('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept');
+    setStreamCorsHeaders(reply);
 
     // Set SSE headers
     reply.raw.setHeader('Content-Type', 'text/event-stream');

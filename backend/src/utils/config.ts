@@ -11,6 +11,8 @@ import { createLogger } from './logger';
 import { objectNameGuard } from './objectNames';
 import { PAGE_SIZE_PRESETS, snapToNearestPreset } from './paginationPresets';
 import { proxiesFor } from './proxy';
+import { S3RequestHandler } from './requestHandler';
+import { TunnelAgent } from './httpsProxyAgent';
 
 // Module-level logger for config utilities
 const logger = createLogger(undefined, '[Config]');
@@ -189,7 +191,7 @@ const createRequestHandler = (): NodeHttpHandler => {
   // Configure HTTPS agent (proxy or regular)
   if (proxy.httpsProxy) {
     try {
-      agentConfig.httpsAgent = new HttpsProxyAgent<string>(proxy.httpsProxy);
+      agentConfig.httpsAgent = new TunnelAgent(proxy.httpsProxy);
     } catch (e) {
       // Message only: the error object of an invalid URL carries the URL, password included
       logger.error({ error: e instanceof Error ? e.message : String(e) }, 'Failed to create HttpsProxyAgent');
@@ -199,7 +201,7 @@ const createRequestHandler = (): NodeHttpHandler => {
   }
 
   // Always configure request handler with connection pooling and timeouts
-  return new NodeHttpHandler({
+  return new S3RequestHandler({
     connectionTimeout: 5000, // 5 second connection timeout
     requestTimeout: 300000, // 5 minute request timeout (for large files)
     httpAgent: agentConfig.httpAgent,

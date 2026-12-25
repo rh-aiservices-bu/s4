@@ -25,12 +25,13 @@ import { logAccess } from '../../../utils/logAccess';
 import { authenticateUser, authorizeLocation } from '../../../plugins/auth';
 import { auditLog } from '../../../utils/auditLog';
 import { validateFileType } from '../../../utils/fileValidation';
-import { checkQuota, updateQuota } from '../../../utils/quotaManager';
+import { checkQuota, updateQuota, rememberCounted, releaseCounted } from '../../../utils/quotaManager';
 import { checkRateLimit, getRateLimitResetTime } from '../../../utils/rateLimit';
 import { HttpStatus } from '../../../utils/httpStatus';
 import { attachmentDisposition } from '../../../utils/sanitization';
 import { formatBytes } from '../../../utils/formatting';
 import { discardBody } from '../../../utils/streamHelpers';
+import { findLocationIn } from '../../../utils/nestedLocations';
 import { LocalStorageParams, LocalQueryParams } from '../../../types';
 
 /**
@@ -285,8 +286,10 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       return;
     }
     const route = req.routeOptions.url ?? '';
+    // HEAD runs the GET route, so it takes the same paths
     const rootAllowed =
-      (req.method === 'GET' && route.includes('/files/')) || (req.method === 'POST' && route.includes('/directories/'));
+      (['GET', 'HEAD'].includes(req.method) && route.includes('/files/')) ||
+      (req.method === 'POST' && route.includes('/directories/'));
     if (decodeName(encodedPath) === null && !(encodedPath === '' && rootAllowed)) {
       return reply
         .code(HttpStatus.BAD_REQUEST)
@@ -476,13 +479,19 @@ export default async (fastify: FastifyInstance): Promise<void> => {
               updateQuota(locationId, -size, -1);
             }
           }
-          if (!published) {
+          if (published) {
+            rememberCounted(locationId, filePath, size);
+          } else {
             rejection = { statusCode: HttpStatus.CONFLICT, error: 'Conflict', message: 'File already exists' };
           }
         }
       } finally {
         await fs.rm(tempPath, { force: true });
       }
+
+      // Only the first file of a request is stored. Any further one has to be read, or a client
+      // that is still sending it never sees the answer
+      discardBody(req.raw);
 
       if (rejection) {
         const { statusCode, ...body } = rejection;
@@ -582,41 +591,22 @@ export default async (fastify: FastifyInstance): Promise<void> => {
           .send({ error: 'Bad Request', message: 'A storage location cannot be deleted.' });
       }
 
-      // Get file/directory size before deletion for quota update
-      let totalSize = 0;
-      let fileCount = 0;
-
       const stats = await fs.stat(absolutePath);
       if (stats.isDirectory()) {
-        // Calculate total size of directory contents
-        const entries = await fs.readdir(absolutePath, {
-          recursive: true,
-          withFileTypes: true,
-        });
-        for (const entry of entries) {
-          // entry.parentPath is the absolute path to the parent directory (Node.js 18+)
-          // entry.path is undefined when using recursive with withFileTypes
-          const entryPath = path.join(entry.parentPath, entry.name);
-          try {
-            const entryStat = await fs.stat(entryPath);
-            if (entryStat.isFile()) {
-              totalSize += entryStat.size;
-              fileCount++;
-            }
-          } catch {
-            // Skip inaccessible files
-          }
+        const locations = getLocalStoragePaths();
+        const held = await findLocationIn(absolutePath, locations);
+        if (held !== -1) {
+          return reply.code(HttpStatus.BAD_REQUEST).send({
+            error: 'Bad Request',
+            message:
+              `This folder cannot be deleted: it is, or contains, the storage location local-${held} ` +
+              `(${locations[held]}).`,
+          });
         }
-        fileCount++; // Count the directory itself
-      } else {
-        totalSize = stats.size;
-        fileCount = 1;
       }
 
       const itemCount = await deleteFileOrDirectory(absolutePath);
-
-      // Update quota after successful deletion (negative values)
-      updateQuota(locationId, -totalSize, -fileCount);
+      releaseCounted(absolutePath);
 
       return { deleted: true, itemCount };
     } catch (error: any) {

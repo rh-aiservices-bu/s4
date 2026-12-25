@@ -219,12 +219,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     }
 
     // Explicit, so that NODE_TLS_REJECT_UNAUTHORIZED cannot hide a bad certificate.
-    // Keeps the CA bundle that server.ts loads, if it found one
-    const { ca } = https.globalAgent.options;
-    const httpsAgent = new https.Agent({
-      rejectUnauthorized: verifySsl,
-      ...(Array.isArray(ca) && ca.length === 0 ? {} : { ca }),
-    });
+    const httpsAgent = new https.Agent({ rejectUnauthorized: verifySsl });
 
     // A limit on the whole exchange: a timeout of axios restarts with every byte
     const signal = AbortSignal.timeout(TEST_TIMEOUT_MS);
