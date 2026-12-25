@@ -12,7 +12,7 @@ import {
 } from '@aws-sdk/client-s3';
 import { Upload } from '@aws-sdk/lib-storage';
 import { getS3Config } from '../../../utils/config';
-import { validatePath } from '../../../utils/localStorage';
+import { createParentDirectories, validateEntryPath, validatePath } from '../../../utils/localStorage';
 import {
   transferQueue,
   TransferFileJob,
@@ -173,31 +173,14 @@ function parseTransferPath(transferPath: string): [string, string, string] {
  */
 
 /**
- * Ensures a directory exists, creating it and all parent directories if needed
- * Handles EEXIST gracefully (already exists)
- *
- * @param dirPath - Absolute path to directory
- */
-async function ensureDirectoryExists(dirPath: string): Promise<void> {
-  try {
-    await fs.mkdir(dirPath, { recursive: true });
-  } catch (error: any) {
-    // EEXIST is fine - directory already exists
-    if (error.code !== 'EEXIST') {
-      throw new Error(`Failed to create directory ${dirPath}: ${error.message}`);
-    }
-  }
-}
-
-/**
  * What is at the given location. 'unknown' if it cannot be told, which counts as not existing for
  * conflict resolution, but never as free for cleanup
  */
 async function checkDestination(type: string, locationId: string, filePath: string) {
   try {
     if (type === 'local') {
-      const absolutePath = await validatePath(locationId, filePath);
-      await fs.access(absolutePath);
+      // Any entry takes the name, also a link that leads nowhere
+      await fs.lstat(await validateEntryPath(locationId, filePath));
       return 'exists';
     } else if (type === 's3') {
       return await transferQueue.getMetadataLimiter()(() => s3ObjectState(locationId, filePath));
@@ -338,13 +321,8 @@ async function transferS3ToLocal(
 
   const { s3Client } = getS3Config();
 
-  // Get base path and construct full destination path
-  const basePath = await validatePath(locationId, '');
-  const fullDestPath = path.join(basePath, destPath);
-
   // Create parent directory structure BEFORE validatePath
-  const destDir = path.dirname(fullDestPath);
-  await ensureDirectoryExists(destDir);
+  await createParentDirectories(locationId, destPath);
 
   // NOW validate the full path (parent exists, so validation succeeds)
   const absolutePath = await validatePath(locationId, destPath);
@@ -535,13 +513,8 @@ async function transferLocalToLocal(
 
   const sourceAbsolute = await validatePath(sourceLoc, sourcePath);
 
-  // Get base path and construct full destination path
-  const destBasePath = await validatePath(destLoc, '');
-  const fullDestPath = path.join(destBasePath, destPath);
-
   // Create parent directory structure BEFORE validatePath
-  const destDir = path.dirname(fullDestPath);
-  await ensureDirectoryExists(destDir);
+  await createParentDirectories(destLoc, destPath);
 
   // NOW validate the full path (parent exists, so validation succeeds)
   const destAbsolute = await validatePath(destLoc, destPath);
@@ -880,6 +853,9 @@ async function expandItemsToFiles(
         // Local storage - use OS-specific separators (handled by path.join)
         const relativePath = path.join(source.path, item.path);
 
+        // Listing follows a link given as the folder, so check where it leads first
+        await validatePath(source.locationId, relativePath);
+
         try {
           const basePath = await validatePath(source.locationId, '');
           dirListing = await listLocalDirectoryRecursive(basePath, relativePath);
@@ -1012,7 +988,8 @@ async function listDestinationFiles(destination: ConflictCheckRequest['destinati
     const basePath = await validatePath(destination.locationId, '');
     const listing = await listLocalDirectoryRecursive(basePath, destination.path);
 
-    files = listing.files.map((f) => f.path);
+    // A link takes its name too, though its content is not listed
+    files = [...listing.files.map((f) => f.path), ...listing.skippedSymlinks];
 
     // Remove source.path prefix to get relative paths
     const prefix = destination.path ? `${destination.path}/` : '';

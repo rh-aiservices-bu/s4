@@ -7,7 +7,7 @@
 import { promises as fs } from 'fs';
 import { DeleteObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3';
 import { getS3Config } from './config';
-import { NotFoundError, publishNewFile, uploadTempPath, validatePath } from './localStorage';
+import { leadsNowhere, NotFoundError, publishNewFile, uploadTempPath, validateEntryPath } from './localStorage';
 import type { TransferFileJob, WrittenFile } from './transferQueue';
 
 const isNotFound = (error: any): boolean => error?.name === 'NotFound' || error?.$metadata?.httpStatusCode === 404;
@@ -65,7 +65,7 @@ export async function assertReplaceable(absolutePath: string): Promise<void> {
   try {
     stats = await fs.stat(absolutePath);
   } catch (error: any) {
-    if (error.code === 'ENOENT') return;
+    if (leadsNowhere(error)) return;
     throw error;
   }
   if (stats.isDirectory()) {
@@ -98,8 +98,14 @@ export async function writeLocalFile(
     if (replaced) {
       // Again: it may have appeared or become read-only during the download
       await assertReplaceable(absolutePath);
-      // As when writing into the file, the permissions are kept
-      await fs.chmod(tempPath, (await fs.stat(absolutePath)).mode & 0o777);
+      // As when writing into the file, the permissions are kept. A link that leads nowhere has none:
+      // the rename replaces the link itself and creates nothing where it points
+      const existing = await fs.stat(absolutePath).catch((error) => {
+        if (!leadsNowhere(error)) throw error;
+      });
+      if (existing) {
+        await fs.chmod(tempPath, existing.mode & 0o777);
+      }
       await fs.rename(tempPath, absolutePath);
     }
 
@@ -128,8 +134,9 @@ export async function removeWritten(written: WrittenFile): Promise<'deleted' | '
       }
       await getS3Config().s3Client.send(new DeleteObjectCommand({ Bucket: locationId, Key: filePath }));
     } else {
-      const absolutePath = await validatePath(locationId, filePath);
-      const stats = await fs.stat(absolutePath);
+      // The entry itself: a link that has taken the place of the file is a change
+      const absolutePath = await validateEntryPath(locationId, filePath);
+      const stats = await fs.lstat(absolutePath);
       if (stats.size !== written.size || stats.mtimeMs !== written.modified || stats.ino !== written.inode) {
         return 'changed';
       }

@@ -420,7 +420,8 @@ const StorageBrowser: React.FC = () => {
 
         // Separate files and directories from FileEntry array
         const dirEntries = response.files.filter((f) => f.type === 'directory');
-        const fileEntries = response.files.filter((f) => f.type === 'file');
+        // Links are listed with the files, so that they can be seen and deleted
+        const fileEntries = response.files.filter((f) => f.type !== 'directory');
 
         if (appendResults) {
           // Append to existing results (pagination)
@@ -641,7 +642,7 @@ const StorageBrowser: React.FC = () => {
     selectedItems.forEach((itemPath) => {
       const item = itemMap.get(itemPath);
       if (item?.type === 'directory') folders++;
-      else if (item?.type === 'file') files++;
+      else if (item) files++;
     });
     return { selectedFileCount: files, selectedFolderCount: folders };
   }, [selectedItems, itemMap]);

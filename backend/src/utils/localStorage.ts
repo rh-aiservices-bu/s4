@@ -122,20 +122,18 @@ async function existingSpelling(basePath: string, relativePath: string): Promise
   return parts.join(path.sep);
 }
 
+const isInside = (basePath: string, target: string): boolean =>
+  target === basePath || target.startsWith(basePath + path.sep);
+
+/** Whether an error of a call that follows links says that there is nothing at the end of the path */
+export const leadsNowhere = (error: unknown): boolean =>
+  ['ENOENT', 'ELOOP'].includes((error as NodeJS.ErrnoException)?.code ?? '');
+
 /**
- * Validate and resolve a path within a storage location
- *
- * SECURITY: This function prevents directory traversal attacks
- * by ensuring the resolved path stays within allowed boundaries
- *
- * @param locationId - Storage location ID (e.g., "local-0")
- * @param relativePath - Relative path within location
- * @param forReading - Accept the NFC form of a name that does not exist as spelled
- * @returns Validated absolute filesystem path
- * @throws SecurityError if path escapes bounds
- * @throws NotFoundError if location is invalid
+ * The checks of a path that need no look at the filesystem. They do not see links: use one of
+ * validatePath, validateEntryPath or createDirectoryInside.
  */
-export async function validatePath(locationId: string, relativePath = '', forReading = false): Promise<string> {
+function lexicalPath(locationId: string, relativePath: string) {
   // 1. Parse location index from ID
   const match = locationId.match(/^local-(\d+)$/);
   if (!match) {
@@ -195,6 +193,29 @@ export async function validatePath(locationId: string, relativePath = '', forRea
     throw new SecurityError(`Path escapes allowed directory: ${relativePath}`);
   }
 
+  return { normalizedBase, normalizedRelative, joinedPath };
+}
+
+/**
+ * Validate and resolve a path within a storage location
+ *
+ * SECURITY: This function prevents directory traversal attacks
+ * by ensuring the resolved path stays within allowed boundaries
+ *
+ * Links are followed, so the result is what the path leads to: use it to read or write content.
+ * To act on the name itself (delete), use validateEntryPath; to create folders, createDirectoryInside.
+ * For a link that leads nowhere the result is the path of the link.
+ *
+ * @param locationId - Storage location ID (e.g., "local-0")
+ * @param relativePath - Relative path within location
+ * @param forReading - Accept the NFC form of a name that does not exist as spelled
+ * @returns Validated absolute filesystem path
+ * @throws SecurityError if path escapes bounds
+ * @throws NotFoundError if location is invalid
+ */
+export async function validatePath(locationId: string, relativePath = '', forReading = false): Promise<string> {
+  const { normalizedBase, normalizedRelative, joinedPath } = lexicalPath(locationId, relativePath);
+
   // 10. Only reads may look for another spelling: a write or delete must not reach a twin
   const targetPath = forReading
     ? path.join(normalizedBase, await existingSpelling(normalizedBase, normalizedRelative))
@@ -205,8 +226,11 @@ export async function validatePath(locationId: string, relativePath = '', forRea
   try {
     resolvedPath = await fs.realpath(targetPath);
   } catch (error: any) {
+    if (error.code === 'ELOOP' && forReading) {
+      throw new NotFoundError(`Link leads back to itself: ${relativePath}`);
+    }
     // If path doesn't exist yet (e.g., for creation), check parent
-    if (error.code === 'ENOENT') {
+    if (leadsNowhere(error)) {
       const parentPath = path.dirname(targetPath);
       try {
         const resolvedParent = await fs.realpath(parentPath);
@@ -216,7 +240,10 @@ export async function validatePath(locationId: string, relativePath = '', forRea
         }
         // Return the non-existent path (validated via parent)
         return path.join(resolvedParent, path.basename(targetPath));
-      } catch (_parentError: any) {
+      } catch (parentError: any) {
+        if (parentError instanceof SecurityError) {
+          throw parentError;
+        }
         // If parent resolution also fails, it might be a traversal attempt
         // Check if the requested path is trying to escape
         if (!parentPath.startsWith(normalizedBase + path.sep) && parentPath !== normalizedBase) {
@@ -241,6 +268,93 @@ export async function validatePath(locationId: string, relativePath = '', forRea
 
   return resolvedPath;
 }
+
+/**
+ * Like validatePath, but the last part of the path is kept as it is: links are followed in the folders
+ * above it only. Use it to act on the entry that has this name, so that deleting a link removes the
+ * link and leaves what it points to. Never read or write through the result: it may be a link that
+ * leads anywhere.
+ */
+export async function validateEntryPath(locationId: string, relativePath = ''): Promise<string> {
+  const { normalizedBase, joinedPath } = lexicalPath(locationId, relativePath);
+  const inside = path.relative(normalizedBase, joinedPath);
+  if (!inside) {
+    return validatePath(locationId);
+  }
+  return path.join(await validatePath(locationId, path.dirname(inside)), path.basename(inside));
+}
+
+/**
+ * Create a folder and the folders above it that are missing. Nothing is created unless all of it ends
+ * up within the location: the deepest part that exists is resolved and checked first.
+ *
+ * @returns The resolved path of the folder
+ */
+export async function createDirectoryInside(locationId: string, relativePath: string): Promise<string> {
+  const { normalizedBase, joinedPath } = lexicalPath(locationId, relativePath);
+
+  let existing = joinedPath;
+  const missing: string[] = [];
+  while (existing !== path.dirname(existing) && !(await entryExists(existing))) {
+    missing.unshift(path.basename(existing));
+    existing = path.dirname(existing);
+  }
+
+  let resolved: string;
+  try {
+    resolved = await fs.realpath(existing);
+  } catch (error: any) {
+    if (leadsNowhere(error)) {
+      throw new NotFoundError(`Link leads nowhere: ${relativePath}`);
+    }
+    if (error.code === 'EACCES') {
+      throw new PermissionError(`Permission denied: ${existing}`);
+    }
+    throw new StorageError(`Failed to resolve path: ${error.message}`);
+  }
+
+  const target = path.join(resolved, ...missing);
+  if (!isInside(normalizedBase, target)) {
+    throw new SecurityError(`Path escapes allowed directory: ${relativePath}`);
+  }
+  await createDirectory(target);
+  return target;
+}
+
+/**
+ * Create the folders that a file is about to be written into, after checking the whole path. Call
+ * validatePath on the file path afterwards.
+ */
+export async function createParentDirectories(locationId: string, filePath: string): Promise<void> {
+  const { normalizedBase, joinedPath } = lexicalPath(locationId, filePath);
+  if (joinedPath !== normalizedBase) {
+    await createDirectoryInside(locationId, path.relative(normalizedBase, path.dirname(joinedPath)));
+  }
+}
+
+/** Everything below a folder. Links are listed, never followed */
+export async function listEntriesBelow(directory: string): Promise<{ path: string; isFile: boolean }[]> {
+  const found: { path: string; isFile: boolean }[] = [];
+  const pending = [directory];
+  while (pending.length > 0) {
+    const current = pending.pop()!;
+    for (const entry of await fs.readdir(current, { withFileTypes: true })) {
+      const entryPath = path.join(current, entry.name);
+      found.push({ path: entryPath, isFile: entry.isFile() });
+      if (entry.isDirectory()) {
+        pending.push(entryPath);
+      }
+    }
+  }
+  return found;
+}
+
+/** Whether something has this name. A link has, wherever it leads and even if it leads nowhere */
+const entryExists = (absolutePath: string): Promise<boolean> =>
+  fs.lstat(absolutePath).then(
+    () => true,
+    () => false,
+  );
 
 /**
  * Get all configured storage locations with availability check
@@ -348,18 +462,19 @@ export async function listDirectory(
       // Get metadata for files and symlinks
       if (entry.isFile() || entry.isSymbolicLink()) {
         try {
+          // For symlinks, get target
+          if (entry.isSymbolicLink()) {
+            fileEntry.target = await fs.readlink(entryPath);
+          }
+
           const stats = await fs.stat(entryPath);
           fileEntry.size = stats.size;
           fileEntry.modified = stats.mtime.toISOString();
-
-          // For symlinks, get target
-          if (entry.isSymbolicLink()) {
-            const target = await fs.readlink(entryPath);
-            fileEntry.target = target;
-          }
         } catch (_error) {
-          // Skip entries we can't read
-          continue;
+          // Skip entries we can't read. A link that leads nowhere stays, so that it can be deleted
+          if (!entry.isSymbolicLink()) {
+            continue;
+          }
         }
       }
 
@@ -415,18 +530,19 @@ export async function createDirectory(absolutePath: string): Promise<void> {
 }
 
 /**
- * Delete a file or directory (recursive for directories)
+ * Delete a file or directory (recursive for directories). A link is removed, never what it points to
  *
- * @param absolutePath - Validated absolute path
+ * @param absolutePath - Path from validateEntryPath
  * @returns Number of items deleted
  */
 export async function deleteFileOrDirectory(absolutePath: string): Promise<number> {
   try {
-    const stats = await fs.stat(absolutePath);
+    // lstat looks at the name itself, stat would look at what a link points to
+    const isLink = (await fs.lstat(absolutePath)).isSymbolicLink();
 
-    if (stats.isDirectory()) {
+    if (!isLink && (await fs.stat(absolutePath)).isDirectory()) {
       // Count items before deletion
-      const entries = await fs.readdir(absolutePath, { recursive: true });
+      const entries = await listEntriesBelow(absolutePath);
       const count = entries.length + 1; // +1 for the directory itself
 
       await fs.rm(absolutePath, { recursive: true, force: true });

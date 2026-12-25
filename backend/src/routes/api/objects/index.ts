@@ -19,7 +19,7 @@ import { HttpsProxyAgent } from 'https-proxy-agent';
 import { Readable, pipeline, PassThrough, Transform } from 'stream';
 import { URL } from 'url';
 import { promisify } from 'util';
-import { promises as fs, createWriteStream } from 'fs';
+import { createWriteStream } from 'fs';
 import path from 'path';
 import { base64Decode, decodeName } from '../../../utils/encoding';
 import { getHFConfig, getMaxFileSizeBytes, getProxyConfig, getS3Config } from '../../../utils/config';
@@ -27,7 +27,7 @@ import { formatBytes } from '../../../utils/formatting';
 import { proxiesFor, shouldBypassProxy } from '../../../utils/proxy';
 import { resolveSecret } from '../../../utils/secretRedaction';
 import { logAccess } from '../../../utils/logAccess';
-import { validatePath, SecurityError } from '../../../utils/localStorage';
+import { createParentDirectories, validatePath } from '../../../utils/localStorage';
 import { logMemory } from '../../../utils/memoryProfiler';
 import { transferQueue, TransferFileJob } from '../../../utils/transferQueue';
 import { selectHfFiles } from '../../../utils/hfFileFilter';
@@ -1081,22 +1081,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       } else {
         // Write to local storage
         // First, ensure parent directory structure exists
-        const parentRelativePath = path.dirname(destPath);
-
-        // Get validated base path
-        const basePath = await validatePath(destLoc, '.');
-
-        // Construct parent absolute path
-        const normalizedParent = path.normalize(parentRelativePath || '.');
-        const parentAbsolutePath = path.join(basePath, normalizedParent);
-
-        // Security check: ensure parent doesn't escape base
-        if (!parentAbsolutePath.startsWith(basePath + path.sep) && parentAbsolutePath !== basePath) {
-          throw new SecurityError(`Path escapes allowed directory: ${parentRelativePath}`);
-        }
-
-        // Create directory structure recursively
-        await fs.mkdir(parentAbsolutePath, { recursive: true });
+        await createParentDirectories(destLoc, destPath);
 
         // Now validate the full file path (will succeed because parent exists)
         const absolutePath = await validatePath(destLoc, destPath);

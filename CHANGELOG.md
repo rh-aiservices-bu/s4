@@ -33,6 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   collector, treat the key as exposed and change it. Changing `AWS_SECRET_ACCESS_KEY` alone does not do that on an
   existing volume, see
   [Changing the S3 key of an existing volume](docs/deployment/configuration.md#changing-the-s3-key-of-an-existing-volume).
+- **Local storage no longer creates folders or files outside its locations.** Uploads, transfers, imports and new
+  folders now check where a path leads, symbolic links included, before they create anything.
 
 ### Added
 
@@ -75,6 +77,10 @@ Upgrading from 0.4.x or 0.5.0: read
 
 ### Fixed
 
+- **Deleting a symbolic link on local storage deleted the file or folder it pointed to** and left the link behind
+  (#190). Only the link is deleted now. The file browser also shows links, including broken ones, so that they can be
+  deleted; a transfer replaces a broken link with the file when you choose to overwrite, and new folders can be
+  created several levels deep.
 - **Files went missing from lists after many multipart uploads** (the way large files are sent), or with
   more than about 100 buckets: a bucket could list only some of its files or look empty, even one you had
   not uploaded to, so copying a folder could leave files out. The files were safe, and a restart brought

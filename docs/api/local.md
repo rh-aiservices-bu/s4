@@ -117,6 +117,9 @@ curl -X DELETE "http://localhost:5000/api/local/files/local-0/$path" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
+Symbolic links are listed with type `symlink`. Reading follows a link that stays inside the location; deleting removes
+the link, never what it points to. A path that leads outside the location through a linked folder is refused.
+
 ---
 
 ## Create Directory

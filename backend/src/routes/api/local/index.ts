@@ -5,9 +5,12 @@ import { pipeline } from 'stream/promises';
 import { base64Decode, decodeName } from '../../../utils/encoding';
 import {
   validatePath,
+  validateEntryPath,
+  createDirectoryInside,
+  createParentDirectories,
+  listEntriesBelow,
   getStorageLocations,
   listDirectory,
-  createDirectory,
   deleteFileOrDirectory,
   getFileMetadata,
   streamFile,
@@ -15,6 +18,7 @@ import {
   checkFileSize,
   uploadTempPath,
   publishNewFile,
+  leadsNowhere,
   SecurityError,
   NotFoundError,
   PermissionError,
@@ -60,7 +64,7 @@ function handleError(error: any, reply: FastifyReply) {
   if (error.code === 'ENOSPC' || error.code === 'EDQUOT') {
     return reply.code(HttpStatus.INSUFFICIENT_STORAGE).send({ error: 'Insufficient Storage', message: 'Disk full' });
   }
-  if (error.code === 'ENOENT') {
+  if (leadsNowhere(error)) {
     return reply.code(HttpStatus.NOT_FOUND).send({ error: 'Not Found', message: error.message });
   }
   if (error.code === 'EACCES' || error.code === 'EPERM') {
@@ -377,24 +381,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
 
       // First, ensure parent directory structure exists (before validation)
       // This is critical for folder uploads with nested paths like "folderA/subfolderB/file.ext"
-      const parentRelativePath = path.dirname(relativePath);
-
-      if (parentRelativePath && parentRelativePath !== '.') {
-        // Get validated base path
-        const basePath = await validatePath(locationId, '.');
-
-        // Construct parent absolute path
-        const normalizedParent = path.normalize(parentRelativePath);
-        const parentAbsolutePath = path.join(basePath, normalizedParent);
-
-        // Security check: ensure parent doesn't escape base
-        if (!parentAbsolutePath.startsWith(basePath + path.sep) && parentAbsolutePath !== basePath) {
-          throw new SecurityError(`Path escapes allowed directory: ${parentRelativePath}`);
-        }
-
-        // Create directory structure recursively
-        await fs.mkdir(parentAbsolutePath, { recursive: true });
-      }
+      await createParentDirectories(locationId, relativePath);
 
       // Now validate the full file path (will succeed because parent exists)
       const absolutePath = await validatePath(locationId, relativePath);
@@ -427,9 +414,9 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       // Use absolutePath directly as the full file path (not joining with data.filename)
       const filePath = absolutePath;
 
-      // Check if file exists (conflict detection)
+      // Check if file exists (conflict detection). A link that leads nowhere takes the name too
       try {
-        await fs.access(filePath);
+        await fs.lstat(filePath);
         discardBody(req.raw);
         return reply.code(HttpStatus.CONFLICT).send({ error: 'Conflict', message: 'File already exists' });
       } catch {
@@ -550,7 +537,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       // Must be returned: otherwise Fastify ends the response before the stream is read
       return reply
         .type('application/octet-stream')
-        .header('Content-Disposition', attachmentDisposition(metadata.name))
+        .header('Content-Disposition', attachmentDisposition(path.basename(path.normalize(relativePath))))
         .header('Content-Length', size)
         .send(stream);
     } catch (error: any) {
@@ -573,7 +560,8 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       // Decode base64-encoded path from frontend
       const relativePath = encodedPath ? base64Decode(encodedPath) : '';
 
-      const absolutePath = await validatePath(locationId, relativePath);
+      // The entry itself: a link is deleted, not what it points to
+      const absolutePath = await validateEntryPath(locationId, relativePath);
 
       // "a/.." and the like name the location itself
       if (absolutePath === (await validatePath(locationId))) {
@@ -586,29 +574,23 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       let totalSize = 0;
       let fileCount = 0;
 
-      const stats = await fs.stat(absolutePath);
+      // Links count nothing: what they point to stays
+      const stats = await fs.lstat(absolutePath);
       if (stats.isDirectory()) {
         // Calculate total size of directory contents
-        const entries = await fs.readdir(absolutePath, {
-          recursive: true,
-          withFileTypes: true,
-        });
-        for (const entry of entries) {
-          // entry.parentPath is the absolute path to the parent directory (Node.js 18+)
-          // entry.path is undefined when using recursive with withFileTypes
-          const entryPath = path.join(entry.parentPath, entry.name);
+        for (const entry of await listEntriesBelow(absolutePath)) {
+          if (!entry.isFile) {
+            continue;
+          }
           try {
-            const entryStat = await fs.stat(entryPath);
-            if (entryStat.isFile()) {
-              totalSize += entryStat.size;
-              fileCount++;
-            }
+            totalSize += (await fs.lstat(entry.path)).size;
+            fileCount++;
           } catch {
             // Skip inaccessible files
           }
         }
         fileCount++; // Count the directory itself
-      } else {
+      } else if (stats.isFile()) {
         totalSize = stats.size;
         fileCount = 1;
       }
@@ -639,8 +621,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       // Decode base64-encoded path from frontend
       const relativePath = encodedPath ? base64Decode(encodedPath) : '';
 
-      const absolutePath = await validatePath(locationId, relativePath);
-      await createDirectory(absolutePath);
+      await createDirectoryInside(locationId, relativePath);
 
       return { created: true, path: relativePath };
     } catch (error: any) {
