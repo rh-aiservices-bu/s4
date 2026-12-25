@@ -26,6 +26,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   saved proxy password is only reused while the scheme, user name, host and port are unchanged.
   A proxy URL that cannot be parsed is no longer written to the log, and the Settings page no
   longer offers to reveal a saved value.
+- **The S3 secret key is no longer written to the container log.** On the first start with an empty data volume,
+  earlier versions printed the new user, secret key included. The start-up script now reports in one line whether the
+  user was created, already existed or could not be created, and why.
+  **Logs of earlier versions may contain the key.** If others can read those logs, including copies kept by a log
+  collector, treat the key as exposed and change it. Changing `AWS_SECRET_ACCESS_KEY` alone does not do that on an
+  existing volume, see
+  [Changing the S3 key of an existing volume](docs/deployment/configuration.md#changing-the-s3-key-of-an-existing-volume).
 
 ### Added
 
