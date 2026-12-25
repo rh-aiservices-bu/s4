@@ -109,6 +109,7 @@ Upgrading from 0.4.x or 0.5.0: read
   name), and downloading a local directory returns `400`.
 - A local file that grows while it is downloaded no longer sends more data than announced.
 - Downloading or viewing a local file above `MAX_FILE_SIZE_GB` returns `413` instead of `500`.
+- **Backup documentation**: the documented volume backup (`alpine tar`) did not keep the extended attributes where bucket and object metadata is stored, so no bucket is listed after a restore. **Make new backups** with the [corrected commands](docs/deployment/docker.md#volume-backup). For old archives, see [what can be recovered](docs/deployment/docker.md#backups-made-with-the-old-command).
 
 ## [0.5.0] - 2026-12-20
 
