@@ -915,6 +915,20 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     exclude?: string[]; // optional glob patterns; a match drops the file (wins over include)
   }
 
+  // Why a call to the HuggingFace API failed: its status and reason, never the token
+  const logHfFailure = (req: FastifyRequest, message: string, error: any, token: string) => {
+    const body = error.response?.data?.error;
+    const reason = String(typeof body === 'string' ? body : error.message);
+    req.log.error(
+      {
+        status: error.response?.status,
+        code: error.code,
+        reason: token ? reason.split(token).join('[REDACTED]') : reason,
+      },
+      message,
+    );
+  };
+
   // Helper function to download a HuggingFace file to S3 or local storage
   async function downloadHuggingFaceFile(
     fileJob: TransferFileJob,
@@ -1250,6 +1264,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
 
         modelInfo = await axios.get(modelInfoUrl, axiosOptions);
       } catch (error: any) {
+        logHfFailure(req, 'Error fetching model info from HuggingFace', error, hfToken);
         return reply.code(error.response?.status || 500).send({
           error: error.response?.data?.error || 'HuggingFace API error',
           message: error.response?.data?.error || 'Error fetching model info from HuggingFace',
@@ -1276,7 +1291,8 @@ export default async (fastify: FastifyInstance): Promise<void> => {
           }
 
           await axios.get(whoAmIUrl, axiosOptions);
-        } catch (_error) {
+        } catch (error: any) {
+          logHfFailure(req, 'HuggingFace token check failed', error, hfToken);
           return reply.code(HttpStatus.UNAUTHORIZED).send({
             error: 'Unauthorized',
             message: 'This model requires a valid HuggingFace token to be downloaded, or you are not authorized.',

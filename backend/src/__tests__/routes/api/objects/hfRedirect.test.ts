@@ -43,8 +43,8 @@ const REDIRECTS: Record<string, string> = {
   'https://huggingface.co:443/org/model/resolve/main/model.bin': '/api/resolve-cache/model.bin',
   'https://huggingface.co:443/api/resolve-cache/model.bin': 'https://cdn-lfs.huggingface.co/model.bin',
   'https://cdn-lfs.huggingface.co:443/model.bin': 'https://storage.example.com/model.bin?signature=x',
-  'https://storage.example.com:443/model.bin?signature=x': 'http://huggingface.co:443/plain',
-  'http://huggingface.co:443/plain': 'https://huggingface.co:8443/other-port',
+  'https://storage.example.com:443/model.bin?signature=x': 'http://huggingface.co/plain',
+  'http://huggingface.co:80/plain': 'https://huggingface.co:8443/other-port',
   'https://huggingface.co:8443/other-port': 'https://huggingface.co/back',
   'https://huggingface.co:443/back': 'https://storage.example.com/last',
 };
@@ -100,12 +100,33 @@ describe('Hugging Face token on redirects', () => {
       ['https://huggingface.co:443/api/resolve-cache/model.bin', true],
       ['https://cdn-lfs.huggingface.co:443/model.bin', false],
       ['https://storage.example.com:443/model.bin?signature=x', false],
-      ['http://huggingface.co:443/plain', false],
+      ['http://huggingface.co:80/plain', false],
       ['https://huggingface.co:8443/other-port', false],
       ['https://huggingface.co:443/back', true],
       ['https://storage.example.com:443/last', false],
     ]);
     expect(s3.commandCalls(PutObjectCommand)).toHaveLength(1);
+    await app.close();
+  });
+
+  it('logs the status and reason of a failed metadata call, without the token', async () => {
+    const failure = Object.assign(new Error('Request failed with status code 401'), {
+      response: { status: 401, data: { error: `Invalid credentials: ${TOKEN}` } },
+    });
+    (axios.get as jest.Mock).mockRejectedValue(failure);
+    const logged: string[] = [];
+    const app = Fastify({ logger: { level: 'error', stream: { write: (line: string) => logged.push(line) } } });
+    await app.register(objectsRoutes);
+
+    await app.inject({
+      method: 'POST',
+      url: '/huggingface-import',
+      payload: { bucketName: 'bucket', modelId: 'org/model', hfToken: TOKEN },
+    });
+
+    expect(logged.join('')).toContain('"status":401');
+    expect(logged.join('')).toContain('Invalid credentials: [REDACTED]');
+    expect(logged.join('')).not.toContain(TOKEN);
     await app.close();
   });
 });

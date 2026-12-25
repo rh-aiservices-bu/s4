@@ -200,6 +200,7 @@ Upgrading from 0.4.x or 0.5.0: read
   server started) is now documented.
 - Uploads and transfers of files above about 1 MiB to an `http://` S3 endpoint through a proxy failed
   (`XAmzContentSHA256Mismatch`, shown as an unknown error).
+- A failed Hugging Face model lookup or token check now logs its status and reason.
 
 ## [0.5.0] - 2026-12-20
 
