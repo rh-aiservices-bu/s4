@@ -20,8 +20,6 @@ jest.mock('../../utils/logger', () => ({
 type FsWriteMocks = {
   writeFile: jest.Mock;
   rename: jest.Mock;
-  /** Promises of every write the store started, so tests can await real I/O */
-  pending: Promise<unknown>[];
 };
 
 // The store is re-required per test through jest.isolateModules(), which gives it a
@@ -31,14 +29,9 @@ jest.mock('fs/promises', () => {
   const actual = jest.requireActual('fs/promises') as typeof FsPromises;
   const holder = globalThis as unknown as { __s4HistoryFsMocks?: FsWriteMocks };
   if (!holder.__s4HistoryFsMocks) {
-    const track = <T>(promise: Promise<T>): Promise<T> => {
-      holder.__s4HistoryFsMocks?.pending.push(promise);
-      return promise;
-    };
     holder.__s4HistoryFsMocks = {
-      writeFile: jest.fn((...args: Parameters<typeof actual.writeFile>) => track(actual.writeFile(...args))),
-      rename: jest.fn((...args: Parameters<typeof actual.rename>) => track(actual.rename(...args))),
-      pending: [],
+      writeFile: jest.fn(actual.writeFile),
+      rename: jest.fn(actual.rename),
     };
   }
   return { ...actual, ...holder.__s4HistoryFsMocks };
@@ -92,16 +85,6 @@ function makeJob(overrides: Partial<TransferJob> = {}): TransferJob {
 
 async function drain(): Promise<void> {
   for (let i = 0; i < 10; i++) {
-    await new Promise<void>((resolve) => setImmediate(resolve));
-  }
-}
-
-// Advances past real fs I/O the store started, without a wall-clock sleep: the mock
-// hands back the promises it created, so awaiting them is exactly as long as the write.
-async function waitFor(check: () => boolean, iterations = 500): Promise<void> {
-  const mocks = fsMocks();
-  for (let i = 0; i < iterations && !check(); i++) {
-    await Promise.all(mocks.pending.splice(0));
     await new Promise<void>((resolve) => setImmediate(resolve));
   }
 }
@@ -359,16 +342,15 @@ describe('transferHistoryStore', () => {
 
     await completed;
 
-    // recordTransferJob is fire-and-forget, so wait for the terminal write to land
-    await waitFor(() => fsMocks().rename.mock.calls.length >= 2);
-    const writesAfterTerminal = fsMocks().rename.mock.calls.length;
+    // recordTransferJob is fire-and-forget. Let trailing queue events fire, then
+    // queue behind the store's write lock: it is FIFO, so every write has finished.
     await drain();
+    await store.reconcileInterruptedJobs();
 
     const record = await store.getTransferJob(jobId);
 
     // Exactly two writes: on creation and on the terminal status. The intermediate
     // 'active' updates of a progress callback must never reach the store.
-    expect(writesAfterTerminal).toBe(2);
     expect(fsMocks().rename).toHaveBeenCalledTimes(2);
     expect(record?.id).toBe(jobId);
     expect(record?.status).toBe('completed');
