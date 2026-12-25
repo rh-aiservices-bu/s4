@@ -223,7 +223,7 @@ Errors related to uploading, downloading, and managing files.
 | --------------- | ------------------------------------------------------------------------------------------------- |
 | **HTTP Status** | 413 Payload Too Large                                                                             |
 | **Cause**       | A local storage location reached 10,000 files or 100 GB uploaded since the server started         |
-| **Resolution**  | Delete files in that location through S4, or restart the server. See [upload quota](../deployment/configuration.md#local-storage-configuration). |
+| **Resolution**  | Delete through S4 files uploaded since the start, or restart the server. See [upload quota](../deployment/configuration.md#local-storage-configuration). |
 
 ### File size exceeds limit
 

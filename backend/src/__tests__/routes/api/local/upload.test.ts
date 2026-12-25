@@ -113,6 +113,39 @@ describe('Local storage upload', () => {
     expect(getQuotaStatus('local-0').currentFileCount).toBe(before + 1);
   });
 
+  it('frees only what uploads have counted when files are deleted', async () => {
+    const used = () => {
+      const { currentFileCount, currentStorageBytes } = getQuotaStatus('local-0');
+      return [currentFileCount, currentStorageBytes];
+    };
+    const [files, bytes] = used();
+    const remove = async (name: string) =>
+      expect((await app.inject({ method: 'DELETE', url: urlFor(name) })).statusCode).toBe(200);
+    const send = async (name: string, size: number) =>
+      expect((await upload(name, Buffer.alloc(size))).statusCode).toBe(200);
+
+    await send('mine/a.bin', 3);
+    await send('mine/b.bin', 5);
+    fs.writeFileSync(path.join(dir, 'other.bin'), 'there before');
+    fs.writeFileSync(path.join(dir, 'mine/other.bin'), 'there before');
+
+    await remove('other.bin');
+    expect(used()).toEqual([files + 2, bytes + 8]);
+
+    // Written over by something else: what the upload counted is freed, not the new size
+    fs.writeFileSync(path.join(dir, 'mine/a.bin'), Buffer.alloc(100));
+    await remove('mine/a.bin');
+    expect(used()).toEqual([files + 1, bytes + 5]);
+
+    // Removed without S4 and uploaded again: counted once
+    fs.rmSync(path.join(dir, 'mine/b.bin'));
+    await send('mine/b.bin', 7);
+    expect(used()).toEqual([files + 1, bytes + 7]);
+
+    await remove('mine');
+    expect(used()).toEqual([files, bytes]);
+  });
+
   it.each([
     ['just over 1 MiB', MiB + 1],
     ['exactly at the limit', LIMIT],

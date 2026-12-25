@@ -169,8 +169,8 @@ LOCAL_STORAGE_PATHS=/data/models,/data/datasets,/data/artifacts
 **Upload quota**: each location accepts at most **10,000 files and 100 GB** through uploads to local storage
 (`POST /api/local/files/...`). Both limits are fixed. The count is kept in memory and starts at zero when the server
 starts, so files already on the volume are not counted, and neither are transfers or Hugging Face imports. Over a
-limit, uploads are refused with `413` and `QuotaExceeded`. To make room, delete files in that location through S4,
-or restart the server.
+limit, uploads are refused with `413` and `QuotaExceeded`. To make room, delete through S4 files
+that were uploaded since the start, or restart the server. Deleting other files does not lower the count.
 
 Avoid locations inside one another, such as `/data,/data/sub`: the same files then show in both. A folder that is,
 or contains, another location cannot be deleted, and the server warns about such a setup at start.

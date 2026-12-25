@@ -192,8 +192,9 @@ Upgrading from 0.4.x or 0.5.0: read
 - With local storage locations inside one another (`LOCAL_STORAGE_PATHS=/data,/data/sub`), deleting the folder
   `sub` in `/data` deleted everything in the other location. Such a folder can no longer be deleted, and the server
   warns about the setup at start.
-- Deleting a folder in local storage freed one file too many of the location's upload quota. The quota (10,000 files
-  and 100 GB uploaded since the server started) is now documented.
+- Deleting in local storage lowered the upload quota's count by files that had never been added to it, and by one
+  too many for a folder. Only what uploads added is now freed. The quota (10,000 files and 100 GB uploaded since the
+  server started) is now documented.
 
 ## [0.5.0] - 2026-12-20
 
