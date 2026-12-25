@@ -10,8 +10,44 @@ import { CompleteMultipartUploadCommand, PutObjectCommand, S3Client, UploadPartC
 
 export type UploadOutcome = 'stored' | 'not stored' | 'unknown';
 
-/** The storing request in flight for each object, so that two of them cannot pass each other */
-const commits = new Map<string, Promise<unknown>>();
+/** How long an upload waits for an earlier one of the same object to be answered */
+export const EARLIER_UPLOAD_WAIT_MS = 30_000;
+
+/**
+ * For each object, when its storing request in flight is answered. No second one is sent
+ * before that, so that two of them cannot pass each other.
+ */
+const commits = new Map<string, Promise<void>>();
+
+/** Gave up waiting for the earlier upload of an object. Nothing was sent. */
+export class EarlierUploadPendingError extends Error {
+  constructor() {
+    super(
+      'An earlier upload of this object has not been answered by the storage yet, so this one was not stored. ' +
+        'Try again later.',
+    );
+    this.name = 'EarlierUploadPending';
+  }
+}
+
+/** Waits until no storing request for the object is in flight, the upload is cancelled, or too long */
+async function waitForEarlier(object: string, signal: AbortSignal): Promise<void> {
+  if (!commits.has(object)) return;
+
+  let timer: NodeJS.Timeout | undefined;
+  let cancelled: () => void = () => undefined;
+  const givenUp = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new EarlierUploadPendingError()), EARLIER_UPLOAD_WAIT_MS);
+    cancelled = () => reject(new Error('Upload aborted'));
+    signal.addEventListener('abort', cancelled);
+  });
+  try {
+    while (!signal.aborted && commits.has(object)) await Promise.race([commits.get(object), givenUp]);
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', cancelled);
+  }
+}
 
 export interface CancellableUpload {
   /** The client to hand to lib-storage */
@@ -33,19 +69,19 @@ export function cancellableUpload(s3Client: S3Client, signal: AbortSignal): Canc
     }
 
     const object = `${command.input.Bucket}/${command.input.Key}`;
-    const previous = commits.get(object);
-    const sending = (async (): Promise<unknown> => {
-      await previous?.catch((): void => undefined);
-      if (signal.aborted) throw new Error('Upload aborted');
-      committed = true;
-      return s3Client.send(command as PutObjectCommand);
-    })();
-    commits.set(object, sending);
-    try {
-      return await sending;
-    } finally {
-      if (commits.get(object) === sending) commits.delete(object);
-    }
+    // All that wait wake up together: only the first may send, the others wait for it in turn.
+    // Nothing is awaited between the last check and the request being on record.
+    do await waitForEarlier(object, signal);
+    while (!signal.aborted && commits.has(object));
+    if (signal.aborted) throw new Error('Upload aborted');
+
+    committed = true;
+    const sending: Promise<unknown> = s3Client.send(command as PutObjectCommand);
+    const forget = (): void => {
+      commits.delete(object);
+    };
+    commits.set(object, sending.then(forget, forget));
+    return sending;
   };
 
   // lib-storage takes no options for its requests, so it gets a client that adds them

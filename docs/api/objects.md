@@ -325,17 +325,17 @@ Import a model from HuggingFace Hub to S3 or local storage, optionally selecting
 
 **Request Body**:
 
-| Field             | Type                 | Required            | Description                                                                  |
-| ----------------- | -------------------- | ------------------- | ---------------------------------------------------------------------------- |
-| `modelId`         | string               | yes                 | HuggingFace repository ID (e.g. `meta-llama/Llama-2-7b-hf`)                  |
-| `destinationType` | `s3` \| `local`      | no (default `s3`)   | Where the files are written                                                  |
-| `bucketName`      | string               | for `s3`            | Destination bucket                                                            |
-| `prefix`          | string               | no (`s3` only)      | Key prefix inside the bucket                                                 |
-| `localLocationId` | string               | for `local`         | Local storage location ID                                                    |
-| `localPath`       | string               | for `local`         | Path inside the local location                                               |
-| `hfToken`         | string               | no                  | Token for private/gated models. Omit it to use the saved HuggingFace token |
-| `include`         | string[]             | no                  | Up to 100 glob patterns; only matching files are downloaded                  |
-| `exclude`         | string[]             | no                  | Up to 100 glob patterns; matching files are dropped (wins over `include`)     |
+| Field             | Type            | Required          | Description                                                                |
+| ----------------- | --------------- | ----------------- | -------------------------------------------------------------------------- |
+| `modelId`         | string          | yes               | HuggingFace repository ID (e.g. `meta-llama/Llama-2-7b-hf`)                |
+| `destinationType` | `s3` \| `local` | no (default `s3`) | Where the files are written                                                |
+| `bucketName`      | string          | for `s3`          | Destination bucket                                                         |
+| `prefix`          | string          | no (`s3` only)    | Key prefix inside the bucket                                               |
+| `localLocationId` | string          | for `local`       | Local storage location ID                                                  |
+| `localPath`       | string          | for `local`       | Path inside the local location                                             |
+| `hfToken`         | string          | no                | Token for private/gated models. Omit it to use the saved HuggingFace token |
+| `include`         | string[]        | no                | Up to 100 glob patterns; only matching files are downloaded                |
+| `exclude`         | string[]        | no                | Up to 100 glob patterns; matching files are dropped (wins over `include`)  |
 
 `***REDACTED***`, which the [Settings API](settings.md) returns in place of a saved token, also
 stands for that token here. With none saved it fails with `400 InvalidHfToken`.
@@ -344,11 +344,11 @@ stands for that token here. With none saved it fails with `400 InvalidHfToken`.
 
 Patterns are matched against each file's full repository-relative path (the HuggingFace `rfilename`), case-sensitively, with dotfiles matched.
 
-| Pattern              | Meaning                                                 |
-| -------------------- | ------------------------------------------------------- |
-| `*.safetensors`      | Files in the repository root only — `*` stops at `/`    |
-| `**/*.safetensors`   | Files at any depth, including the root                  |
-| `?`                  | Exactly one character                                   |
+| Pattern            | Meaning                                              |
+| ------------------ | ---------------------------------------------------- |
+| `*.safetensors`    | Files in the repository root only — `*` stops at `/` |
+| `**/*.safetensors` | Files at any depth, including the root               |
+| `?`                | Exactly one character                                |
 
 - An absent or empty `include` list selects every file; otherwise a file is kept when **any** include pattern matches.
 - A file is dropped when **any** exclude pattern matches, regardless of `include`.
@@ -461,12 +461,12 @@ the same key to different buckets share it.
 Aborts the uploads in progress under this key and answers once it knows what became of them. The key is encoded
 as for the upload, in either Base64 form.
 
-| Response                               | Meaning                                                    |
-| -------------------------------------- | ---------------------------------------------------------- |
-| `200` `Upload aborted`                 | Nothing was stored                                         |
-| `200` `No upload to abort`             | No upload is in progress under this key                    |
-| `409` `UploadCompleted`                | Too late: the object was stored                            |
-| `502` `UploadOutcomeUnknown`           | The storage did not say whether the object was stored      |
+| Response                     | Meaning                                               |
+| ---------------------------- | ----------------------------------------------------- |
+| `200` `Upload aborted`       | Nothing was stored                                    |
+| `200` `No upload to abort`   | No upload is in progress under this key               |
+| `409` `UploadCompleted`      | Too late: the object was stored                       |
+| `502` `UploadOutcomeUnknown` | The storage did not say whether the object was stored |
 
 Limits:
 
@@ -474,6 +474,11 @@ Limits:
 - Once the server has sent the storage the request that creates the object, it can no longer be stopped. The abort
   then waits for its answer, and the upload request answers as if nothing had happened.
 - Closing the upload request's connection aborts it in the same way, without telling you the outcome.
+- The abort waits at most 10 seconds. If the storage has not answered the request that creates the object by
+  then, it answers `502`, and the object may still be stored later.
+- Uploads of one object (bucket and key) are stored one after another. An upload waits at most 30 seconds for an
+  earlier one that the storage has not answered, then fails with `503` `EarlierUploadPending` and is not stored.
+  Aborting it, or closing its connection, ends the wait at once.
 
 ---
 

@@ -164,15 +164,18 @@ Upgrading from 0.4.x or 0.5.0: read
 - Upload progress streams now always end, with the new statuses `failed` and `unknown`. Aborting an upload through
   the API stops only the uploads under the given key, removes their parts, and answers `409` if the object was
   stored all the same, or `502` if that is not known.
+  Uploads of one object are stored one after another: while the storage does not answer for one, the next waits
+  up to 30 seconds and then fails with `503`.
 - **Uploading more than 20 files a minute to local storage failed** for the rest. The limit is now 1000 a minute, and
   beyond it the web page waits and continues by itself instead of marking files as failed.
 - In the dialog for uploading multiple files, removing a file or closing the dialog did not stop uploads: the file in
   progress and the queued ones were still sent. Files already uploaded are kept.
 - A file added again to that dialog stayed "queued" and was not sent.
-- Changing folder now stops the uploads of that dialog, and leaving the page stops all uploads; the page says so.
+- Changing folder now closes that dialog and stops its uploads, and leaving the page stops all uploads; the page
+  says so.
 - **The web page could list one bucket or folder while showing another**, when a list arrived after you had moved on,
-  for example after an upload finished. Deleting, downloading or copying a file then acted on the file of that name
-  in the place shown, not the one listed, and uploads could go to the wrong folder.
+  for example after an upload finished. Between buckets, deleting, downloading or copying a file then acted on
+  the file of that name in the bucket shown, not the one listed. Uploads could go to the wrong folder.
 - After an upload or after creating a folder, the list could jump to its second page.
 
 ## [0.5.0] - 2026-12-20
