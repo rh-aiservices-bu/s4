@@ -80,6 +80,7 @@ export interface FileEntry {
   size?: number;
   modified?: Date;
   target?: string; // Symlink target
+  isLink?: boolean; // A link to a folder, which has type 'directory'
 }
 
 /**
@@ -100,7 +101,7 @@ export interface TransferItem {
 }
 
 /** Links in the selected folders that are not copied, by reason */
-export type SkippedLinks = Partial<Record<'folder' | 'broken' | 'loop' | 'outside', number>>;
+export type SkippedLinks = Partial<Record<'folder' | 'broken' | 'loop' | 'outside' | 'unreadable', number>>;
 
 /**
  * Conflict check response with new fields
@@ -708,6 +709,7 @@ class StorageService {
       size: file.size,
       modified: file.modified ? new Date(file.modified) : undefined,
       target: file.target,
+      ...(file.type === 'symlink' && file.targetType === 'directory' && { isLink: true }),
     };
   }
 }

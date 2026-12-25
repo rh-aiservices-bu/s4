@@ -58,12 +58,14 @@ Initiate a file transfer between storage locations.
 
 - In a selected folder, a link to a file inside the storage location is copied as a normal file under the name of the
   link, so a Hugging Face snapshot folder copies as its files. Links to folders, broken links, links that lead back to
-  themselves and links that lead outside the location are not copied. The answer then holds `skippedLinks`, for
-  example `{ "folder": 1, "broken": 2 }` (also `loop` and `outside`).
+  themselves, links that lead outside the location and links whose target cannot be read are not copied. The answer
+  then holds `skippedLinks`, for example `{ "folder": 1, "broken": 2 }` (also `loop`, `outside` and `unreadable`).
 - A link to a folder inside the location can be selected as a folder.
 - At the destination, a link takes its name like a file: `skip` leaves it, `rename` writes next to it, and `overwrite`
-  replaces the link itself with the new file. What the link pointed to, which other links may share, stays as it is.
-  A link that leads outside the location is refused.
+  replaces the link itself with the new file, also a broken one. What the link pointed to, which other links may share,
+  stays as it is. `overwrite` does not replace a link to a folder, which counts as a folder, or a link that leads
+  outside the location, whether or not anything is at the other end: that file fails.
+- A file that is its own source, as when a folder is copied onto itself, is left as it is.
 
 **Request**:
 

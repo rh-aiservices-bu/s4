@@ -158,6 +158,13 @@
       "successMessage": "文件夹 \"{{folderName}}\" 及其所有内容已成功删除。",
       "failed": "文件夹删除失败"
     },
+    "link": {
+      "title": "删除链接?",
+      "message": "只删除链接。它指向的文件夹及其内容会保留。此操作无法撤消。",
+      "confirm": "删除链接",
+      "success": "链接已删除",
+      "successMessage": "链接 \"{{folderName}}\" 已删除。"
+    },
     "selected": {
       "title": "删除所选项目？",
       "message": "确定要删除 {{count}} 个项目吗？此操作无法撤销。",

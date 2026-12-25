@@ -158,6 +158,13 @@
       "successMessage": "Folder \"{{folderName}}\" and all its contents have been successfully deleted.",
       "failed": "Folder Deletion Failed"
     },
+    "link": {
+      "title": "Delete link?",
+      "message": "Only the link is deleted. The folder it points to and its content stay. This action cannot be undone.",
+      "confirm": "Delete link",
+      "success": "Link deleted",
+      "successMessage": "Link \"{{folderName}}\" has been deleted."
+    },
     "selected": {
       "title": "Delete selected items?",
       "message": "Are you sure you want to delete {{count}} item(s)? This action cannot be undone.",

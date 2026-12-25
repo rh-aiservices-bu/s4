@@ -8,7 +8,8 @@ import {
   validateEntryPath,
   createDirectoryInside,
   createParentDirectories,
-  removeEmptyFolders,
+  planNewFile,
+  nameOnDisk,
   listEntriesBelow,
   getStorageLocations,
   listDirectory,
@@ -20,6 +21,8 @@ import {
   uploadTempPath,
   publishNewFile,
   leadsNowhere,
+  BadRequestError,
+  ConflictError,
   SecurityError,
   NotFoundError,
   PermissionError,
@@ -33,6 +36,7 @@ import { validateFileType } from '../../../utils/fileValidation';
 import { checkQuota, updateQuota } from '../../../utils/quotaManager';
 import { checkRateLimit, getRateLimitResetTime } from '../../../utils/rateLimit';
 import { HttpStatus } from '../../../utils/httpStatus';
+import { asConfigured } from '../../../utils/locationPaths';
 import { attachmentDisposition } from '../../../utils/sanitization';
 import { formatBytes } from '../../../utils/formatting';
 import { discardBody } from '../../../utils/streamHelpers';
@@ -42,6 +46,15 @@ import { LocalStorageParams, LocalQueryParams } from '../../../types';
  * Error handler for local storage operations
  */
 function handleError(error: any, reply: FastifyReply) {
+  if (typeof error.message === 'string') {
+    error.message = asConfigured(error.message);
+  }
+  if (error instanceof BadRequestError) {
+    return reply.code(HttpStatus.BAD_REQUEST).send({ error: 'Bad Request', message: error.message });
+  }
+  if (error instanceof ConflictError) {
+    return reply.code(HttpStatus.CONFLICT).send({ error: 'Conflict', message: error.message });
+  }
   if (error instanceof SecurityError) {
     return reply.code(HttpStatus.FORBIDDEN).send({ error: 'Forbidden', message: error.message });
   }
@@ -67,6 +80,9 @@ function handleError(error: any, reply: FastifyReply) {
   }
   if (leadsNowhere(error)) {
     return reply.code(HttpStatus.NOT_FOUND).send({ error: 'Not Found', message: error.message });
+  }
+  if (error.code === 'ENAMETOOLONG') {
+    return reply.code(HttpStatus.BAD_REQUEST).send({ error: 'Bad Request', message: 'Name too long' });
   }
   if (error.code === 'EACCES' || error.code === 'EPERM') {
     return reply.code(HttpStatus.FORBIDDEN).send({ error: 'Permission Denied', message: error.message });
@@ -374,11 +390,8 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     const { locationId } = req.params;
     const encodedPath = req.params['*'] || '';
 
-    // Folders made for this upload, removed again if it stores nothing
-    let createdFolders: string[] = [];
-    const reject = async (statusCode: number, body: { error: string; message?: string }) => {
+    const reject = (statusCode: number, body: { error: string; message?: string }) => {
       discardBody(req.raw);
-      await removeEmptyFolders(createdFolders);
       return reply.code(statusCode).send(body);
     };
 
@@ -389,12 +402,9 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       // For local storage, relativePath is the full file path (including filename)
       // This matches the S3 API behavior where the path specifies the exact destination
 
-      // First, ensure parent directory structure exists (before validation)
-      // This is critical for folder uploads with nested paths like "folderA/subfolderB/file.ext"
-      createdFolders = await createParentDirectories(locationId, relativePath);
-
-      // Now validate the full file path (will succeed because parent exists)
-      const absolutePath = await validatePath(locationId, relativePath);
+      // Nothing is created before the upload is known to be acceptable: folders are not removed
+      // again, as another upload may be using them by then
+      const { filePath, existingFolder, taken } = await planNewFile(locationId, relativePath);
 
       const maxSize = getMaxFileSizeBytes();
 
@@ -410,8 +420,9 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         return reject(HttpStatus.BAD_REQUEST, { error: 'Bad Request', message: 'No file provided' });
       }
 
-      // Validate file type using the filename from the path
-      const filename = path.basename(absolutePath);
+      // Validate file type using the filename from the path: the name that the file will get, which
+      // is not that of the target when something with this name is a link
+      const filename = path.basename(filePath);
       const { allowed, reason } = validateFileType(filename);
       if (!allowed) {
         return reject(HttpStatus.BAD_REQUEST, {
@@ -420,15 +431,9 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         });
       }
 
-      // Use absolutePath directly as the full file path (not joining with data.filename)
-      const filePath = absolutePath;
-
-      // Check if file exists (conflict detection). A link that leads nowhere takes the name too
-      try {
-        await fs.lstat(filePath);
-        return await reject(HttpStatus.CONFLICT, { error: 'Conflict', message: 'File already exists' });
-      } catch {
-        // File doesn't exist, continue with upload
+      // Conflict detection. A link that leads nowhere takes the name too
+      if (taken) {
+        return reject(HttpStatus.CONFLICT, { error: 'Conflict', message: 'File already exists' });
       }
 
       // The size is not known yet: the storage quota is checked once the file has arrived
@@ -440,10 +445,9 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         });
       }
 
-      // Write to a temporary file, so that a failed upload leaves nothing under the real name
-      // Again: another upload that was rejected may have removed a folder that both needed
-      createdFolders.push(...(await createParentDirectories(locationId, relativePath)));
-      const tempPath = uploadTempPath(filePath);
+      // Write to a temporary file, so that a failed upload leaves nothing under the real name. It is
+      // in a folder that exists: the folders of the file are made when it is about to be stored
+      const tempPath = uploadTempPath(path.join(existingFolder, filename));
       let rejection: { statusCode: number; error: string; message?: string } | undefined;
       try {
         await pipeline(data.file, createWriteStream(tempPath, { flags: 'wx' }));
@@ -466,6 +470,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
           updateQuota(locationId, size, 1);
           let published = false;
           try {
+            await createParentDirectories(locationId, relativePath);
             published = await publishNewFile(tempPath, filePath);
           } finally {
             if (!published) {
@@ -488,7 +493,6 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       return { uploaded: true, path: relativePath };
     } catch (error: any) {
       discardBody(req.raw);
-      await removeEmptyFolders(createdFolders);
       return handleError(error, reply);
     }
   });
@@ -547,7 +551,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       // Must be returned: otherwise Fastify ends the response before the stream is read
       return reply
         .type('application/octet-stream')
-        .header('Content-Disposition', attachmentDisposition(path.basename(path.normalize(relativePath))))
+        .header('Content-Disposition', attachmentDisposition(await nameOnDisk(locationId, relativePath)))
         .header('Content-Length', size)
         .send(stream);
     } catch (error: any) {

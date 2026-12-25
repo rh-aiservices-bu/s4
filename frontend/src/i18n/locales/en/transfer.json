@@ -99,7 +99,8 @@
     "folder": "{{count}} to a folder or special file",
     "broken": "{{count}} broken",
     "loop": "{{count}} leading back to itself",
-    "outside": "{{count}} leading outside the storage location"
+    "outside": "{{count}} leading outside the storage location",
+    "unreadable": "{{count}} pointing to something that cannot be read"
   },
   "actions": {
     "cancel": "Cancel",

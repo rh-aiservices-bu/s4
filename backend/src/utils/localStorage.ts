@@ -60,6 +60,22 @@ export class NotFoundError extends Error {
   }
 }
 
+/** A name that is taken, or a file where a folder is needed */
+export class ConflictError extends StorageError {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ConflictError';
+  }
+}
+
+/** Something that cannot be done with what the path names, such as viewing a folder */
+export class BadRequestError extends StorageError {
+  constructor(message: string) {
+    super(message);
+    this.name = 'BadRequestError';
+  }
+}
+
 const UPLOAD_TEMP_NAME = /^\.s4-upload-[0-9a-f-]{36}\.tmp$/;
 
 /** Whether a file name is that of an upload in progress, which listings must leave out */
@@ -128,7 +144,7 @@ const isInside = (basePath: string, target: string): boolean =>
 
 /** Whether an error of a call that follows links says that there is nothing at the end of the path */
 export const leadsNowhere = (error: unknown): boolean =>
-  ['ENOENT', 'ELOOP'].includes((error as NodeJS.ErrnoException)?.code ?? '');
+  ['ENOENT', 'ELOOP', 'ENOTDIR'].includes((error as NodeJS.ErrnoException)?.code ?? '');
 
 /** The configured folder of a location, without trailing or double slashes */
 function locationBase(locationId: string): string {
@@ -150,13 +166,53 @@ function locationBase(locationId: string): string {
 }
 
 /** A location may itself be a link, or lie behind one: what is inside it is told from where it leads */
-async function realLocationRoot(basePath: string): Promise<string> {
-  try {
-    return await fs.realpath(basePath);
-  } catch (_error) {
-    const parent = path.dirname(basePath);
-    return parent === basePath ? basePath : path.join(await realLocationRoot(parent), path.basename(basePath));
+const realLocationRoot = (basePath: string): Promise<string> => fs.realpath(basePath).catch(() => basePath);
+
+/** Nothing is ever created in place of a missing location, such as a volume that is not mounted */
+async function assertLocationAvailable(locationId: string, basePath: string): Promise<void> {
+  const available = await fs.stat(basePath).then(
+    (stats) => stats.isDirectory(),
+    () => false,
+  );
+  if (!available) {
+    throw new NotFoundError(`Storage location is not available: ${locationId}`);
   }
+}
+
+/** The same answer whether or not anything is there: what is outside the location is not told */
+const outsideError = (relativePath: string) =>
+  new SecurityError(`Path escapes allowed directory: ${relativePath} (through a link that leads outside)`);
+
+/** Whether a path, followed as far as it goes, ends outside the root */
+async function leadsOutside(root: string, absolutePath: string): Promise<boolean> {
+  const pending = absolutePath.split(path.sep).filter(Boolean);
+  let current = path.parse(absolutePath).root;
+  let links = 0;
+  while (pending.length > 0) {
+    const part = pending.shift()!;
+    if (part === '.') continue;
+    if (part === '..') {
+      current = path.dirname(current);
+      continue;
+    }
+    const next = path.join(current, part);
+    let target: string;
+    try {
+      if (!(await fs.lstat(next)).isSymbolicLink()) {
+        current = next;
+        continue;
+      }
+      if (++links > 40) break; // A loop: where it is tells
+      target = await fs.readlink(next);
+    } catch (_error) {
+      // Nothing more can be followed: the rest is taken as written
+      current = path.join(next, ...pending);
+      break;
+    }
+    if (path.isAbsolute(target)) current = path.parse(target).root;
+    pending.unshift(...target.split(path.sep).filter(Boolean));
+  }
+  return !isInside(root, current);
 }
 
 const isLink = (absolutePath: string): Promise<boolean> =>
@@ -187,18 +243,18 @@ export async function assertNoParentOfLink(locationId: string, relativePath: str
   }
 }
 
-/** What a link leads to. Only what lies within the root is looked at */
+/** What a link leads to. Only what lies within the root is looked at. Never throws */
 export async function followLink(
   root: string,
   linkPath: string,
-): Promise<{ stats?: Stats; reason?: 'broken' | 'loop' | 'outside' }> {
+): Promise<{ stats?: Stats; reason?: 'broken' | 'loop' | 'outside' | 'unreadable' }> {
   try {
     const target = await fs.realpath(linkPath);
     return isInside(root, target) ? { stats: await fs.stat(target) } : { reason: 'outside' };
   } catch (error: any) {
+    if (await leadsOutside(root, linkPath)) return { reason: 'outside' };
     if (error.code === 'ELOOP') return { reason: 'loop' };
-    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return { reason: 'broken' };
-    throw error;
+    return { reason: error.code === 'ENOENT' || error.code === 'ENOTDIR' ? 'broken' : 'unreadable' };
   }
 }
 
@@ -211,7 +267,7 @@ export async function assertNotBrokenLink(absolutePath: string, relativePath: st
     if (error.code === 'ELOOP') {
       throw new NotFoundError(`Link leads back to itself: ${relativePath}`);
     }
-    if (error.code === 'ENOENT') {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') {
       throw new NotFoundError(`Broken link, what it points to does not exist: ${relativePath}`);
     }
   }
@@ -268,9 +324,8 @@ async function lexicalPath(locationId: string, relativePath: string) {
   }
 
   await assertNoParentOfLink(locationId, relativePath);
-  const realBase = await realLocationRoot(normalizedBase);
 
-  return { normalizedBase, normalizedRelative, joinedPath, realBase };
+  return { normalizedBase, normalizedRelative, joinedPath };
 }
 
 /**
@@ -291,7 +346,8 @@ async function lexicalPath(locationId: string, relativePath: string) {
  * @throws NotFoundError if location is invalid
  */
 export async function validatePath(locationId: string, relativePath = '', forReading = false): Promise<string> {
-  const { normalizedBase, normalizedRelative, joinedPath, realBase } = await lexicalPath(locationId, relativePath);
+  const { normalizedBase, normalizedRelative, joinedPath } = await lexicalPath(locationId, relativePath);
+  const realBase = await realLocationRoot(normalizedBase);
 
   // 10. Only reads may look for another spelling: a write or delete must not reach a twin
   const targetPath = forReading
@@ -303,6 +359,11 @@ export async function validatePath(locationId: string, relativePath = '', forRea
   try {
     resolvedPath = await fs.realpath(targetPath);
   } catch (error: any) {
+    await assertLocationAvailable(locationId, normalizedBase);
+    // Before anything that depends on what is at the other end
+    if (await leadsOutside(realBase, targetPath)) {
+      throw outsideError(relativePath);
+    }
     if (forReading && leadsNowhere(error)) {
       await assertNotBrokenLink(targetPath, relativePath);
     }
@@ -332,7 +393,7 @@ export async function validatePath(locationId: string, relativePath = '', forRea
 
     // Other filesystem errors
     if (error.code === 'EACCES') {
-      throw new PermissionError(`Permission denied: ${joinedPath}`);
+      throw new PermissionError(`Permission denied: ${relativePath}`);
     }
 
     throw new StorageError(`Failed to resolve path: ${error.message}`);
@@ -340,8 +401,7 @@ export async function validatePath(locationId: string, relativePath = '', forRea
 
   // 11. Security check: ensure resolved path is within base path
   if (!isInside(realBase, resolvedPath)) {
-    // Where it leads is not said: that is a path outside the location
-    throw new SecurityError(`Path escapes allowed directory: ${relativePath} (through a link that leads outside)`);
+    throw outsideError(relativePath);
   }
 
   return resolvedPath;
@@ -362,61 +422,97 @@ export async function validateEntryPath(locationId: string, relativePath = ''): 
   return path.join(await validatePath(locationId, path.dirname(inside)), path.basename(inside));
 }
 
-/**
- * Create a folder and the folders above it that are missing. Nothing is created unless all of it ends
- * up within the location: the deepest part that exists is resolved and checked first.
- *
- * @returns The folders that were missing, the topmost first
- */
-export async function createDirectoryInside(locationId: string, relativePath: string): Promise<string[]> {
-  const { joinedPath, realBase } = await lexicalPath(locationId, relativePath);
+/** The deepest folder of the path that exists, resolved, and the names that are missing below it */
+async function locateFolder(locationId: string, relativePath: string): Promise<{ folder: string; missing: string[] }> {
+  const { normalizedBase, joinedPath } = await lexicalPath(locationId, relativePath);
+  await assertLocationAvailable(locationId, normalizedBase);
+  const realBase = await realLocationRoot(normalizedBase);
 
   let existing = joinedPath;
   const missing: string[] = [];
-  while (existing !== path.dirname(existing) && !(await entryExists(existing))) {
+  while (existing !== normalizedBase && !(await entryExists(existing))) {
     missing.unshift(path.basename(existing));
     existing = path.dirname(existing);
   }
 
-  let resolved: string;
+  let folder: string;
   try {
-    resolved = await fs.realpath(existing);
+    folder = await fs.realpath(existing);
   } catch (error: any) {
+    if (await leadsOutside(realBase, existing)) {
+      throw outsideError(relativePath);
+    }
     if (leadsNowhere(error)) {
-      throw new NotFoundError(`Link leads nowhere: ${relativePath}`);
+      const message = `Link leads nowhere: ${relativePath}`;
+      throw missing.length > 0 ? new NotFoundError(message) : new ConflictError(message);
     }
     if (error.code === 'EACCES') {
-      throw new PermissionError(`Permission denied: ${existing}`);
+      throw new PermissionError(`Permission denied: ${relativePath}`);
     }
     throw new StorageError(`Failed to resolve path: ${error.message}`);
   }
 
-  const target = path.join(resolved, ...missing);
-  if (!isInside(realBase, target)) {
-    throw new SecurityError(`Path escapes allowed directory: ${relativePath}`);
+  if (!isInside(realBase, folder)) {
+    throw outsideError(relativePath);
   }
-  await createDirectory(target);
-  return missing.map((_name, i) => path.join(resolved, ...missing.slice(0, i + 1)));
+  if (!(await fs.stat(folder)).isDirectory()) {
+    throw new ConflictError(`Not a folder, a file has this name or is on the way: ${relativePath}`);
+  }
+  return { folder, missing };
+}
+
+/**
+ * Create a folder and the folders above it that are missing. Nothing is created unless all of it ends
+ * up within the location, and the location itself and what is above it are never created.
+ *
+ * Folders are not removed again: another request may be using them.
+ *
+ * @returns The resolved folder
+ */
+export async function createDirectoryInside(locationId: string, relativePath: string): Promise<string> {
+  const { folder, missing } = await locateFolder(locationId, relativePath);
+  const target = path.join(folder, ...missing);
+  if (missing.length > 0) {
+    await createDirectory(target);
+  }
+  return target;
 }
 
 /**
  * Create the folders that a file is about to be written into, after checking the whole path. Call
  * validatePath on the file path afterwards.
- *
- * @returns The folders that were missing, the topmost first
  */
-export async function createParentDirectories(locationId: string, filePath: string): Promise<string[]> {
+export async function createParentDirectories(locationId: string, filePath: string): Promise<void> {
   const { normalizedBase, joinedPath } = await lexicalPath(locationId, filePath);
-  if (joinedPath === normalizedBase) return [];
-  return createDirectoryInside(locationId, path.relative(normalizedBase, path.dirname(joinedPath)));
+  if (joinedPath !== normalizedBase) {
+    await createDirectoryInside(locationId, path.relative(normalizedBase, path.dirname(joinedPath)));
+  }
 }
 
-/** Remove the folders that were created for something that was then not written, while they are empty */
-export async function removeEmptyFolders(folders: string[]): Promise<void> {
-  for (const folder of [...folders].reverse()) {
-    // rmdir removes nothing that has content, and no link
-    await fs.rmdir(folder).catch((): void => undefined);
+/**
+ * Where a new file would go, without creating anything, so that it can be refused before there is a
+ * folder for it.
+ *
+ * @returns The path of the file, the folder that exists now and in which it can be prepared, and
+ *   whether something already has the name
+ */
+export async function planNewFile(
+  locationId: string,
+  filePath: string,
+): Promise<{ filePath: string; existingFolder: string; taken: boolean }> {
+  const { normalizedBase, joinedPath } = await lexicalPath(locationId, filePath);
+  if (joinedPath === normalizedBase) {
+    await assertLocationAvailable(locationId, normalizedBase);
+    return { filePath: joinedPath, existingFolder: joinedPath, taken: true };
   }
+  const parent = path.relative(normalizedBase, path.dirname(joinedPath));
+  const { folder, missing } = await locateFolder(locationId, parent);
+  const target = path.join(folder, ...missing, path.basename(joinedPath));
+  const stats = missing.length > 0 ? undefined : await fs.lstat(target).catch((): undefined => undefined);
+  if (stats?.isSymbolicLink()) {
+    await validatePath(locationId, filePath); // Refuses a link that leads outside
+  }
+  return { filePath: target, existingFolder: folder, taken: !!stats };
 }
 
 /**
@@ -425,8 +521,24 @@ export async function removeEmptyFolders(folders: string[]): Promise<void> {
  * to, which other names may share, stays as it is.
  */
 export async function validateDestinationPath(locationId: string, relativePath: string): Promise<string> {
-  await validatePath(locationId, relativePath);
-  return validateEntryPath(locationId, relativePath);
+  const entryPath = await validateEntryPath(locationId, relativePath);
+  if (await isLink(entryPath)) {
+    await validatePath(locationId, relativePath);
+  }
+  return entryPath;
+}
+
+/**
+ * The entry that a path names, links in the folders followed by the system. Only for telling with
+ * lstat whether two paths name the same entry: nothing is checked here
+ */
+export const entryAsWritten = (locationId: string, relativePath: string): string =>
+  path.join(locationBase(locationId), relativePath);
+
+/** The name of an entry as it is stored, which may be the composed form of the name that was asked for */
+export async function nameOnDisk(locationId: string, relativePath: string): Promise<string> {
+  const spelled = await existingSpelling(locationBase(locationId), path.normalize(relativePath));
+  return path.basename(spelled);
 }
 
 /** Everything below a folder. Links are listed, never followed */
@@ -609,7 +721,10 @@ export async function listDirectory(
       throw new PermissionError(`Permission denied: ${absolutePath}`);
     }
     if (error.code === 'ENOTDIR') {
-      throw new StorageError(`Not a directory: ${absolutePath}`);
+      throw new BadRequestError(`Not a directory: ${absolutePath}`);
+    }
+    if (error.code === 'ENOENT') {
+      throw new NotFoundError(`Directory not found: ${absolutePath}`);
     }
     throw new StorageError(`Failed to list directory: ${error.message}`);
   }
@@ -629,6 +744,9 @@ export async function createDirectory(absolutePath: string): Promise<void> {
     }
     if (error.code === 'ENOSPC') {
       throw new StorageError('Disk full');
+    }
+    if (error.code === 'EEXIST' || error.code === 'ENOTDIR') {
+      throw new ConflictError(`Not a folder, a file has this name or is on the way: ${absolutePath}`);
     }
     throw new StorageError(`Failed to create directory: ${error.message}`);
   }
@@ -767,6 +885,9 @@ export async function streamFileWithSize(absolutePath: string): Promise<{ stream
 export async function checkFileSize(absolutePath: string): Promise<void> {
   try {
     const stats = await fs.stat(absolutePath);
+    if (stats.isDirectory()) {
+      throw new BadRequestError('Path is a directory');
+    }
     const maxSize = getMaxFileSizeBytes();
 
     if (stats.size > maxSize) {
@@ -779,7 +900,7 @@ export async function checkFileSize(absolutePath: string): Promise<void> {
     if (error instanceof StorageError) {
       throw error;
     }
-    if (error.code === 'ENOENT') {
+    if (leadsNowhere(error)) {
       throw new NotFoundError(`File not found: ${absolutePath}`);
     }
     throw new StorageError(`Failed to check file size: ${error.message}`);

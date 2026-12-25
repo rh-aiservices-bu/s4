@@ -16,6 +16,7 @@ import {
   assertNoParentOfLink,
   assertNotBrokenLink,
   createParentDirectories,
+  entryAsWritten,
   validateDestinationPath,
   validateEntryPath,
   validatePath,
@@ -66,6 +67,7 @@ import { formatBytes } from '../../../utils/formatting';
 import { transferRequestSchema, conflictCheckRequestSchema } from '../../../schemas';
 import { HttpStatus } from '../../../utils/httpStatus';
 import { createLogger } from '../../../utils/logger';
+import { asConfigured } from '../../../utils/locationPaths';
 
 // Module-level logger for helper functions outside route context
 const logger = createLogger(undefined, '[Transfer]');
@@ -158,6 +160,17 @@ type SkippedLinks = Partial<Record<SkippedLinkReason, number>>;
 
 const skippedLinksOf = (skippedLinks: SkippedLinks) =>
   Object.keys(skippedLinks).length > 0 ? { skippedLinks } : undefined;
+
+/** Errors that are about the request, and the status each is answered with */
+const REFUSALS: Record<string, number> = {
+  BadRequestError: HttpStatus.BAD_REQUEST,
+  SecurityError: HttpStatus.FORBIDDEN,
+  PermissionError: HttpStatus.FORBIDDEN,
+  NotFoundError: HttpStatus.NOT_FOUND,
+  ConflictError: HttpStatus.CONFLICT,
+};
+
+const refusal = (name: keyof typeof REFUSALS, message: string): Error => Object.assign(new Error(message), { name });
 
 /**
  * Parse transfer path format: "type:locationId/path"
@@ -539,6 +552,17 @@ async function transferLocalToLocal(
   const stats = await fs.stat(sourceAbsolute);
   fileJob.size = stats.size;
 
+  // A file that is its own source stays as it is: rewriting it would turn a link into a copy
+  const [from, to] = await Promise.all(
+    [entryAsWritten(sourceLoc, sourcePath), destAbsolute].map((entry) =>
+      fs.lstat(entry).catch((): undefined => undefined),
+    ),
+  );
+  if (from && to && from.ino === to.ino && from.dev === to.dev) {
+    onProgress(fileJob.size);
+    return;
+  }
+
   // Memory profiling: File size obtained
   const sizeInMB = (fileJob.size / (1024 * 1024)).toFixed(2);
   logMemory(`[Local→Local] File size: ${fileName} (${sizeInMB} MB)`);
@@ -811,18 +835,24 @@ async function expandItemsToFiles(
           const stats = await fs.stat(fullPath);
 
           if (!stats.isFile()) {
-            throw new Error(`Path is not a file: ${item.path}`);
+            throw refusal('BadRequestError', `Path is not a file: ${item.path}`);
           }
           size = stats.size;
         } catch (error: any) {
           if (error.code === 'ENOENT') {
-            throw new Error(`File not found in local storage: ${item.path}`);
+            throw refusal('NotFoundError', `File not found in local storage: ${item.path}`);
           }
           if (error.code === 'EACCES' || error.code === 'EPERM') {
-            throw new Error(`Permission denied accessing file: ${item.path}`);
+            throw refusal('PermissionError', `Permission denied accessing file: ${item.path}`);
           }
           if (error.code === 'EISDIR') {
-            throw new Error(`Path is a directory, not a file: ${item.path}`);
+            throw refusal('BadRequestError', `Path is a directory, not a file: ${item.path}`);
+          }
+          if (error.name in REFUSALS) {
+            throw error;
+          }
+          if (error.code === 'ENOTDIR') {
+            throw refusal('NotFoundError', `File not found in local storage: ${item.path}`);
           }
           throw new Error(`Filesystem error accessing ${item.path}: ${error.message}`);
         }
@@ -887,14 +917,15 @@ async function expandItemsToFiles(
           const basePath = await validatePath(source.locationId, '');
           dirListing = await listLocalDirectoryRecursive(basePath, relativePath, { followFileLinks: true });
         } catch (error: any) {
-          if (error.code === 'ENOENT') {
-            throw new Error(`Directory not found in local storage: ${item.path}`);
+          // The listing puts what went wrong into its message
+          if (error.message?.startsWith('Directory not found')) {
+            throw refusal('NotFoundError', `Directory not found in local storage: ${item.path}`);
           }
-          if (error.code === 'EACCES' || error.code === 'EPERM') {
-            throw new Error(`Permission denied accessing directory: ${item.path}`);
+          if (error.message?.startsWith('Permission denied')) {
+            throw refusal('PermissionError', `Permission denied accessing directory: ${item.path}`);
           }
-          if (error.code === 'ENOTDIR') {
-            throw new Error(`Path is not a directory: ${item.path}`);
+          if (error.message?.includes('ENOTDIR')) {
+            throw refusal('BadRequestError', `Path is not a directory: ${item.path}`);
           }
           throw new Error(`Filesystem error listing directory ${item.path}: ${error.message}`);
         }
@@ -959,16 +990,58 @@ async function expandItemsToFiles(
 }
 
 /**
- * Lists all files at the destination path
- * Used for conflict detection
+ * Which of the source files already have something at their place in a local destination. Each folder
+ * is read the way the transfer would reach it, so also through a link to a folder
+ */
+async function findLocalConflicts(
+  destination: ConflictCheckRequest['destination'],
+  sourcePaths: string[],
+): Promise<string[]> {
+  const folders = new Map<string, Promise<Set<string>>>();
+  const namesIn = async (folder: string): Promise<Set<string>> => {
+    try {
+      const entries = await fs.readdir(await validatePath(destination.locationId, folder), { withFileTypes: true });
+      return new Set(entries.filter((entry) => !entry.isDirectory()).map((entry) => entry.name));
+    } catch (error: any) {
+      // Not there yet, or a place that the transfer will refuse: nothing to overwrite
+      if (['SecurityError', 'NotFoundError'].includes(error.name) || ['ENOENT', 'ENOTDIR'].includes(error.code)) {
+        return new Set();
+      }
+      throw error;
+    }
+  };
+
+  // Refuses a destination outside the location
+  await validatePath(destination.locationId, destination.path);
+
+  const found: string[] = [];
+  for (const sourcePath of sourcePaths) {
+    const target = path.join(destination.path, sourcePath);
+    const folder = path.dirname(target);
+    if (!folders.has(folder)) {
+      folders.set(folder, namesIn(folder));
+    }
+    if ((await folders.get(folder))!.has(path.basename(target))) {
+      found.push(sourcePath);
+    }
+  }
+  return found;
+}
+
+/**
+ * Lists the files at the destination path that conflict detection compares with
  *
  * @param destination - Destination location configuration
+ * @param sourcePaths - Files that are about to be transferred, relative to the source path
  * @returns Array of file paths (relative to destination.path)
  */
-async function listDestinationFiles(destination: ConflictCheckRequest['destination']): Promise<string[]> {
+async function listDestinationFiles(
+  destination: ConflictCheckRequest['destination'],
+  sourcePaths: string[],
+): Promise<string[]> {
   const { s3Client } = getS3Config();
 
-  let files: string[] = [];
+  const files: string[] = [];
 
   if (destination.type === 's3') {
     // List all objects at destination path
@@ -999,36 +1072,7 @@ async function listDestinationFiles(destination: ConflictCheckRequest['destinati
     } while (continuationToken);
   } else {
     // Local or PVC storage
-    const fullPath = await validatePath(destination.locationId, destination.path);
-
-    // Check if destination directory exists
-    try {
-      const stats = await fs.stat(fullPath);
-
-      if (!stats.isDirectory()) {
-        // Destination is a file, not a directory - no conflicts
-        return [];
-      }
-    } catch (error: any) {
-      if (error.code === 'ENOENT') {
-        // Destination doesn't exist - no conflicts
-        return [];
-      }
-      throw error;
-    }
-
-    // List all files recursively
-    const basePath = await validatePath(destination.locationId, '');
-    const listing = await listLocalDirectoryRecursive(basePath, destination.path);
-
-    // A link takes its name too, though its content is not listed
-    files = [...listing.files.map((f) => f.path), ...listing.skippedSymlinks];
-
-    // Remove source.path prefix to get relative paths
-    const prefix = destination.path ? `${destination.path}/` : '';
-    if (prefix) {
-      files = files.map((f) => (f.startsWith(prefix) ? f.substring(prefix.length) : f));
-    }
+    return findLocalConflicts(destination, sourcePaths);
   }
 
   return files;
@@ -1227,7 +1271,8 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       if (isInvalidNameError(error)) {
         return reply.code(HttpStatus.BAD_REQUEST).send({ error: error.name, message: error.message });
       }
-      return reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send({ error: error.message || 'Transfer failed' });
+      const message = asConfigured(error.message || 'Transfer failed');
+      return reply.code(REFUSALS[error.name] ?? HttpStatus.INTERNAL_SERVER_ERROR).send({ error: message });
     }
   });
 
@@ -1630,7 +1675,10 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         const sourceFiles = await expandItemsToFiles(items, source, destination, fastify.log, skippedLinks);
 
         // List destination files
-        const destFiles = await listDestinationFiles(destination);
+        const destFiles = await listDestinationFiles(
+          destination,
+          sourceFiles.map((f) => f.path),
+        );
 
         // Create set for O(1) lookup
         const destFileSet = new Set(destFiles);
@@ -1683,9 +1731,10 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         if (isInvalidNameError(error)) {
           return reply.code(HttpStatus.BAD_REQUEST).send({ error: error.name, message: error.message });
         }
-        return reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send({
-          error: 'Internal Server Error',
-          message: error.message,
+        const status = REFUSALS[error.name] ?? HttpStatus.INTERNAL_SERVER_ERROR;
+        return reply.code(status).send({
+          error: status === HttpStatus.INTERNAL_SERVER_ERROR ? 'Internal Server Error' : error.name,
+          message: asConfigured(error.message),
         });
       }
     },

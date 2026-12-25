@@ -552,6 +552,7 @@ describe('StorageService', () => {
       const { files } = await storageService.listFiles('local-0', '');
 
       expect(files.map((f) => f.type)).toEqual(['directory', 'symlink', 'symlink']);
+      expect(files.map((f) => f.isLink)).toEqual([true, undefined, undefined]);
     });
   });
 });

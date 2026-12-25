@@ -99,7 +99,8 @@
     "folder": "{{count}} a una cartella o a un file speciale",
     "broken": "{{count}} interrotto/i",
     "loop": "{{count}} che rimanda a se stesso",
-    "outside": "{{count}} che esce dalla posizione di archiviazione"
+    "outside": "{{count}} che esce dalla posizione di archiviazione",
+    "unreadable": "{{count}} che punta a un elemento non leggibile"
   },
   "actions": {
     "cancel": "Annulla",

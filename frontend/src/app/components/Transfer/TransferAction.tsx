@@ -288,6 +288,7 @@ export const TransferAction: React.FC<TransferActionProps> = ({
           sseUrl={sseUrl}
           onClose={handleCancel}
           skippedLinks={skippedLinks}
+          originalItems={buildTransferItems()}
         />
       )}
 

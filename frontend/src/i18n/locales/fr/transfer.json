@@ -99,7 +99,8 @@
     "folder": "{{count}} vers un dossier ou un fichier spécial",
     "broken": "{{count}} rompu(s)",
     "loop": "{{count}} en boucle sur lui-même",
-    "outside": "{{count}} menant hors de l’emplacement de stockage"
+    "outside": "{{count}} menant hors de l’emplacement de stockage",
+    "unreadable": "{{count}} pointant vers un élément illisible"
   },
   "actions": {
     "cancel": "Annuler",

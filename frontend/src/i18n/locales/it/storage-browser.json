@@ -158,6 +158,13 @@
       "successMessage": "La cartella \"{{folderName}}\" e tutto il suo contenuto sono stati eliminati con successo.",
       "failed": "Eliminazione della cartella non riuscita"
     },
+    "link": {
+      "title": "Eliminare il collegamento?",
+      "message": "Viene eliminato solo il collegamento. La cartella a cui punta e il suo contenuto rimangono. Questa azione non può essere annullata.",
+      "confirm": "Elimina collegamento",
+      "success": "Collegamento eliminato",
+      "successMessage": "Il collegamento \"{{folderName}}\" è stato eliminato."
+    },
     "selected": {
       "title": "Eliminare gli elementi selezionati?",
       "message": "Stai per eliminare {{count}} elemento/i. Questa azione non può essere annullata.",

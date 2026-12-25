@@ -305,7 +305,7 @@ describe('TransferAction', () => {
     await user.click(selectButton);
 
     await waitFor(() => {
-      expect(screen.getByText('File Transfer Progress')).toBeInTheDocument();
+      expect(screen.getByRole('dialog')).toHaveTextContent(/File Transfer Progress.*1 file/);
     });
   });
 

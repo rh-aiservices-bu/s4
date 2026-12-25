@@ -99,7 +99,8 @@
     "folder": "{{count}} auf einen Ordner oder eine Spezialdatei",
     "broken": "{{count}} defekt",
     "loop": "{{count}} auf sich selbst verweisend",
-    "outside": "{{count}} aus dem Speicherort hinausführend"
+    "outside": "{{count}} aus dem Speicherort hinausführend",
+    "unreadable": "{{count}} mit nicht lesbarem Ziel"
   },
   "actions": {
     "cancel": "Abbrechen",

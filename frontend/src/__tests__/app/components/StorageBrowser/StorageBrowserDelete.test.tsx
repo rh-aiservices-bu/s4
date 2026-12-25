@@ -100,6 +100,26 @@ describe('StorageBrowser deletion', () => {
     expect(service.deleteFile.mock.calls).toEqual([['bucket1', 'report-2025/']]);
   });
 
+  it('says that only the link is deleted for a link to a folder', async () => {
+    service.listFiles.mockResolvedValue({
+      files: [
+        { name: 'snapshot', path: 'snapshot', type: 'directory', isLink: true },
+        { name: 'report', path: 'report', type: 'file', size: 1 },
+      ],
+      nextContinuationToken: null,
+      isTruncated: false,
+    });
+    await open();
+    await press('Delete folder snapshot');
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Delete link?')).toBeInTheDocument();
+    expect(within(dialog).getByText(/Only the link is deleted/)).toBeInTheDocument();
+    await confirmDeletion('snapshot', 'Delete link');
+
+    expect(service.deleteFile.mock.calls).toEqual([['bucket1', 'snapshot']]);
+  });
+
   it('sends each selected name as it is listed', async () => {
     await open();
     await deleteSelected();

@@ -119,8 +119,10 @@ curl -X DELETE "http://localhost:5000/api/local/files/local-0/$path" \
 
 Symbolic links are listed with type `symlink`, their stored `target` and, if they lead to something inside the
 location, `targetType` (`file` or `directory`) with its size and date. Reading follows such a link; deleting removes
-the link, never what it points to. A path that leads outside the location through a link is refused, and so is a `..`
-after a link. These checks happen before the operation: a process that changes links on the volume at the same moment
+the link, never what it points to. A path that leads outside the location through a link is refused with `403`,
+whether or not anything is at the other end, and so is a `..` after a link. An upload onto a name that a link has is
+answered `409`, like any taken name. A location that does not exist, such as a volume that is not mounted, is not
+created: requests for it are answered `404`. These checks happen before the operation: a process that changes links on the volume at the same moment
 can get around them, so give write access to the volume only to processes you trust.
 
 ---

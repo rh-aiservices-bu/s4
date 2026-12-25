@@ -158,6 +158,13 @@
       "successMessage": "Le dossier « {{folderName}} » et tout son contenu ont été supprimés avec succès.",
       "failed": "Échec de la suppression du dossier"
     },
+    "link": {
+      "title": "Supprimer le lien ?",
+      "message": "Seul le lien est supprimé. Le dossier vers lequel il pointe et son contenu sont conservés. Cette action est irréversible.",
+      "confirm": "Supprimer le lien",
+      "success": "Lien supprimé",
+      "successMessage": "Le lien \"{{folderName}}\" a été supprimé."
+    },
     "selected": {
       "title": "Supprimer les éléments sélectionnés ?",
       "message": "Voulez-vous vraiment supprimer {{count}} élément(s) ? Cette action est irréversible.",

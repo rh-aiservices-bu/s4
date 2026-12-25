@@ -34,8 +34,9 @@ export interface FileInfo {
   isMarker?: boolean; // Flag for .s3keep marker files (Local→S3 only)
 }
 
-/** Why a link was not copied: it leads to a folder (or no regular file), nowhere, to itself or outside */
-export type SkippedLinkReason = 'folder' | 'broken' | 'loop' | 'outside';
+/** Why a link was not copied: it leads to a folder (or no regular file), nowhere, to itself or outside,
+ * or what it leads to cannot be read */
+export type SkippedLinkReason = 'folder' | 'broken' | 'loop' | 'outside' | 'unreadable';
 
 /**
  * Complete directory listing with metadata
@@ -212,7 +213,7 @@ export async function listLocalDirectoryRecursive(
   const files: FileInfo[] = [];
   const emptyDirectories: string[] = [];
   const skippedSymlinks: string[] = [];
-  const skippedLinks: Record<SkippedLinkReason, number> = { folder: 0, broken: 0, loop: 0, outside: 0 };
+  const skippedLinks: Record<SkippedLinkReason, number> = { folder: 0, broken: 0, loop: 0, outside: 0, unreadable: 0 };
   let totalSize = 0;
 
   const fullPath = path.join(basePath, relativePath);

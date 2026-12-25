@@ -158,6 +158,13 @@
       "successMessage": "Ordner \"{{folderName}}\" und sein gesamter Inhalt wurden erfolgreich gelöscht.",
       "failed": "Löschen des Ordners fehlgeschlagen"
     },
+    "link": {
+      "title": "Verknüpfung löschen?",
+      "message": "Nur die Verknüpfung wird gelöscht. Der Ordner, auf den sie verweist, und sein Inhalt bleiben erhalten. Diese Aktion kann nicht rückgängig gemacht werden.",
+      "confirm": "Verknüpfung löschen",
+      "success": "Verknüpfung gelöscht",
+      "successMessage": "Die Verknüpfung \"{{folderName}}\" wurde gelöscht."
+    },
     "selected": {
       "title": "Ausgewählte Elemente löschen?",
       "message": "Möchten Sie wirklich {{count}} Element(e) löschen? Diese Aktion kann nicht rückgängig gemacht werden.",

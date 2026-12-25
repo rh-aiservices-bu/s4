@@ -1632,6 +1632,9 @@ const StorageBrowser: React.FC = () => {
     handleDeleteFolderModalToggle(event);
   };
 
+  // Of a link to a folder only the link is deleted, and the dialog says so
+  const folderKind = listedDirectories.some((dir) => dir.isLink && dir.path === selectedFolder) ? 'link' : 'folder';
+
   const validateFolderToDelete = (): boolean => {
     if (folderToDelete !== selectedFolder.replace(/\/$/, '').split('/').pop()) {
       return false;
@@ -1650,8 +1653,8 @@ const StorageBrowser: React.FC = () => {
       await storageService.deleteFile(locationId!, selectedFolder);
 
       notifySuccess(
-        t('delete.folder.success'),
-        t('delete.folder.successMessage', { folderName: selectedFolder.replace(/\/$/, '').split('/').pop() }),
+        t(`delete.${folderKind}.success`),
+        t(`delete.${folderKind}.successMessage`, { folderName: selectedFolder.replace(/\/$/, '').split('/').pop() }),
       );
 
       setFolderToDelete('');
@@ -2276,7 +2279,7 @@ const StorageBrowser: React.FC = () => {
     const fileCards: MobileCardItem[] = sortedFiles.map((file) => ({
       id: file.path,
       title: file.name,
-      icon: <FileIcon className="file-icon" />,
+      icon: file.type === 'symlink' ? <LinkIcon className="file-icon" /> : <FileIcon className="file-icon" />,
       fields: [
         {
           label: t('table.columns.size'),
@@ -3032,10 +3035,10 @@ const StorageBrowser: React.FC = () => {
         onClose={handleDeleteFolderModalToggle}
         aria-labelledby="delete-folder-modal-title"
       >
-        <ModalHeader labelId="delete-folder-modal-title" title={t('delete.folder.title')} titleIconVariant="warning" />
+        <ModalHeader labelId="delete-folder-modal-title" title={t(`delete.${folderKind}.title`)} titleIconVariant="warning" />
         <ModalBody>
           <Content>
-            <Content component={ContentVariants.p}>{t('delete.folder.message')}</Content>
+            <Content component={ContentVariants.p}>{t(`delete.${folderKind}.message`)}</Content>
             <Content component={ContentVariants.p}>
               {t('delete.folder.confirmMessage_prefix')}{' '}
               <strong>{selectedFolder.replace(/\/$/, '').split('/').pop()}</strong>{' '}
@@ -3066,7 +3069,7 @@ const StorageBrowser: React.FC = () => {
             isDisabled={!validateFolderToDelete() || isDeletingFolder}
             isLoading={isDeletingFolder}
           >
-            {t('delete.folder.confirm')}
+            {t(`delete.${folderKind}.confirm`)}
           </Button>
           <Button key="cancel" variant="secondary" onClick={handleDeleteFolderCancel}>
             {tCommon('common.actions.cancel')}
