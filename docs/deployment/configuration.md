@@ -166,6 +166,9 @@ LOCAL_STORAGE_PATHS=/opt/app-root/src/data
 LOCAL_STORAGE_PATHS=/data/models,/data/datasets,/data/artifacts
 ```
 
+Avoid locations inside one another, such as `/data,/data/sub`: the same files then show in both. A folder that is,
+or contains, another location cannot be deleted, and the server warns about such a setup at start.
+
 **Docker/Podman example:**
 
 ```bash

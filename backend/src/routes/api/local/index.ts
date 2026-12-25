@@ -31,6 +31,7 @@ import { HttpStatus } from '../../../utils/httpStatus';
 import { attachmentDisposition } from '../../../utils/sanitization';
 import { formatBytes } from '../../../utils/formatting';
 import { discardBody } from '../../../utils/streamHelpers';
+import { findLocationIn } from '../../../utils/nestedLocations';
 import { LocalStorageParams, LocalQueryParams } from '../../../types';
 
 /**
@@ -594,6 +595,17 @@ export default async (fastify: FastifyInstance): Promise<void> => {
 
       const stats = await fs.stat(absolutePath);
       if (stats.isDirectory()) {
+        const locations = getLocalStoragePaths();
+        const held = await findLocationIn(absolutePath, locations);
+        if (held !== -1) {
+          return reply.code(HttpStatus.BAD_REQUEST).send({
+            error: 'Bad Request',
+            message:
+              `This folder cannot be deleted: it is, or contains, the storage location local-${held} ` +
+              `(${locations[held]}).`,
+          });
+        }
+
         // Calculate total size of directory contents
         const entries = await fs.readdir(absolutePath, {
           recursive: true,

@@ -120,6 +120,9 @@ curl -X DELETE "http://localhost:5000/api/local/files/local-0/$path" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
+A folder is deleted with everything in it. A folder that is, or contains, another configured storage location is
+refused with `400 Bad Request`, as is a storage location itself.
+
 ---
 
 ## Create Directory

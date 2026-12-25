@@ -189,6 +189,9 @@ Upgrading from 0.4.x or 0.5.0: read
   answered; further files are discarded (send one request per file).
 - The disclaimer in the web UI named the MIT licence. S4 is licensed under Apache 2.0.
 - `HEAD` on the root of a local storage location (`/api/local/files/local-0/`) answered 400, unlike `GET`.
+- With local storage locations inside one another (`LOCAL_STORAGE_PATHS=/data,/data/sub`), deleting the folder
+  `sub` in `/data` deleted everything in the other location. Such a folder can no longer be deleted, and the server
+  warns about the setup at start.
 
 ## [0.5.0] - 2026-12-20
 

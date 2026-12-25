@@ -11,6 +11,7 @@ import { getAllowedOrigins, getCorsConfig } from './config/cors';
 import { isHealthCheckRequest } from './utils/healthCheck';
 import { getLocalStoragePaths } from './utils/config';
 import { getStorageLocations } from './utils/localStorage';
+import { findNestedLocations } from './utils/nestedLocations';
 import { migrateNotifications } from './utils/notificationMigration';
 
 const app = fastify({
@@ -158,6 +159,19 @@ app.listen({ port: PORT, host: IP }, (err) => {
     },
     'Local storage paths configuration',
   );
+
+  findNestedLocations(localPaths)
+    .then((nested) => {
+      if (nested.length > 0) {
+        app.log.warn(
+          { nested },
+          'Local storage locations lie inside one another: a folder that holds another location cannot be deleted',
+        );
+      }
+    })
+    .catch((err) => {
+      app.log.error({ err }, 'Failed to compare local storage locations');
+    });
 
   // Check availability of local storage paths
   getStorageLocations(app.log)
