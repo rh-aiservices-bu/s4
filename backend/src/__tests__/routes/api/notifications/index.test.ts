@@ -343,6 +343,54 @@ describe('Notification Routes', () => {
     }, 30000);
   });
 
+  describe('endpoint URLs that need encoding', () => {
+    const RAW = 'http://hooks.example.com/a b/é?q=1 ';
+    const STORED = 'http://hooks.example.com/a%20b/%C3%A9?q=1';
+    const endpoints = async () =>
+      (await get()).notifications.map((rule: { id: string; endpoint: string }) => [rule.id, rule.endpoint]);
+
+    it('should store a new or changed endpoint as HTTP clients send it', async () => {
+      await put({ notifications: [entry({ id: 'r', endpoint: RAW })] });
+      expect(await endpoints()).toEqual([['r', STORED]]);
+
+      await put({ notifications: [entry({ id: 'r', endpoint: 'http://hooks.example.com?x=2' })] });
+      expect(await endpoints()).toEqual([['r', 'http://hooks.example.com/?x=2']]);
+
+      // The same URL written differently changes nothing
+      rgw.requests = [];
+      await put({ notifications: [entry({ id: 'r', endpoint: 'HTTP://Hooks.example.com:80?x=2' })] });
+      expect(rgw.writes()).toEqual([]);
+    });
+
+    it('should not rewrite the endpoint of a rule made with another tool unless it is changed', async () => {
+      const raw = 'http://hooks.example.com/a b';
+      rgw.addRule(BUCKET, 'cli', rgw.addTopic('mine', raw));
+      const listed = await get();
+
+      rgw.requests = [];
+      expect((await put(listed)).statusCode).toBe(200);
+      expect(rgw.writes()).toEqual([]);
+
+      // Other fields changed: the rule keeps the user's topic and text
+      await put({ notifications: [{ ...listed.notifications[0], prefix: 'in/' }] });
+      expect(rgw.rules(BUCKET)[0].topicArn).toBe(`${ARN}mine`);
+      expect(await endpoints()).toEqual([['cli', raw]]);
+
+      await put({ notifications: [{ ...listed.notifications[0], endpoint: `${raw}/c` }] });
+      expect(await endpoints()).toEqual([['cli', 'http://hooks.example.com/a%20b/c']]);
+    });
+
+    it.each([
+      ['save', (endpoint: string) => put({ notifications: [entry({ endpoint })] })],
+      ['test', (endpoint: string) => app.inject({ method: 'POST', url: '/test-endpoint', payload: { endpoint } })],
+    ])('should measure the encoded URL on %s', async (_name, send) => {
+      const response = await send(`http://hooks.example.com/${'é'.repeat(100)}`);
+
+      expect(response.json()).toMatchObject({ error: 'EndpointTooLong' });
+      expect(rgw.requests.filter(({ op }) => op === 'CreateTopic')).toEqual([]);
+    });
+  });
+
   describe('DELETE /:bucketName/:notificationId', () => {
     it('should remove the rule and audit it', async () => {
       const id = 'a b/c?d=%2F';

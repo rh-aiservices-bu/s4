@@ -184,10 +184,24 @@ const assertNoCredentials = (endpoint: string): void => {
   }
 };
 
+/**
+ * The URL as HTTP clients send it, for example with spaces and non-ASCII
+ * characters encoded. RGW uses the text as it is given, and some such texts it
+ * accepts but never delivers to. Unparsable text is returned unchanged
+ */
+export const normalizeEndpoint = (endpoint: string): string => {
+  try {
+    return new URL(endpoint).href;
+  } catch {
+    return endpoint;
+  }
+};
+
 /** Refuse an endpoint that no rule can be saved with, whatever else the rule says */
 export const assertSupportedEndpoint = (endpoint: string): void => {
-  assertNoCredentials(endpoint);
-  assertEndpointLength(endpoint);
+  const normalized = normalizeEndpoint(endpoint);
+  assertNoCredentials(normalized);
+  assertEndpointLength(normalized);
 };
 
 /**
@@ -560,6 +574,9 @@ export const listNotifications = async (bucket: string): Promise<NotificationLis
  * short. If the bucket has no room for that, all rules being removed or changed
  * are deleted first and the new ones written together.
  *
+ * New and changed endpoint URLs are stored normalized (`normalizeEndpoint`). An
+ * endpoint sent back as it was read is never rewritten.
+ *
  * Not atomic. If a request fails, the rules it touched are put back as they
  * were. Should that fail too it is logged, and rules may be missing: repeating
  * the request does not necessarily repair this. An error from the final check
@@ -576,7 +593,7 @@ export const saveNotifications = (bucket: string, entries: NotificationSaveEntry
     for (const entry of entries) {
       if (!isKeepEntry(entry)) {
         assertSupportedEvents(entry.events);
-        assertNoCredentials(entry.endpoint);
+        assertNoCredentials(normalizeEndpoint(entry.endpoint));
       }
     }
 
@@ -625,8 +642,11 @@ export const saveNotifications = (bucket: string, entries: NotificationSaveEntry
     const usedIds = new Set([...stored.rules.map((rule) => rule.id), ...inputIds, ...keep]);
     const changes: { rule: DesiredRule; previous?: ReadRule; keptTopic?: string }[] = [];
     for (const input of inputs) {
-      const rule = toDesiredRule({ ...input, id: input.id || newId(usedIds) });
-      const previous = editable.get(rule.id);
+      const id = input.id || newId(usedIds);
+      const previous = editable.get(id);
+      const endpoint =
+        input.endpoint === previous?.notification.endpoint ? input.endpoint : normalizeEndpoint(input.endpoint);
+      const rule = toDesiredRule({ ...input, id, endpoint });
       const sameTopic =
         previous !== undefined &&
         previous.notification.endpoint === rule.endpoint &&
@@ -749,9 +769,11 @@ export const deleteNotification = (bucket: string, id: string): Promise<void> =>
 
 /**
  * Add a rule from S4's former notification store, unless its ID already exists.
- * Certificate verification is on, as it was when S4 delivered the events itself.
+ * Certificate verification is on, as it was when S4 delivered the events itself,
+ * and the endpoint is normalized, as the client S4 used then did.
  *
  * @returns 'exists' if a rule with this ID was already there, else 'imported'
+ * @throws An error with `refusesEntry: true` if RGW refuses what the entry says
  */
 export const importNotification = (
   bucket: string,
@@ -767,9 +789,19 @@ export const importNotification = (
     if ((await readConfig(s3, bucket)).rules.some((rule) => rule.id === entry.id)) {
       return 'exists';
     }
-    const rule = toDesiredRule({ ...entry, verifySsl: true });
-    const topicArn = await createTopic(sns, rule.endpoint, rule.verifySsl);
-    await putRules(s3, bucket, [toTopicConfiguration(rule, topicArn)]);
+    const rule = toDesiredRule({ ...entry, endpoint: normalizeEndpoint(entry.endpoint), verifySsl: true });
+    let topicArn: string;
+    try {
+      topicArn = await createTopic(sns, rule.endpoint, rule.verifySsl);
+      await putRules(s3, bucket, [toTopicConfiguration(rule, topicArn)]);
+    } catch (error: any) {
+      // RGW answers 400 to a malformed access key too, but the same clients have
+      // just read the bucket, so here a 400 is about what was sent
+      if (error?.$metadata?.httpStatusCode === HttpStatus.BAD_REQUEST) {
+        error.refusesEntry = true;
+      }
+      throw error;
+    }
     if (!(await readConfig(s3, bucket)).rules.some((other) => other.id === rule.id && other.topicArn === topicArn)) {
       throw changedError();
     }

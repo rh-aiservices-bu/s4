@@ -28,6 +28,7 @@ import path from 'path';
 import bucketsRoutes from '../../routes/api/buckets';
 import notificationsRoutes from '../../routes/api/notifications';
 import { getS3Config } from '../../utils/config';
+import { migrateNotifications } from '../../utils/notificationMigration';
 import {
   deleteNotification,
   importNotification,
@@ -517,6 +518,54 @@ describe('native RGW notifications', () => {
     expect((await list(bucket))[0].events).toContain('s3:ObjectLifecycle:Expiration:NonCurrent');
   });
 
+  it('should import the former notification file once RGW is up', async () => {
+    const bucket = await createBucket('it-migration');
+    const store = path.join(certificates!, 'notifications.json');
+    const old = [
+      { id: '6f1c0d9e-old', endpoint: `${hook}/old-store`, events: CREATED, prefix: 'in/' },
+      { id: 'with-password', endpoint: 'http://user:pw@127.0.0.1:1/', events: CREATED },
+    ];
+    // Texts that only deliver once they are normalized
+    const odd = await createBucket('it-migration-urls');
+    const oddEntries = [`${hook}/trailing `, `${hook} `, `${hook}/a b`, `${hook}?a=1&b=2`, `${hook}/é/日本`].map(
+      (endpoint) => ({ endpoint, events: CREATED }),
+    );
+    fs.writeFileSync(
+      store,
+      JSON.stringify({ buckets: { [bucket]: old, [odd]: oddEntries, 'it-migration-gone': old } }),
+    );
+    process.env.NOTIFICATION_STORE_PATH = store;
+    const messages: string[] = [];
+    const record = (message: unknown): void => {
+      messages.push(String(message));
+    };
+    const options = {
+      logger: { debug: record, info: record, warn: record, error: record },
+      delaysMs: new Array(120).fill(500),
+    };
+
+    execFileSync(runtime, ['stop', '-t', '10', CONTAINER], { stdio: 'ignore' });
+    try {
+      const migration = migrateNotifications(options);
+      while (!messages.some((message) => message.includes('trying again'))) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      execFileSync(runtime, ['start', CONTAINER], { stdio: 'ignore' });
+      await migration;
+    } finally {
+      execFileSync(runtime, ['start', CONTAINER], { stdio: 'ignore' });
+      delete process.env.NOTIFICATION_STORE_PATH;
+    }
+
+    expect((await putObject(bucket, 'in/a')).map((delivery) => delivery.path)).toEqual(['/old-store']);
+    expect(fs.existsSync(store)).toBe(false);
+    expect(fs.existsSync(`${store}.migrated`)).toBe(true);
+    expect(await list(bucket)).toEqual([expect.objectContaining({ verifySsl: true, readOnly: false })]);
+    expect((await putObject(odd, 'x')).map((delivery) => delivery.path).sort()).toEqual(
+      ['/trailing', '/', '/a%20b', '/?a=1&b=2', '/%C3%A9/%E6%97%A5%E6%9C%AC'].sort(),
+    );
+  }, 180000);
+
   describe('through the API', () => {
     let app: FastifyInstance;
 
@@ -604,6 +653,21 @@ describe('native RGW notifications', () => {
           send(new DeleteObjectsCommand({ Bucket, Delete: { Objects: [{ Key: 'big' }, { Key: 'copy' }] } })),
         ),
       ).toEqual(['/names s3:ObjectRemoved:Delete big', '/names s3:ObjectRemoved:Delete copy']);
+    });
+
+    it('should deliver to endpoints given with spaces and non-ASCII characters', async () => {
+      const bucket = await createBucket('it-api-urls');
+      await put(bucket, {
+        notifications: [
+          { endpoint: `${hook}/a b/é `, events: CREATED },
+          { endpoint: `${hook}?q=1`, events: CREATED },
+        ],
+      });
+
+      expect((await putObject(bucket, 'x')).map((delivery) => delivery.path).sort()).toEqual([
+        '/?q=1',
+        '/a%20b/%C3%A9',
+      ]);
     });
 
     it('should edit and delete without touching a rule made with another tool', async () => {
