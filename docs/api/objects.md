@@ -230,7 +230,7 @@ Content-Disposition: attachment; filename="config.json"; filename*=UTF-8''config
 
 ## Delete Object
 
-Delete an object or folder (with all contents) from S3.
+Delete one object, or a folder with all its contents.
 
 **Endpoint**: `DELETE /api/objects/:bucketName/:encodedKey`
 
@@ -239,7 +239,18 @@ Delete an object or folder (with all contents) from S3.
 **URL Parameters**:
 
 - `bucketName` - Bucket name (not encoded)
-- `encodedKey` - Base64-encoded object key or prefix
+- `encodedKey` - Base64-encoded object key, or folder name ending with `/`
+
+The name decides what is deleted:
+
+- **Without a final `/`**: exactly that object. Objects whose names merely start with it are kept.
+- **With a final `/`**: the folder, that is every object whose name starts with it.
+
+**To delete a folder, the final `/` is required.** Without it the request names a single object, so it answers success
+and leaves the folder in place. Earlier versions deleted every object whose name started with the given name.
+
+A folder delete removes the objects that the storage engine lists, so multipart objects in versioned buckets, names
+starting with a dot at the bucket root and objects added meanwhile may remain; each can be deleted by its name.
 
 **Request**:
 
@@ -249,29 +260,31 @@ key=$(echo -n "models/config.json" | base64 | tr '+/' '-_' | tr -d '=')
 curl -X DELETE "http://localhost:5000/api/objects/my-bucket/$key" \
   -H "Authorization: Bearer $TOKEN"
 
-# Delete folder (all objects with prefix)
+# Delete folder (note the final slash)
 prefix=$(echo -n "models/old/" | base64 | tr '+/' '-_' | tr -d '=')
 curl -X DELETE "http://localhost:5000/api/objects/my-bucket/$prefix" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
-**Response** (200 OK):
+**Response** (200 OK) for a single object. As in S3, deleting a name that does not exist also succeeds:
 
 ```json
-{
-  "message": "Deleted successfully",
-  "deleted": [
-    { "Key": "models/config.json", "success": true },
-    { "Key": "models/weights.bin", "success": true }
-  ]
-}
+{ "message": "Object deleted successfully", "count": 1 }
 ```
 
-**Folder Deletion**:
+**Response** (200 OK) for a folder:
 
-- Deletes all objects with the given prefix
-- Uses batch delete (up to 1000 objects per request)
-- Returns success/failure for each object
+```json
+{ "message": "Successfully deleted 2 object(s)", "count": 2 }
+```
+
+A folder with nothing listed in it answers `"count": 0`.
+
+**Response** (500) if some objects of a folder could not be deleted. `count` is the number deleted:
+
+```json
+{ "error": "DeleteIncomplete", "message": "Deleted 1 object(s), but 1 could not be deleted (AccessDenied)", "count": 1 }
+```
 
 ---
 

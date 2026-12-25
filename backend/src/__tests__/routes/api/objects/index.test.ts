@@ -479,10 +479,6 @@ describe('Object Routes', () => {
       const key = 'fileToDelete.txt';
       const encodedKey = Buffer.from(key).toString('base64');
 
-      // Mock ListObjectsV2Command to return empty - triggers single object delete path
-      s3Mock.on(ListObjectsV2Command, { Bucket: 'test-bucket', Prefix: key }).resolves({
-        Contents: [], // Empty contents triggers DeleteObjectCommand
-      });
       s3Mock.on(DeleteObjectCommand, { Bucket: 'test-bucket', Key: key }).resolves({});
 
       const response = await fastify.inject({
@@ -492,7 +488,8 @@ describe('Object Routes', () => {
 
       expect(response.statusCode).toBe(200);
       const payload = JSON.parse(response.payload);
-      expect(payload.message).toBe('Object deleted successfully');
+      expect(payload).toEqual({ message: 'Object deleted successfully', count: 1 });
+      expect(s3Mock.commandCalls(ListObjectsV2Command)).toHaveLength(0);
     });
 
     it('should delete objects under a prefix successfully', async () => {
@@ -523,7 +520,7 @@ describe('Object Routes', () => {
     });
 
     it('should handle S3ServiceException when deleting', async () => {
-      const key = 'cantDelete.txt';
+      const key = 'cantDelete/';
       const encodedKey = Buffer.from(key).toString('base64');
       const s3Error = new S3ServiceException({
         name: 'AccessDenied',
@@ -548,10 +545,6 @@ describe('Object Routes', () => {
       const key = 'fileToDeleteSingleError.txt';
       const encodedKey = Buffer.from(key).toString('base64');
 
-      // Mock ListObjectsV2Command to return no Contents, so DeleteObjectCommand is called
-      s3Mock.on(ListObjectsV2Command, { Bucket: 'test-bucket', Prefix: key }).resolves({
-        Contents: [],
-      });
       const s3DeleteError = new S3ServiceException({
         name: 'InternalError',
         $fault: 'server',
@@ -607,7 +600,7 @@ describe('Object Routes', () => {
     });
 
     it('should handle other errors when deleting', async () => {
-      const key = 'otherErrorDelete.txt';
+      const key = 'otherErrorDelete/';
       const encodedKey = Buffer.from(key).toString('base64');
       s3Mock
         .on(ListObjectsV2Command, { Bucket: 'test-bucket', Prefix: key })

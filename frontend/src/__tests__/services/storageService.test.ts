@@ -274,6 +274,23 @@ describe('StorageService', () => {
       });
     });
 
+    it("leaves a folder's own marker object out of the folder", async () => {
+      mockedApiClient.get.mockResolvedValueOnce({
+        data: {
+          objects: [
+            { Key: 'm/', Size: 0 },
+            { Key: 'm/a.txt', Size: 1 },
+          ],
+          prefixes: [{ Prefix: 'm/sub/' }],
+        },
+      });
+
+      const result = await storageService.listFiles('bucket1', 'm/');
+
+      expect(result.files.map((f) => f.path)).toEqual(['m/sub/', 'm/a.txt']);
+      expect(result.totalCount).toBe(2);
+    });
+
     it('should throw error if location not found', async () => {
       await expect(storageService.listFiles('nonexistent', '')).rejects.toThrow('Location not found: nonexistent');
     });

@@ -244,6 +244,14 @@ Errors related to uploading, downloading, and managing files.
 The S3 API routes answer `RelativeObjectName` when an object key is exactly `.` or `..` (a relative path segment), and
 `InvalidObjectName` when a name in the URL is empty or not base64.
 
+### DeleteIncomplete
+
+| Field           | Value                                                                                                  |
+| --------------- | ------------------------------------------------------------------------------------------------------ |
+| **HTTP Status** | 500 Internal Server Error                                                                              |
+| **Cause**       | A folder was deleted only in part. The message and `count` say how many objects were deleted          |
+| **Resolution**  | Check the error code in the message and the server log, then delete the folder again for the remainder |
+
 ### InvalidPrefix
 
 | Field           | Value                                                                                      |

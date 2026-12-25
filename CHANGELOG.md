@@ -75,6 +75,13 @@ Upgrading from 0.4.x or 0.5.0: read
 
 ### Fixed
 
+- **Deleting one object also deleted every object whose name started with it**, with the delete button as well as
+  through `DELETE /api/objects/<bucket>/<name>`: deleting `report` also removed `report.pdf` and everything in
+  `report-2025/`. **If you deleted files with an earlier version, check those buckets** for missing objects. Only a
+  name that ends with `/` now deletes a folder, so **API clients that delete a folder must add the final `/`**. A
+  folder deletion that fails in part now answers an error instead of success.
+- The web page listed a folder's own marker object as a subfolder inside it, whose delete button removed the whole
+  folder. After deleting a file or folder it now reloads the first page of the list, not the next one.
 - A `DELETE /api/objects/<bucket>/<name>` request whose name was not valid base64 removed all objects
   of the bucket, and the same request to `/api/local/files/<location>/<name>` removed everything in the
   local storage location. API routes that need a name now answer 400 when it is empty or not base64.

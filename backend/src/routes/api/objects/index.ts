@@ -550,14 +550,22 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     }
   });
 
-  // Delete an object or objects with given prefix (folder) from the bucket
+  // Delete one object, or a folder: every object under a name that ends with "/"
   fastify.delete<{ Params: ObjectParams }>('/:bucketName/:encodedKey', async (req, reply) => {
     logAccess(req);
     const { s3Client } = getS3Config();
     const { bucketName, encodedKey } = req.params;
-    const objectName = base64Decode(encodedKey); // This can also be the prefix
+    const objectName = base64Decode(encodedKey);
 
     try {
+      // Any other name is one object. It must never be used as a prefix: "report" is also
+      // the start of "report.pdf" and "report-2025/a.txt"
+      if (!objectName.endsWith('/')) {
+        await s3Client.send(new DeleteObjectCommand({ Bucket: bucketName, Key: objectName }));
+        reply.send({ message: 'Object deleted successfully', count: 1 });
+        return;
+      }
+
       // Collect all objects to delete with pagination support
       const objectsToDelete: { Key: string }[] = [];
       let continuationToken: string | undefined;
@@ -587,7 +595,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
           Key: objectName,
         });
         await s3Client.send(deleteCommand);
-        reply.send({ message: 'Object deleted successfully' });
+        reply.send({ message: 'Successfully deleted 0 object(s)', count: 0 });
         return;
       }
 
@@ -599,6 +607,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       // Delete objects in batches of 1000 (S3 limit for bulk delete)
       const batchSize = 1000;
       let totalDeleted = 0;
+      const failed: { Code?: string }[] = [];
 
       for (let i = 0; i < objectsToDelete.length; i += batchSize) {
         const batch = objectsToDelete.slice(i, i + batchSize);
@@ -611,13 +620,34 @@ export default async (fastify: FastifyInstance): Promise<void> => {
           },
         });
 
-        const deleteResponse = await s3Client.send(deleteCommand);
-        totalDeleted += batch.length;
+        let deleteResponse;
+        try {
+          deleteResponse = await s3Client.send(deleteCommand);
+        } catch (error) {
+          if (totalDeleted === 0) {
+            throw error;
+          }
+          // Part of the folder is gone already: report how much, and count the rest as not deleted
+          req.log.error({ batch: i / batchSize + 1, error: sanitizeErrorForLogging(error) }, 'Delete batch failed');
+          failed.push(...objectsToDelete.slice(i).map(() => ({ Code: (error as Error).name })));
+          break;
+        }
+        totalDeleted += batch.length - (deleteResponse.Errors?.length ?? 0);
+        failed.push(...(deleteResponse.Errors ?? []));
 
         // Log any errors (even in Quiet mode, errors are still returned)
         if (deleteResponse.Errors && deleteResponse.Errors.length > 0) {
           req.log.error({ batch: i / batchSize + 1, errors: deleteResponse.Errors }, 'Delete batch had errors');
         }
+      }
+
+      if (failed.length > 0) {
+        reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send({
+          error: 'DeleteIncomplete',
+          message: `Deleted ${totalDeleted} object(s), but ${failed.length} could not be deleted (${failed[0].Code || 'unknown error'})`,
+          count: totalDeleted,
+        });
+        return;
       }
 
       reply.send({
