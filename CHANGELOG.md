@@ -81,6 +81,9 @@ Upgrading from 0.4.x or 0.5.0: read
 
 ### Fixed
 
+- Uploads of the same name to two buckets no longer share their progress or get cancelled together: the upload
+  progress and abort API take an optional `bucket` (without it they behave as before), and the page keeps a single
+  upload's progress apart from that of the multiple upload queue.
 - The dialogs for creating a folder, uploading a single file and importing a Hugging Face model close when the
   browser goes back or forward, instead of staying open over another folder. A running upload or import goes on, to
   the folder it was started in, and its dialog shows it when opened again.

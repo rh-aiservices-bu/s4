@@ -113,3 +113,32 @@ it('closes the Hugging Face dialog', async () => {
   await press(/Import HF Model/);
   expect(within(dialog()).getByRole('textbox', { name: /Model ID/ })).toHaveValue('');
 });
+
+it('keeps the progress of a single upload apart from a queued file of the same name', async () => {
+  const progress: ((percent: number) => void)[] = [];
+  service.uploadFile.mockImplementation((_location, _path, _file, options) => {
+    progress.push(options!.onProgress!);
+    return new Promise(() => undefined);
+  });
+  await open();
+  await press('Upload Single File');
+  await chooseFile('one.txt');
+  await inDialog('Upload');
+  await userEvent.keyboard('{Escape}');
+  await closed();
+
+  // Sent from sub/. Another folder's file of the same name, which the queue keys by its name at the top level
+  await act(async () => void navigate('/browse/aaa'));
+  await screen.findByText('This folder is empty');
+  await press('Upload Multiple Files');
+  await chooseFile('one.txt');
+  await waitFor(() => expect(progress).toHaveLength(2));
+  act(() => progress[1](70));
+  await userEvent.click(within(dialog()).getAllByRole('button', { name: 'Close' }).slice(-1)[0]);
+  await closed();
+
+  await press('Upload Single File');
+  expect(within(dialog()).queryByText('70%')).not.toBeInTheDocument();
+  act(() => progress[0](40));
+  expect(within(dialog()).getByText('40%')).toBeInTheDocument();
+});

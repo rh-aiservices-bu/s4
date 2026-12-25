@@ -418,14 +418,14 @@ Open the returned relative `sseUrl` against `GET /api/transfer/progress/:jobId`.
 
 Real-time upload progress via Server-Sent Events.
 
-**Endpoint**: `GET /api/objects/upload-progress/:encodedKey?ticket=TICKET`
+**Endpoint**: `GET /api/objects/upload-progress/:encodedKey?bucket=BUCKET&ticket=TICKET`
 
 **Authentication**: One-time ticket (obtained from `/api/auth/sse-ticket`)
 
 **Request**:
 
 ```javascript
-const eventSource = new EventSource(`/api/objects/upload-progress/${encodedKey}?ticket=${ticket}`);
+const eventSource = new EventSource(`/api/objects/upload-progress/${encodedKey}?bucket=${bucket}&ticket=${ticket}`);
 
 eventSource.onmessage = (event) => {
   const data = JSON.parse(event.data);
@@ -459,16 +459,18 @@ sent: take it from the file.
   reported, or the storage did not confirm whether the file was stored
 
 The server ends the stream after `completed`, `failed` or `unknown`. Close the `EventSource` on any of them,
-or the browser reconnects. An outcome is kept for 60 seconds. Progress is tracked by key alone, so uploads of
-the same key to different buckets share it.
+or the browser reconnects. An outcome is kept for 60 seconds.
+
+Name the bucket with `bucket` (the ticket is still for the key, so add it to the `sseUrl`). Without it, the stream
+reports whichever upload of this key, to any bucket, reported last.
 
 ---
 
 ## Abort an Upload
 
-**Endpoint**: `GET /api/objects/abort-upload/:encodedKey`
+**Endpoint**: `GET /api/objects/abort-upload/:encodedKey?bucket=BUCKET`
 
-Aborts the uploads in progress under this key and answers once it knows what became of them. The key is encoded
+Aborts the uploads in progress under this key to this bucket and answers once it knows what became of them. The key is encoded
 as for the upload, in either Base64 form.
 
 | Response                     | Meaning                                               |
@@ -480,7 +482,7 @@ as for the upload, in either Base64 form.
 
 Limits:
 
-- The key alone identifies an upload, not the bucket: uploads of the same key to different buckets are all aborted.
+- `bucket` is optional. Without it, the uploads of this key to every bucket are aborted.
 - Once the server has sent the storage the request that creates the object, it can no longer be stopped. The abort
   then waits for its answer, and the upload request answers as if nothing had happened.
 - Closing the upload request's connection aborts it in the same way, without telling you the outcome.
@@ -522,7 +524,7 @@ const uploadPromise = fetch(`/api/objects/upload/my-bucket/${encodedKey}`, {
 });
 
 // 3. Track progress
-const eventSource = new EventSource(`/api/objects/upload-progress/${encodedKey}?ticket=${ticket}`);
+const eventSource = new EventSource(`/api/objects/upload-progress/${encodedKey}?bucket=my-bucket&ticket=${ticket}`);
 
 eventSource.onmessage = (event) => {
   const { loaded, status } = JSON.parse(event.data);

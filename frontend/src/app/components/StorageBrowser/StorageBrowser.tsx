@@ -1034,6 +1034,9 @@ const StorageBrowser: React.FC = () => {
     }));
   };
 
+  // The single upload's own. It goes on while one browses, and another queue may hold a file of the same name
+  const [singleProgress, setSingleProgress] = React.useState<UploadPercentage & { fileName?: string }>({ loaded: 0 });
+
   const updateProgress = (encodedKey: string, loaded: number) => {
     setUploadPercentages((prevPercentages) => ({
       ...prevPercentages,
@@ -1065,8 +1068,7 @@ const StorageBrowser: React.FC = () => {
   const resetSingleFileUploadPanel = () => {
     setSingleFileUploadValue(undefined);
     setSingleFilename('');
-    setUploadToS3Percentages({});
-    setUploadPercentages({});
+    setSingleProgress({ loaded: 0 });
     setIsUploadSingleFileModalOpen(false);
     setIsUploadingSingleFile(false);
     abortUploadController.current = null;
@@ -1083,7 +1085,6 @@ const StorageBrowser: React.FC = () => {
 
   // How much of each unanswered request has been sent, in percent. No entry: nothing is on the way.
   const singleSent = React.useRef<number | null>(null);
-  const singleKey = React.useRef('');
   const sentByPath = React.useRef(new Map<string, number>());
 
   // The server may store a file although its request is dropped, unless part of it is still to be sent.
@@ -1122,14 +1123,10 @@ const StorageBrowser: React.FC = () => {
         : currentPath + '/' + singleFilename
       : singleFilename;
 
-    // Reset progress trackers
-    setUploadPercentages(() => ({
-      [singleFilename]: { loaded: 0 },
-    }));
+    setSingleProgress({ fileName: singleFilename, loaded: 0 });
 
     const controller = new AbortController();
     abortUploadController.current = controller;
-    singleKey.current = singleFilename;
     singleSent.current = null;
     setIsUploadingSingleFile(true);
 
@@ -1143,7 +1140,7 @@ const StorageBrowser: React.FC = () => {
             signal: controller.signal,
             onProgress: (percentCompleted) => {
               singleSent.current = percentCompleted;
-              updateProgress(singleFilename, percentCompleted);
+              setSingleProgress({ fileName: singleFilename, loaded: percentCompleted });
             },
           });
         } finally {
@@ -1154,7 +1151,7 @@ const StorageBrowser: React.FC = () => {
       {
         pause: uploadPauses.current[selectedLocation.type],
         signal: controller.signal,
-        onWaiting: (waiting) => setUploadWaiting(singleFilename, waiting),
+        onWaiting: (waiting) => setSingleProgress({ fileName: singleFilename, loaded: 0, waiting }),
       },
     )
       .then(() => {
@@ -1174,6 +1171,9 @@ const StorageBrowser: React.FC = () => {
         resetSingleFileUploadPanel();
       });
   };
+
+  // Nothing to show for another file than the one being sent
+  const shownProgress = singleProgress.fileName === singleFilename ? singleProgress : undefined;
 
   const handleClear = (_event: React.MouseEvent<HTMLButtonElement, MouseEvent>) => {
     setSingleFilename('');
@@ -1224,10 +1224,7 @@ const StorageBrowser: React.FC = () => {
     setIsUploadFilesModalOpen(false);
     setCurrentFiles([]);
     setUploadedFiles([]);
-    setUploadToS3Percentages({});
-    // A single upload, which may be going on out of sight, keeps its progress
-    const key = abortUploadController.current ? singleKey.current : null;
-    setUploadPercentages((previous) => (key !== null && previous[key] ? { [key]: previous[key] } : {}));
+    setUploadPercentages({});
     setShowStatus(false);
   };
 
@@ -3168,14 +3165,14 @@ const StorageBrowser: React.FC = () => {
             browseButtonText={t('upload.single.browseFiles')}
           />
           <Flex direction={{ default: 'column' }} className="upload-bars">
-            <FlexItem hidden={!(uploadPercentages[singleFilename] && uploadPercentages[singleFilename].loaded !== 0)}>
+            <FlexItem hidden={!shownProgress?.loaded}>
               <Progress
-                value={uploadPercentages[singleFilename]?.loaded ?? 0}
+                value={shownProgress?.loaded ?? 0}
                 title={t('upload.single.progress.toBackend')}
                 size={ProgressSize.sm}
               />
             </FlexItem>
-            {uploadPercentages[singleFilename]?.waiting && (
+            {shownProgress?.waiting && (
               <FlexItem>
                 <HelperText isLiveRegion>
                   <HelperTextItem>{t('upload.waiting')}</HelperTextItem>

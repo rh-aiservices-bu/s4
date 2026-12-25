@@ -132,7 +132,7 @@ const until = async (condition: () => boolean) => {
 };
 
 /** Reads a progress stream to its end, which must come within `ms` of simulated time */
-const readStream = async (name: string, ms: number) => {
+const readStream = async (name: string, ms: number, query = '') => {
   let body: string | undefined;
   let opened = false;
   const spy = jest.spyOn(global, 'setInterval').mockImplementationOnce((...args) => {
@@ -140,7 +140,7 @@ const readStream = async (name: string, ms: number) => {
     spy.mockRestore();
     return setInterval(...(args as Parameters<typeof setInterval>));
   });
-  const reading = app.inject(`/api/objects/upload-progress/${encode(name)}`).then((response) => {
+  const reading = app.inject(`/api/objects/upload-progress/${encode(name)}${query}`).then((response) => {
     body = response.body;
   });
   await until(() => opened);
@@ -194,6 +194,53 @@ describe('upload progress streams', () => {
     expect(await upload('unwatched').answer).toBe(200);
     await jest.advanceTimersByTimeAsync(60_000);
     expect(await readStream('unwatched', 60_000)).toEqual(['unknown']);
+  });
+});
+
+describe('uploads of one name to two buckets', () => {
+  const uploadTo = (bucket: string, withheld = 0) =>
+    send(`/api/objects/upload/${bucket}/${encode('same')}`, Buffer.from('content'), withheld);
+  const abort = (query = '') => app.inject(`/api/objects/abort-upload/${encode('same')}${query}`);
+
+  it('have a progress each', async () => {
+    const waiting = uploadTo('one', 1024);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    fakeTimers();
+    expect(await uploadTo('two').answer).toBe(200);
+
+    expect(await readStream('same', 1000, '?bucket=two')).toEqual(['completed']);
+    jest.useRealTimers();
+    expect((await abort('?bucket=one')).json()).toEqual({ message: 'Upload aborted' });
+    expect(await waiting.answer).toBe(499);
+    fakeTimers();
+    expect(await readStream('same', 1000, '?bucket=one')).toEqual(['failed']);
+    waiting.leave();
+  });
+
+  it('are aborted one bucket at a time when the bucket is named', async () => {
+    const one = uploadTo('one', 1024);
+    const two = uploadTo('two', 1024);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    expect((await abort('?bucket=two')).json()).toEqual({ message: 'Upload aborted' });
+    expect(await two.answer).toBe(499);
+    expect((await abort('?bucket=two')).json()).toEqual({ message: 'No upload to abort' });
+    expect((await abort('?bucket=one')).json()).toEqual({ message: 'Upload aborted' });
+    expect(await one.answer).toBe(499);
+    one.leave();
+    two.leave();
+  });
+
+  it('are all aborted when no bucket is named, as before', async () => {
+    const one = uploadTo('one', 1024);
+    const two = uploadTo('two', 1024);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    expect((await abort()).json()).toEqual({ message: 'Upload aborted' });
+    expect(await one.answer).toBe(499);
+    expect(await two.answer).toBe(499);
+    one.leave();
+    two.leave();
   });
 });
 
