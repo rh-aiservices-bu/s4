@@ -127,6 +127,7 @@
     },
     "status": {
       "queued": "queued",
+      "transferring": "transferring",
       "uploading": "uploading",
       "completed": "completed",
       "failed": "failed"

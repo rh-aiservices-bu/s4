@@ -63,6 +63,8 @@
     "titleWithSummary": "Progresso del trasferimento file: {{summary}}",
     "fileCount": "{{completed}} / {{total}} file",
     "failedCount": "{{count}} non riusciti",
+    "totalFiles_one": "{{count}} file in totale",
+    "totalFiles_other": "{{count}} file in totale",
     "status": {
       "error": "Errore",
       "complete": "Completato",

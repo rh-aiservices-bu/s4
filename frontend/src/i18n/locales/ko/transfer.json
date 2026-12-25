@@ -63,6 +63,8 @@
     "titleWithSummary": "파일 전송 진행 상황: {{summary}}",
     "fileCount": "{{completed}} / {{total}} 파일",
     "failedCount": "{{count}}개 실패",
+    "totalFiles_one": "총 {{count}}개 파일",
+    "totalFiles_other": "총 {{count}}개 파일",
     "status": {
       "error": "오류",
       "complete": "완료",

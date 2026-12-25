@@ -371,6 +371,14 @@ describe('TransferProgress', () => {
       expect(onClose).not.toHaveBeenCalled();
     });
 
+    it('counts the files of the job in the heading', async () => {
+      render(<TransferProgress isOpen jobId="job-123" sseUrl={null} onClose={jest.fn()} />);
+      await connected();
+      const files = ['a', 'b'].map((file) => ({ file, status: 'queued', loaded: 0, total: 1 }));
+      act(() => mockEventSource.simulateMessage({ ...state('active'), files }));
+      expect(screen.getByText('File Transfer Progress: 2 total files')).toBeInTheDocument();
+    });
+
     it('is closed for a job that the server does not have', async () => {
       render(<TransferProgress isOpen jobId="job-123" sseUrl={null} onClose={jest.fn()} />);
       await connected();

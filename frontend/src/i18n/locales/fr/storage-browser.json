@@ -127,6 +127,7 @@
     },
     "status": {
       "queued": "en attente",
+      "transferring": "transfert en cours",
       "uploading": "envoi en cours",
       "completed": "terminé",
       "failed": "échec"

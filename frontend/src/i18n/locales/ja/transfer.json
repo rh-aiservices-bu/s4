@@ -63,6 +63,8 @@
     "titleWithSummary": "ファイル転送の進捗: {{summary}}",
     "fileCount": "{{completed}} / {{total}} ファイル",
     "failedCount": "{{count}} 件失敗",
+    "totalFiles_one": "合計 {{count}} ファイル",
+    "totalFiles_other": "合計 {{count}} ファイル",
     "status": {
       "error": "エラー",
       "complete": "完了",

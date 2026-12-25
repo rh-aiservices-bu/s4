@@ -63,6 +63,8 @@
     "titleWithSummary": "文件传输进度：{{summary}}",
     "fileCount": "{{completed}} / {{total}} 个文件",
     "failedCount": "{{count}} 个失败",
+    "totalFiles_one": "共 {{count}} 个文件",
+    "totalFiles_other": "共 {{count}} 个文件",
     "status": {
       "error": "错误",
       "complete": "已完成",

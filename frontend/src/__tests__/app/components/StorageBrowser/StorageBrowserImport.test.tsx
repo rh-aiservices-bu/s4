@@ -1,5 +1,6 @@
 /** The progress of a Hugging Face import is followed for as long as there is something to follow, and no longer */
 import React from 'react';
+import i18n from 'i18next';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -8,6 +9,7 @@ import { storageService } from '@app/services/storageService';
 import apiClient from '@app/utils/apiClient';
 import { createAuthenticatedEventSource } from '@app/utils/sseTickets';
 import { notifySuccess } from '@app/utils/notifications';
+import german from '../../../../i18n/locales/de/storage-browser.json';
 
 jest.mock('@app/services/storageService', () => ({
   storageService: { getLocations: jest.fn(), listFiles: jest.fn() },
@@ -116,6 +118,19 @@ it('keeps the dialog open when the import ended while it was closed', async () =
   await send(streams[1], { status: 'completed', files: [file('completed', 100)] });
   expect(streams[1].close).toHaveBeenCalled();
   expect(within(dialog()).getByRole('textbox', { name: /Model ID/ })).toBeInTheDocument();
+});
+
+it.each([
+  ['queued', 'in Warteschlange'],
+  ['transferring', 'wird übertragen'],
+  ['completed', 'abgeschlossen'],
+])('shows the status "%s" in the language of the page', async (status, word) => {
+  i18n.addResourceBundle('de', 'storage-browser', german);
+  await startImport();
+  await act(() => i18n.changeLanguage('de'));
+  await send(streams[0], { status: 'active', files: [file(status)] });
+  expect(screen.getByText(`weights.bin - ${word}`)).toBeInTheDocument();
+  await act(() => i18n.changeLanguage('en'));
 });
 
 it('does not reconnect after the page has been left', async () => {

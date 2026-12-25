@@ -127,6 +127,7 @@
     },
     "status": {
       "queued": "in Warteschlange",
+      "transferring": "wird übertragen",
       "uploading": "wird hochgeladen",
       "completed": "abgeschlossen",
       "failed": "fehlgeschlagen"

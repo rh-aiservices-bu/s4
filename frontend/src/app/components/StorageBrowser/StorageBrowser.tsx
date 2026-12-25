@@ -1801,6 +1801,22 @@ const StorageBrowser: React.FC = () => {
     return modelName.trim() !== '';
   };
 
+  // The job's status words, in the words of the upload dialogs
+  const importStatusLabel = (status?: string) => {
+    switch (status) {
+      case 'queued':
+        return t('upload.status.queued');
+      case 'transferring':
+        return t('upload.status.transferring');
+      case 'completed':
+        return t('upload.status.completed');
+      case 'error':
+        return t('upload.status.failed');
+      default:
+        return '';
+    }
+  };
+
   // Transfer modal state
   const [isTransferModalOpen, setIsTransferModalOpen] = React.useState(false);
 
@@ -3086,7 +3102,7 @@ const StorageBrowser: React.FC = () => {
               <FlexItem key={file}>
                 <Progress
                   value={uploadToS3Percentages[file]?.loaded ?? 0}
-                  title={`${file} - ${uploadToS3Percentages[file]?.status ?? ''}`}
+                  title={`${file} - ${importStatusLabel(uploadToS3Percentages[file]?.status)}`}
                   measureLocation="outside"
                   variant={uploadToS3Percentages[file]?.status === 'completed' ? 'success' : undefined}
                   size={ProgressSize.sm}

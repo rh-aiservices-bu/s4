@@ -86,24 +86,24 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
     const folderCount = originalItems.filter((item) => item.type === 'directory').length;
     const fileCount = originalItems.filter((item) => item.type === 'file').length;
 
-    let summary = '';
+    const selected: string[] = [];
     if (folderCount > 0) {
-      summary += `${folderCount} folder${folderCount !== 1 ? 's' : ''}`;
+      selected.push(t('storage-browser:selection.folders', { count: folderCount }));
     }
     if (fileCount > 0) {
-      if (folderCount > 0) summary += ', ';
-      summary += `${fileCount} file${fileCount !== 1 ? 's' : ''}`;
+      selected.push(t('storage-browser:selection.files', { count: fileCount }));
     }
+    const parts = selected.length > 0 ? [selected.join(', ')] : [];
 
     // Add expanded total file count if available and different from selection
     // transfers.size represents the expanded count (all files from folders + individual files)
     const expandedCount = transfers.size;
     if (expandedCount > 0 && (folderCount > 0 || expandedCount !== fileCount)) {
-      summary += ` → ${expandedCount} total files`;
+      parts.push(t('progress.totalFiles', { count: expandedCount }));
     }
 
-    return summary;
-  }, [originalItems, transfers.size]);
+    return parts.join(' → ');
+  }, [originalItems, transfers.size, t]);
 
   React.useEffect(() => {
     if (!jobId) return;

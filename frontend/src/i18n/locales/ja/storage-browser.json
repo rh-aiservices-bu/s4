@@ -127,6 +127,7 @@
     },
     "status": {
       "queued": "待機中",
+      "transferring": "転送中",
       "uploading": "アップロード中",
       "completed": "完了",
       "failed": "失敗"

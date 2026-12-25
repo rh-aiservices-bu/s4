@@ -127,6 +127,7 @@
     },
     "status": {
       "queued": "in coda",
+      "transferring": "trasferimento in corso",
       "uploading": "caricamento in corso",
       "completed": "completato",
       "failed": "non riuscito"

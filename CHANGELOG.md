@@ -81,6 +81,8 @@ Upgrading from 0.4.x or 0.5.0: read
 
 ### Fixed
 
+- The status of each file in the Hugging Face import dialog, and the file count in the heading of the transfer
+  progress dialog, are shown in the chosen language.
 - The progress streams of the Hugging Face import and of the transfer dialog are closed with their dialog, when the
   page is left and after the job has ended, and are not opened again. Opening the import dialog again shows the
   progress; while it is closed, the end of the import is still reported.

@@ -127,6 +127,7 @@
     },
     "status": {
       "queued": "en cola",
+      "transferring": "transfiriendo",
       "uploading": "subiendo",
       "completed": "completado",
       "failed": "error"
