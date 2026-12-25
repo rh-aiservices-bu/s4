@@ -830,9 +830,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     const marker = { Bucket: bucketName, Key: `${prefix}.s3keep`, Body: '', ContentLength: 0 };
 
     try {
-      const found = await s3Client.send(
-        new ListObjectsV2Command({ Bucket: bucketName, Prefix: prefix, MaxKeys: 1 }),
-      );
+      const found = await s3Client.send(new ListObjectsV2Command({ Bucket: bucketName, Prefix: prefix, MaxKeys: 1 }));
       if (found.KeyCount || found.Contents?.length) return exists();
 
       try {
