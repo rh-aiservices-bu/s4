@@ -380,6 +380,19 @@ describe('Notification Routes', () => {
       expect(await endpoints()).toEqual([['cli', 'http://hooks.example.com/a%20b/c']]);
     });
 
+    it('should encode an "@" after the host, but never accept one before it', async () => {
+      await put({ notifications: [entry({ id: 'r', endpoint: 'http://hooks.example.com:8080/a:b@c?to=x@y#@' })] });
+
+      expect(await endpoints()).toEqual([['r', 'http://hooks.example.com:8080/a:b%40c?to=x%40y#%40']]);
+
+      rgw.requests = [];
+      for (const endpoint of ['http://user@hooks.example.com/a@b', 'http://u:p@ss@hooks.example.com']) {
+        const response = await put({ notifications: [entry({ endpoint })] });
+        expect(response.json().error).toBe('EndpointCredentialsNotSupported');
+      }
+      expect(rgw.requests).toEqual([]);
+    });
+
     it.each([
       ['save', (endpoint: string) => put({ notifications: [entry({ endpoint })] })],
       ['test', (endpoint: string) => app.inject({ method: 'POST', url: '/test-endpoint', payload: { endpoint } })],

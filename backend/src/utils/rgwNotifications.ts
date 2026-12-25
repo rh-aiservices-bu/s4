@@ -184,17 +184,24 @@ const assertNoCredentials = (endpoint: string): void => {
   }
 };
 
+/** Scheme and authority of a URL, then everything after the host */
+const URL_PARTS = /^([a-z][a-z0-9+.-]*:\/\/[^/?#]*)([\s\S]*)$/i;
+
 /**
  * The URL as HTTP clients send it, for example with spaces and non-ASCII
  * characters encoded. RGW uses the text as it is given, and some such texts it
- * accepts but never delivers to. Unparsable text is returned unchanged
+ * accepts but never delivers to. It also refuses an "@" after the host, taking
+ * it for a password, so that is encoded too. An "@" before the host is left
+ * alone: credentials stay refused. Unparsable text is returned unchanged
  */
 export const normalizeEndpoint = (endpoint: string): string => {
+  let href: string;
   try {
-    return new URL(endpoint).href;
+    href = new URL(endpoint).href;
   } catch {
     return endpoint;
   }
+  return href.replace(URL_PARTS, (_url, authority: string, rest: string) => authority + rest.replace(/@/g, '%40'));
 };
 
 /** Refuse an endpoint that no rule can be saved with, whatever else the rule says */

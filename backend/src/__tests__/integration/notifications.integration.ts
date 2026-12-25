@@ -301,6 +301,15 @@ describe('native RGW notifications', () => {
     ]);
   });
 
+  it('should store and deliver to an endpoint with an "@" after the host', async () => {
+    const bucket = await createBucket('it-at-sign');
+
+    await saveNotifications(bucket, [{ id: 'at', endpoint: `${hook}/a:b@c?to=x@y`, events: CREATED }]);
+
+    expect(await list(bucket)).toEqual([expect.objectContaining({ endpoint: `${hook}/a:b%40c?to=x%40y` })]);
+    expect((await putObject(bucket, 'k')).map((delivery) => delivery.path)).toEqual(['/a:b%40c?to=x%40y']);
+  });
+
   it('should edit a rule in place, and stop using the old endpoint when it changes', async () => {
     const bucket = await createBucket('it-edit');
     await saveNotifications(bucket, [{ id: 'r', endpoint: `${hook}/old`, events: CREATED, prefix: 'a/' }]);
