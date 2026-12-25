@@ -245,14 +245,21 @@ wildcards, such as `10.*`, are not supported.
 
 ### CORS Configuration
 
-| Variable          | Default                                                       | Required | Description                                  |
-| ----------------- | ------------------------------------------------------------- | -------- | -------------------------------------------- |
-| `ALLOWED_ORIGINS` | `localhost:8888,localhost:9000,127.0.0.1:8888,127.0.0.1:9000` | No       | Comma-separated list of allowed CORS origins |
+| Variable          | Default      | Required | Description                                                     |
+| ----------------- | ------------ | -------- | --------------------------------------------------------------- |
+| `ALLOWED_ORIGINS` | (any origin) | No       | Comma-separated list of other origins a browser may let call it |
 
 ```bash
 # Production CORS configuration
 ALLOWED_ORIGINS=https://s4.example.com,https://app.example.com
 ```
+
+The web UI is served from the same origin as the API and needs no entry. When the variable is unset or empty, or
+lists `*`, the origin of every request is allowed. Otherwise only the listed origins get CORS headers. Write each
+as `scheme://host` or `scheme://host:port`, without a path: other entries are ignored, with a warning at start, and
+if no entry is valid no other origin is allowed.
+
+CORS only tells browsers which pages may read responses. It does not replace authentication.
 
 ### Security Configuration
 

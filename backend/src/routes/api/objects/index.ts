@@ -21,6 +21,7 @@ import { URL } from 'url';
 import { promisify } from 'util';
 import { promises as fs, createWriteStream } from 'fs';
 import path from 'path';
+import { getAllowedOrigins } from '../../../config/cors';
 import { base64Decode, decodeName } from '../../../utils/encoding';
 import { getHFConfig, getMaxFileSizeBytes, getProxyConfig, getS3Config } from '../../../utils/config';
 import { formatBytes } from '../../../utils/formatting';
@@ -688,9 +689,17 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     const { encodedKey } = req.params;
     const key = base64Decode(encodedKey);
 
-    // Set CORS headers for EventSource
-    reply.raw.setHeader('Access-Control-Allow-Origin', '*');
-    reply.raw.setHeader('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept');
+    // Set CORS headers for EventSource. The raw response does not carry those of the CORS
+    // plugin, so with ALLOWED_ORIGINS set, copy its decision over
+    if (getAllowedOrigins()) {
+      for (const name of ['access-control-allow-origin', 'access-control-allow-credentials', 'vary']) {
+        const value = reply.getHeader(name);
+        if (value !== undefined) reply.raw.setHeader(name, value);
+      }
+    } else {
+      reply.raw.setHeader('Access-Control-Allow-Origin', '*');
+      reply.raw.setHeader('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept');
+    }
 
     // Set SSE headers
     reply.raw.setHeader('Content-Type', 'text/event-stream');

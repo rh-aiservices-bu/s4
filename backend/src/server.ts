@@ -7,7 +7,7 @@ import https from 'https';
 import fs from 'fs';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
-import { getCorsConfig } from './config/cors';
+import { getAllowedOrigins, getCorsConfig } from './config/cors';
 import { isHealthCheckRequest } from './utils/healthCheck';
 import { getLocalStoragePaths } from './utils/config';
 import { getStorageLocations } from './utils/localStorage';
@@ -135,7 +135,18 @@ app.listen({ port: PORT, host: IP }, (err) => {
   }
 
   // Log CORS configuration
-  app.log.info('CORS configured to reflect request origin');
+  const allowed = getAllowedOrigins();
+  if (!allowed) {
+    app.log.info('CORS configured to reflect request origin');
+  } else {
+    app.log.info({ origins: allowed.origins }, 'CORS limited to ALLOWED_ORIGINS');
+    if (allowed.invalid.length > 0) {
+      app.log.warn(
+        { entries: allowed.invalid },
+        'ALLOWED_ORIGINS entries ignored: write each as scheme://host or scheme://host:port',
+      );
+    }
+  }
 
   // Log local storage configuration
   const localPaths = getLocalStoragePaths();

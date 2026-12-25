@@ -162,7 +162,7 @@ S4 supports optional JWT-based authentication (see root [CLAUDE.md](../CLAUDE.md
 
 **CORS Configuration** (`src/config/cors.ts`):
 
-- Uses `origin: true` (reflects request origin) with `credentials: true`
+- Reflects the request origin unless `ALLOWED_ORIGINS` lists the allowed ones; `credentials: true`
 - Allows `Authorization` and `Cookie` headers
 
 **Rate Limiting**:

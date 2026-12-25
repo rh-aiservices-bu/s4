@@ -177,6 +177,9 @@ Upgrading from 0.4.x or 0.5.0: read
   for example after an upload finished. Between buckets, deleting, downloading or copying a file then acted on
   the file of that name in the bucket shown, not the one listed. Uploads could go to the wrong folder.
 - After an upload or after creating a folder, the list could jump to its second page.
+- `ALLOWED_ORIGINS` was documented but had no effect: every origin was allowed. When it is set, only the listed
+  origins (such as `https://s4.example.com`) now get CORS headers. If you already set it, check that every page
+  that calls the API from another origin is listed. Without it nothing changes.
 
 ## [0.5.0] - 2026-12-20
 

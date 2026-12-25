@@ -294,7 +294,7 @@ See [Bucket Notifications](#bucket-notifications).
 
 **CORS**:
 
-- `ALLOWED_ORIGINS` - Comma-separated allowed origins (default: localhost)
+- `ALLOWED_ORIGINS` - Comma-separated allowed origins (default: any origin)
 
 **Local Storage**:
 
