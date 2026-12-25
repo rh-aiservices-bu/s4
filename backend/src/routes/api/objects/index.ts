@@ -873,6 +873,9 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         await uploadWithCleanup(upload, throttledProgress);
         settle('stored');
         finishProgress(key, 'completed');
+        // Only the first file of a request is stored. Any further one has to be read, or a client
+        // that is still sending it never sees the answer
+        discardBody(req.raw);
         reply.send({ message: 'Object uploaded successfully' });
       } catch (e: any) {
         req.log.error({ error: sanitizeErrorForLogging(e) }, 'Upload failed');

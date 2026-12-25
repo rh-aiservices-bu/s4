@@ -80,6 +80,9 @@ curl -X POST "http://localhost:5000/api/local/files/local-0/$path" \
   -F "file=@data.csv"
 ```
 
+A request stores one file: the first one. Any further file in the same request is read and discarded, so send one
+request per file.
+
 **Error Responses**:
 
 - `409 Conflict` - A file with this name already exists

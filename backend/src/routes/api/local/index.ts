@@ -484,6 +484,10 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         await fs.rm(tempPath, { force: true });
       }
 
+      // Only the first file of a request is stored. Any further one has to be read, or a client
+      // that is still sending it never sees the answer
+      discardBody(req.raw);
+
       if (rejection) {
         const { statusCode, ...body } = rejection;
         return reply.code(statusCode).send(body);

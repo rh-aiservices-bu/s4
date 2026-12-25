@@ -185,6 +185,8 @@ Upgrading from 0.4.x or 0.5.0: read
   that calls the API from another origin is listed. Without it nothing changes.
 - An S3 endpoint with an IPv6 address, such as `http://[::1]:7480` or `http://[fd00::1]:9000`, can be used: requests
   to it failed with `getaddrinfo ENOTFOUND`.
+- An upload request with more than one file could stay without an answer. The first file is stored and the request is
+  answered; further files are discarded (send one request per file).
 
 ## [0.5.0] - 2026-12-20
 

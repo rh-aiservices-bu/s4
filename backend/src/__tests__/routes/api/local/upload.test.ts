@@ -77,6 +77,22 @@ describe('Local storage upload', () => {
   });
 
   it.each([
+    ['small', 10, 10],
+    ['large', 10, 16 * MiB],
+    ['large, after a large first file', LIMIT, 16 * MiB],
+  ])(
+    'stores only the first of two files and answers when the second is %s',
+    async (_label, size, extra) => {
+      const { port } = app.server.address() as AddressInfo;
+
+      expect(await sendThenRead(port, urlFor('two.bin'), size, extra)).toBe(200);
+      expect(fs.readdirSync(dir)).toEqual(['two.bin']);
+      expect(fs.statSync(path.join(dir, 'two.bin')).size).toBe(size);
+    },
+    20000,
+  );
+
+  it.each([
     ['just over 1 MiB', MiB + 1],
     ['exactly at the limit', LIMIT],
   ])('stores every byte of a file %s', async (_label, size) => {
