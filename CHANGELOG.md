@@ -85,6 +85,7 @@ Upgrading from 0.4.x or 0.5.0: read
 
 ### Fixed
 
+- The labels of the container image name S4's own commit, version and build date instead of those of its base image.
 - **Storage browser search**: clearing a search brings the whole list back; before, the page could say that the
   folder was empty, or keep only the matches. A search of one or two characters now loads each further page of a
   bucket once and can be cancelled; before, it asked for the same page over and over and listed it many times.
