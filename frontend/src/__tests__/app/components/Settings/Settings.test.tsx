@@ -166,3 +166,20 @@ describe('Settings secrets', () => {
     await waitFor(() => expect(https).toHaveValue(''));
   });
 });
+
+describe('Settings that could not be loaded', () => {
+  it('says that loading failed, and cannot save a value that was never loaded', async () => {
+    mockGet.mockRejectedValue(new Error('network down'));
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    render(<Settings />);
+
+    const emit = jest.requireMock('@app/utils/emitter').default.emit as jest.Mock;
+    await waitFor(() => expect(emit).toHaveBeenCalledTimes(5));
+    for (const [, notification] of emit.mock.calls) {
+      expect(notification.title).toBe('Settings could not be loaded');
+    }
+    await userEvent.click(screen.getByRole('tab', { name: /concurrent|transfer/i }));
+    expect(screen.getByRole('button', { name: /save concurrency|save max|save transfer/i })).toBeDisabled();
+  });
+});

@@ -209,6 +209,14 @@ Errors related to uploading, downloading, and managing files.
 | **Cause**       | Insufficient filesystem permissions to access the file |
 | **Resolution**  | Contact your administrator to verify file permissions. |
 
+### Read-only storage location
+
+| Field           | Value                                                                         |
+| --------------- | ----------------------------------------------------------------------------- |
+| **HTTP Status** | 403 Forbidden (`ReadOnlyLocation`)                                            |
+| **Cause**       | The storage location is mounted read-only                                     |
+| **Resolution**  | Use another location, or ask your administrator to mount the volume writable. |
+
 ### Disk full
 
 | Field           | Value                                                                                             |

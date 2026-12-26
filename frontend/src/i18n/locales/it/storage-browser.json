@@ -28,7 +28,7 @@
   },
   "search": {
     "placeholder": "Cerca file e cartelle",
-    "filterPlaceholder": "Filtra file (min. 3 caratteri per ricerca server)…",
+    "filterPlaceholder": "Filtra file (min. 3 caratteri per ricerca server)\u2026",
     "mode": {
       "contains": "Contiene",
       "startsWith": "Inizia con"
@@ -98,7 +98,8 @@
       "saveTags": "Salva tag",
       "saving": "Salvataggio...",
       "saved": "Tag salvati",
-      "savedMessage": "I tag dell'object sono stati aggiornati con successo."
+      "savedMessage": "I tag dell'object sono stati aggiornati con successo.",
+      "duplicateKey": "Esiste già un tag con questa chiave"
     },
     "notAvailable": "Metadata e tag dell'object sono disponibili solo per le posizioni di archiviazione S3."
   },
@@ -138,7 +139,8 @@
       "uploading": "caricamento in corso",
       "completed": "completato",
       "failed": "non riuscito"
-    }
+    },
+    "unreachable": "Impossibile raggiungere il server. Controlla la connessione e riprova."
   },
   "createFolder": {
     "title": "Crea una nuova cartella",
@@ -213,17 +215,19 @@
       "helperText": "Inserisci l'ID del repository del modello HuggingFace. Il modello verrà importato nella posizione corrente.",
       "importButton": "Importa",
       "cancelImport": "Annulla importazione",
-      "includePatterns": "Include patterns (optional)",
-      "excludePatterns": "Exclude patterns (optional)",
-      "patternsPlaceholder": "e.g., *.safetensors, *.json",
-      "patternsHelper": "Comma-separated glob patterns matched against each file's repository path. '*.safetensors' matches root files only; '**/*.safetensors' matches files at any depth. Exclude patterns win over include patterns."
+      "includePatterns": "Modelli da includere (facoltativo)",
+      "excludePatterns": "Modelli da escludere (facoltativo)",
+      "patternsPlaceholder": "es. *.safetensors, *.json",
+      "patternsHelper": "Modelli glob separati da virgole, confrontati con il percorso di ogni file nel repository. '*.safetensors' corrisponde solo ai file nella radice; '**/*.safetensors' ai file a qualsiasi profondità. Le esclusioni prevalgono sulle inclusioni."
     },
     "cleanup": {
       "title": "Importazione annullata – Pulire i file?",
       "message_one": "L'importazione è stata annullata. Ha aggiunto {{count}} file:",
+      "message_many": "L'importazione è stata annullata. Ha aggiunto {{count}} file:",
       "message_other": "L'importazione è stata annullata. Ha aggiunto {{count}} file:",
       "nothingToDelete": "L'importazione è stata annullata. Non ha aggiunto alcun file, quindi non c'è nulla da eliminare.",
       "replaced_one": "{{count}} file già presente è stato sostituito dal download. Viene conservato, perché il contenuto precedente non può essere ripristinato.",
+      "replaced_many": "{{count}} file già presenti sono stati sostituiti dai download. Vengono conservati, perché il contenuto precedente non può essere ripristinato.",
       "replaced_other": "{{count}} file già presenti sono stati sostituiti dai download. Vengono conservati, perché il contenuto precedente non può essere ripristinato.",
       "keepOrDelete": "Vuoi conservare o eliminare questi file?",
       "stillStopping": "Alcuni trasferimenti si stanno ancora arrestando, quindi possono ancora arrivare file. Controlla di nuovo prima di eliminare.",
@@ -234,13 +238,18 @@
   },
   "selection": {
     "count": "{{count}} elementi selezionati",
-    "filesAndFolders": "{{files}} file, {{folders}} cartelle selezionate",
-    "filesFoldersAndLinks": "{{files}} file, {{folders}} cartelle e {{links}} collegamenti a cartelle selezionati",
+    "filesAndFolders": "Selezione: {{files}}, {{folders}}",
+    "filesFoldersAndLinks": "Selezione: {{files}}, {{folders}}, {{links}}",
     "files_one": "{{count}} file",
+    "files_many": "{{count}} file",
     "files_other": "{{count}} file",
     "folders_one": "{{count}} cartella",
+    "folders_many": "{{count}} cartelle",
     "folders_other": "{{count}} cartelle",
-    "selected": "selezionato/i"
+    "selected": "selezionato/i",
+    "links_one": "{{count}} collegamento a una cartella",
+    "links_many": "{{count}} collegamenti a cartelle",
+    "links_other": "{{count}} collegamenti a cartelle"
   },
   "alerts": {
     "locationUnavailable": {
@@ -268,7 +277,9 @@
     "folderEmptyDescription": "Carica file o crea cartelle per iniziare.",
     "noSearchResults": "Nessun file corrisponde alla tua ricerca",
     "noSearchResultsDescription": "Nessun file o cartella trovato corrispondente a \"{{searchText}}\".",
-    "noResultsSoFar": "Nessuna corrispondenza finora"
+    "noResultsSoFar": "Nessuna corrispondenza finora",
+    "folderMissing": "Cartella non trovata",
+    "folderMissingDescription": "Non esiste alcuna cartella a questo indirizzo. Caricando qui un file viene creata."
   },
   "tooltips": {
     "viewFile": "Visualizza questo file.",
@@ -279,7 +290,7 @@
   },
   "pagination": {
     "loadMore": "Carica altri",
-    "loading": "Caricamento…",
+    "loading": "Caricamento\u2026",
     "moreAvailable": "altri disponibili"
   },
   "notes": {
@@ -383,11 +394,13 @@
       "cancelledMessage": "L'importazione del modello \"{{modelName}}\" è stata annullata.",
       "started": "Importazione del modello avviata",
       "startedMessage": "L'importazione del modello \"{{modelName}}\" è stata avviata con successo.",
-      "startedMessageFiltered": "Model \"{{modelName}}\" import started: {{selectedFiles}} of {{totalFiles}} files selected.",
+      "startedMessageFiltered": "Importazione del modello \"{{modelName}}\" avviata: {{selectedFiles}} file selezionati su {{totalFiles}}.",
       "startFailed": "Impossibile avviare l'importazione del modello.",
       "cancelFailed": "Annullamento non riuscito",
       "cancelFailedMessage": "Impossibile annullare l'importazione.",
-      "noLocations": "Impossibile importare il modello - nessuna destinazione di archiviazione disponibile."
+      "noLocations": "Impossibile importare il modello - nessuna destinazione di archiviazione disponibile.",
+      "notCancelled": "Nessun annullamento",
+      "notCancelledMessage": "L'importazione era già terminata."
     },
     "connectionError": {
       "title": "Errore di connessione",
@@ -396,8 +409,10 @@
     "filesDeleted": {
       "title": "File eliminati",
       "message_one": "{{count}} file eliminato.",
+      "message_many": "{{count}} file eliminati.",
       "message_other": "{{count}} file eliminati.",
       "kept_one": "{{count}} file è stato conservato perché ha sostituito un file o è stato modificato in seguito.",
+      "kept_many": "{{count}} file sono stati conservati perché hanno sostituito altri file o sono stati modificati in seguito.",
       "kept_other": "{{count}} file sono stati conservati perché hanno sostituito altri file o sono stati modificati in seguito."
     },
     "cleanupFailed": {

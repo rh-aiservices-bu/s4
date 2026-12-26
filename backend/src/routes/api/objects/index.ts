@@ -10,6 +10,7 @@ import {
   PutObjectTaggingCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
+import { testFailureStatus } from '../../../utils/upstreamStatus';
 import { Upload } from '@aws-sdk/lib-storage';
 import axios, { AxiosRequestConfig } from 'axios';
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -1378,7 +1379,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         logHfFailure(req, 'Error fetching model info from HuggingFace', error, hfToken);
         const refused = describeCertificateError(error);
         if (refused) return reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send(refused);
-        return reply.code(error.response?.status || 500).send({
+        return reply.code(testFailureStatus(error.response?.status || 500)).send({
           error: error.response?.data?.error || 'HuggingFace API error',
           message: error.response?.data?.error || 'Error fetching model info from HuggingFace',
         });

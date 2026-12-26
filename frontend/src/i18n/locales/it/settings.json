@@ -84,5 +84,6 @@
     "removeHelper": "Il valore salvato verrà rimosso al salvataggio.",
     "remove": "Rimuovi il token salvato",
     "keep": "Mantieni il token salvato"
-  }
+  },
+  "loadFailed": "Impossibile caricare le impostazioni"
 }

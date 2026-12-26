@@ -7,7 +7,8 @@
   "network": {
     "title": "네트워크 오류",
     "message": "서버에 연결할 수 없습니다",
-    "checkConnection": "인터넷 연결을 확인하고 다시 시도하세요"
+    "checkConnection": "인터넷 연결을 확인하고 다시 시도하세요",
+    "noAnswer": "서버가 {{seconds}}초 안에 응답하지 않았습니다."
   },
   "notFound": {
     "title": "404 페이지를 찾을 수 없습니다",
@@ -53,5 +54,35 @@
     "title": "요청 한도 초과",
     "message": "요청이 너무 많습니다. 잠시 후 다시 시도하세요.",
     "retryAfter": "{{seconds}}초 후 재시도"
+  },
+  "server": {
+    "SignatureDoesNotMatch": {
+      "title": "잘못된 S3 비밀 키",
+      "message": "S3 서버가 서명을 거부했습니다. 설정에서 비밀 액세스 키를 확인하세요."
+    },
+    "InvalidAccessKeyId": {
+      "title": "알 수 없는 S3 액세스 키",
+      "message": "S3 서버가 이 액세스 키를 알 수 없습니다. 설정에서 확인하세요."
+    },
+    "NoSuchKey": {
+      "title": "파일을 찾을 수 없음",
+      "message": "파일이 더 이상 없습니다. 삭제되었거나 이름이 바뀌었을 수 있습니다. 목록을 새로 고치세요."
+    },
+    "ConnectionTimeout": {
+      "title": "응답 없음",
+      "message": "서버가 15초 안에 응답하지 않았습니다. 주소와 네트워크를 확인하세요."
+    },
+    "ProxyAuthenticationFailed": {
+      "title": "프록시 인증 실패",
+      "message": "프록시가 사용자 이름 또는 비밀번호를 거부했습니다 (407)."
+    },
+    "ProxyNotSet": {
+      "title": "테스트할 항목 없음",
+      "message": "이 유형의 URL에 대한 프록시가 없습니다. 테스트 URL에 맞는 HTTP 또는 HTTPS 프록시를 입력하세요."
+    },
+    "ReadOnlyLocation": {
+      "title": "읽기 전용 위치",
+      "message": "이 저장소 위치는 읽기 전용입니다. 추가, 변경, 삭제할 수 없습니다."
+    }
   }
 }

@@ -84,5 +84,6 @@
     "removeHelper": "The saved value will be removed when you save.",
     "remove": "Remove saved token",
     "keep": "Keep saved token"
-  }
+  },
+  "loadFailed": "Settings could not be loaded"
 }

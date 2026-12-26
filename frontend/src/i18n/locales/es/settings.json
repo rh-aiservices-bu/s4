@@ -84,5 +84,6 @@
     "removeHelper": "El valor guardado se eliminará al guardar.",
     "remove": "Eliminar el token guardado",
     "keep": "Conservar el token guardado"
-  }
+  },
+  "loadFailed": "No se pudo cargar la configuración"
 }

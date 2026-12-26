@@ -84,5 +84,6 @@
     "removeHelper": "保存すると、保存済みの値が削除されます。",
     "remove": "保存済みの Token を削除",
     "keep": "保存済みの Token を保持"
-  }
+  },
+  "loadFailed": "設定を読み込めませんでした"
 }

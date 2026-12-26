@@ -269,6 +269,10 @@ Running jobs still in the queue are merged in with their current status; when a 
 }
 ```
 
+In the progress events, a file that was left as it was because the destination had it already has `"skipped": true`.
+`progress.skippedFiles` counts them (they are part of `completedFiles`); it is left out when there are none, and in
+records made by earlier versions.
+
 `total` is the number of matching records before pagination. `metadata`, `startedAt`, `completedAt` and `error` are omitted when absent. All timestamps are ISO 8601 strings.
 
 **Response** (400 Bad Request):
@@ -374,7 +378,8 @@ curl -X DELETE http://localhost:5000/api/transfer/transfer-abc123 \
 { "cancelled": true, "stopped": true }
 ```
 
-`cancelled` is `false`, and `stopped` is left out, if there is no such job.
+`cancelled` is `false`, and `stopped` is left out, if there is no such job or it has already ended (completed, failed
+or cancelled). An ended job is not changed, and a completed or failed one cannot be cleaned up.
 
 **Notes**:
 

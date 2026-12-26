@@ -28,7 +28,7 @@
   },
   "search": {
     "placeholder": "ファイルとフォルダを検索",
-    "filterPlaceholder": "ファイルをフィルター（サーバー検索は3文字以上）…",
+    "filterPlaceholder": "ファイルをフィルター（サーバー検索は3文字以上）\u2026",
     "mode": {
       "contains": "を含む",
       "startsWith": "で始まる"
@@ -98,7 +98,8 @@
       "saveTags": "タグを保存",
       "saving": "保存中...",
       "saved": "タグを保存しました",
-      "savedMessage": "Object のタグが正常に更新されました。"
+      "savedMessage": "Object のタグが正常に更新されました。",
+      "duplicateKey": "このキーのタグはすでに存在します"
     },
     "notAvailable": "Object のメタデータとタグは S3 ストレージの場所でのみ利用可能です。"
   },
@@ -138,7 +139,8 @@
       "uploading": "アップロード中",
       "completed": "完了",
       "failed": "失敗"
-    }
+    },
+    "unreachable": "サーバーに接続できませんでした。接続を確認してから再試行してください。"
   },
   "createFolder": {
     "title": "新しいフォルダを作成",
@@ -213,10 +215,10 @@
       "helperText": "HuggingFaceモデルリポジトリIDを入力してください。モデルは現在のロケーションにインポートされます。",
       "importButton": "インポート",
       "cancelImport": "インポートをキャンセル",
-      "includePatterns": "Include patterns (optional)",
-      "excludePatterns": "Exclude patterns (optional)",
-      "patternsPlaceholder": "e.g., *.safetensors, *.json",
-      "patternsHelper": "Comma-separated glob patterns matched against each file's repository path. '*.safetensors' matches root files only; '**/*.safetensors' matches files at any depth. Exclude patterns win over include patterns."
+      "includePatterns": "含めるパターン（任意）",
+      "excludePatterns": "除外するパターン（任意）",
+      "patternsPlaceholder": "例: *.safetensors, *.json",
+      "patternsHelper": "カンマ区切りの glob パターンで、各ファイルのリポジトリ内のパスと照合します。'*.safetensors' はルートのファイルのみ、'**/*.safetensors' はすべての階層のファイルに一致します。除外パターンは含めるパターンより優先されます。"
     },
     "cleanup": {
       "title": "インポートがキャンセルされました – ファイルをクリーンアップしますか？",
@@ -234,13 +236,15 @@
   },
   "selection": {
     "count": "{{count}} 個の項目を選択中",
-    "filesAndFolders": "{{files}} 個のファイル、{{folders}} 個のフォルダを選択中",
-    "filesFoldersAndLinks": "ファイル {{files}} 件、フォルダー {{folders}} 件、フォルダーへのリンク {{links}} 件を選択中",
+    "filesAndFolders": "{{files}}、{{folders}}を選択中",
+    "filesFoldersAndLinks": "{{files}}、{{folders}}、{{links}}を選択中",
     "files_one": "{{count}} ファイル",
     "files_other": "{{count}} ファイル",
     "folders_one": "{{count}} フォルダ",
     "folders_other": "{{count}} フォルダ",
-    "selected": "選択済み"
+    "selected": "選択済み",
+    "links_one": "フォルダーへのリンク {{count}} 件",
+    "links_other": "フォルダーへのリンク {{count}} 件"
   },
   "alerts": {
     "locationUnavailable": {
@@ -268,7 +272,9 @@
     "folderEmptyDescription": "ファイルをアップロードまたはフォルダを作成して開始します。",
     "noSearchResults": "検索に一致するファイルはありません",
     "noSearchResultsDescription": "\"{{searchText}}\" に一致するファイルまたはフォルダが見つかりませんでした。",
-    "noResultsSoFar": "今のところ一致はありません"
+    "noResultsSoFar": "今のところ一致はありません",
+    "folderMissing": "フォルダーが見つかりません",
+    "folderMissingDescription": "このアドレスにフォルダーはありません。ここにファイルをアップロードすると作成されます。"
   },
   "tooltips": {
     "viewFile": "このファイルを表示します。",
@@ -279,7 +285,7 @@
   },
   "pagination": {
     "loadMore": "さらに読み込む",
-    "loading": "読み込み中…",
+    "loading": "読み込み中\u2026",
     "moreAvailable": "追加あり"
   },
   "notes": {
@@ -383,11 +389,13 @@
       "cancelledMessage": "モデル \"{{modelName}}\" のインポートがキャンセルされました。",
       "started": "モデルのインポートを開始しました",
       "startedMessage": "モデル \"{{modelName}}\" のインポートが正常に開始されました。",
-      "startedMessageFiltered": "Model \"{{modelName}}\" import started: {{selectedFiles}} of {{totalFiles}} files selected.",
+      "startedMessageFiltered": "モデル「{{modelName}}」のインポートを開始しました: {{totalFiles}} 件中 {{selectedFiles}} 件のファイルを選択。",
       "startFailed": "モデルのインポートの開始に失敗しました。",
       "cancelFailed": "キャンセルに失敗しました",
       "cancelFailedMessage": "インポートのキャンセルに失敗しました。",
-      "noLocations": "モデルをインポートできません - 利用可能なストレージの保存先がありません。"
+      "noLocations": "モデルをインポートできません - 利用可能なストレージの保存先がありません。",
+      "notCancelled": "何もキャンセルされませんでした",
+      "notCancelledMessage": "インポートはすでに終了していました。"
     },
     "connectionError": {
       "title": "接続エラー",

@@ -84,5 +84,6 @@
     "removeHelper": "Der gespeicherte Wert wird beim Speichern entfernt.",
     "remove": "Gespeicherten Token entfernen",
     "keep": "Gespeicherten Token behalten"
-  }
+  },
+  "loadFailed": "Einstellungen konnten nicht geladen werden"
 }

@@ -84,5 +84,6 @@
     "removeHelper": "保存后将删除已保存的值。",
     "remove": "删除已保存的 token",
     "keep": "保留已保存的 token"
-  }
+  },
+  "loadFailed": "无法加载设置"
 }

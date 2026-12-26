@@ -333,7 +333,8 @@ describe('Settings Routes', () => {
             endpoint: 'https://s3.amazonaws.com',
           },
         });
-        expect(response.statusCode).toBe(403);
+        // Not passed on: the far side refused the key, not S4 the request
+        expect(response.statusCode).toBe(502);
         const payload = JSON.parse(response.payload);
         expect(payload.error).toBe('InvalidAccessKeyId');
         expect(payload.message).toBe('The AWS Access Key Id you provided does not exist in our records.');
@@ -432,6 +433,7 @@ describe('Settings Routes', () => {
         expect(mockedAxios.get).toHaveBeenCalledWith('https://huggingface.co/api/whoami-v2?', {
           headers: { Authorization: 'Bearer valid-token' },
           proxy: false,
+          signal: expect.any(AbortSignal),
         });
       });
 
@@ -762,12 +764,12 @@ describe('Settings Routes', () => {
           method: 'POST',
           url: '/test-proxy',
           payload: {
-            httpProxy: '',
+            httpProxy: 'http://proxy.example.com:8080',
             httpsProxy: '',
             testUrl: 'http://nonexistent.example.com',
           },
         });
-        expect(response.statusCode).toBe(404);
+        expect(response.statusCode).toBe(502);
         const payload = JSON.parse(response.payload);
         expect(payload.error).toBe('AxiosError'); // from err.name
         expect(payload.message).toBe('Connection failed with status: 404 - Not Found');
@@ -785,7 +787,7 @@ describe('Settings Routes', () => {
           method: 'POST',
           url: '/test-proxy',
           payload: {
-            httpProxy: '',
+            httpProxy: 'http://proxy.example.com:8080',
             httpsProxy: '',
             testUrl: 'http://unreachable.example.com',
           },
@@ -803,7 +805,7 @@ describe('Settings Routes', () => {
           method: 'POST',
           url: '/test-proxy',
           payload: {
-            httpProxy: '',
+            httpProxy: 'http://proxy.example.com:8080',
             httpsProxy: '',
             testUrl: 'http://example.com',
           },
@@ -812,6 +814,48 @@ describe('Settings Routes', () => {
         const payload = JSON.parse(response.payload);
         expect(payload.error).toBe('Error');
         expect(payload.message).toBe('Some network issue');
+      });
+
+      it.each([
+        [401, 502, 'AxiosError'],
+        [403, 502, 'AxiosError'],
+        [407, 502, 'ProxyAuthenticationFailed'],
+      ])('does not pass on a %i of the far side as its own', async (status, own, error) => {
+        mockedAxios.get.mockRejectedValueOnce({ name: 'AxiosError', response: { status, statusText: 'No' } });
+        const response = await fastify.inject({
+          method: 'POST',
+          url: '/test-proxy',
+          payload: { httpProxy: 'http://proxy.example.com:8080', httpsProxy: '', testUrl: 'http://example.com' },
+        });
+        expect(response.statusCode).toBe(own);
+        expect(response.json().error).toBe(error);
+        expect(response.json().message).toContain(String(status));
+      });
+
+      it('does not say that a proxy passed when none is given', async () => {
+        mockedAxios.get.mockClear();
+        const response = await fastify.inject({
+          method: 'POST',
+          url: '/test-proxy',
+          payload: { httpProxy: '', httpsProxy: '', testUrl: 'http://example.com' },
+        });
+        expect(response.statusCode).toBe(400);
+        expect(response.json().error).toBe('ProxyNotSet');
+        expect(mockedAxios.get).not.toHaveBeenCalled();
+      });
+
+      it('gives up after 15 seconds without an answer', async () => {
+        const timeout = jest.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(AbortSignal.abort());
+        mockedAxios.get.mockRejectedValueOnce(new Error('canceled'));
+        const response = await fastify.inject({
+          method: 'POST',
+          url: '/test-proxy',
+          payload: { httpProxy: 'http://proxy.example.com:8080', httpsProxy: '', testUrl: 'http://example.com' },
+        });
+        expect(timeout).toHaveBeenCalledWith(15000);
+        expect(response.statusCode).toBe(504);
+        expect(response.json().message).toBe('No answer within 15 seconds');
+        timeout.mockRestore();
       });
     });
   });
