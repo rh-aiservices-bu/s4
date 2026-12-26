@@ -109,8 +109,17 @@ Upgrading from 0.4.x or 0.5.0: read
   deleted by the cleanup that follows a cancellation.
 - In the file list, Space, the arrow keys and ranges act on the row that has the focus, also after rows were added.
   Ctrl+A in a text field selects its text.
-- Focus stays on the page after a preview, a download, "Load more" and opening a folder, and moves to the next row
-  when the focused one disappears.
+- Focus stays on the page after a preview, a download, "Load more" and opening a folder. After a deletion, or when the
+  focused row disappears, it moves to the row or card now at that place, else to the one before.
+- "Delete" and "Copy to" take exactly the selected rows that are shown. Rows that have been deleted, are gone from a
+  reloaded list or are hidden by the filter or a search leave the selection.
+- Deleting keeps the pages that "Load more" has added.
+- Cmd+A selects the rows on a Mac. The user guide lists the keys that the file list really has.
+- A cancelled transfer no longer counts the files it did not copy as failed, in older records too.
+- Narrow screens: names on cards are no longer broken after a few characters, and the upload dialog shows the file name.
+  Japanese, Chinese and Korean table headers stay on one line, and "Watch" is in the status column of the transfers.
+- Too many login attempts are reported as such. The upload button of "Upload multiple files" and the file details
+  are translated.
 - A server that does not answer the first requests of a page is reported (after 20 seconds, for the lists of storage
   locations after 60), with "Try again".
 - The copy dialog shows the right percentage and number of skipped files after a lost connection, no longer says that

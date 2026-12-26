@@ -149,11 +149,7 @@ const Transfers: React.FunctionComponent = () => {
   const closeWatch = React.useCallback(() => setWatchJobId(null), []);
 
   const renderFilesCell = (job: TransferHistoryJob) => (
-    <Flex
-      alignItems={{ default: 'alignItemsCenter' }}
-      spaceItems={{ default: 'spaceItemsSm' }}
-      flexWrap={{ default: 'nowrap' }}
-    >
+    <Flex alignItems={{ default: 'alignItemsCenter' }} spaceItems={{ default: 'spaceItemsSm' }}>
       <FlexItem>
         {t('history.files.progress', { completed: job.progress.completedFiles, total: job.progress.totalFiles })}
       </FlexItem>
@@ -185,6 +181,14 @@ const Transfers: React.FunctionComponent = () => {
       </Td>
       <Td dataLabel={t('history.columns.status')} className="transfer-column">
         <Label color={STATUS_COLORS[job.status]}>{t(`history.status.${job.status}`)}</Label>
+        {/* Here and not in a last column, which a wide table scrolls out of view */}
+        {(job.status === 'queued' || job.status === 'active') && (
+          <div className="pf-v6-u-mt-sm">
+            <Button variant="secondary" size="sm" onClick={() => setWatchJobId(job.jobId)}>
+              {t('history.actions.watch')}
+            </Button>
+          </div>
+        )}
       </Td>
       <Td dataLabel={t('history.columns.files')} className="transfer-column">
         {renderFilesCell(job)}
@@ -194,13 +198,6 @@ const Transfers: React.FunctionComponent = () => {
       </Td>
       <Td dataLabel={t('history.columns.duration')} className="transfer-column">
         {formatDuration(job)}
-      </Td>
-      <Td isActionCell className="transfer-column align-right">
-        {(job.status === 'queued' || job.status === 'active') && (
-          <Button variant="secondary" onClick={() => setWatchJobId(job.jobId)}>
-            {t('history.actions.watch')}
-          </Button>
-        )}
       </Td>
     </Tr>
   );
@@ -320,7 +317,7 @@ const Transfers: React.FunctionComponent = () => {
           {loading ? (
             <div className="transfers-table">
               <ResponsiveTableWrapper ariaLabel={t('history.title')}>
-                <Table aria-label={t('history.title')} isStickyHeader>
+                <Table aria-label={t('history.title')} isStickyHeader variant="compact">
                   <Thead>
                     <Tr>
                       <Th width={15}>{t('history.columns.type')}</Th>
@@ -334,13 +331,12 @@ const Transfers: React.FunctionComponent = () => {
                       <Th width={10}>{t('history.columns.files')}</Th>
                       <Th width={15}>{t('history.columns.started')}</Th>
                       <Th width={10}>{t('history.columns.duration')}</Th>
-                      <Th width={10} screenReaderText={t('translation:common.labels.actions')} />
                     </Tr>
                   </Thead>
                   <Tbody>
                     {[1, 2, 3].map((i) => (
                       <Tr key={i}>
-                        {Array.from({ length: 8 }).map((_unused, columnIndex) => (
+                        {Array.from({ length: 7 }).map((_unused, columnIndex) => (
                           <Td key={columnIndex}>
                             <Skeleton width="60%" screenreaderText={t('translation:common.actions.loading')} />
                           </Td>
@@ -358,7 +354,7 @@ const Transfers: React.FunctionComponent = () => {
           ) : (
             <div className="transfers-table">
               <ResponsiveTableWrapper ariaLabel={t('history.title')}>
-                <Table aria-label={t('history.title')} isStickyHeader>
+                <Table aria-label={t('history.title')} isStickyHeader variant="compact">
                   <Thead>
                     <Tr>
                       <Th width={15}>{t('history.columns.type')}</Th>
@@ -372,7 +368,6 @@ const Transfers: React.FunctionComponent = () => {
                       <Th width={10}>{t('history.columns.files')}</Th>
                       <Th width={15}>{t('history.columns.started')}</Th>
                       <Th width={10}>{t('history.columns.duration')}</Th>
-                      <Th width={10} screenReaderText={t('translation:common.labels.actions')} />
                     </Tr>
                   </Thead>
                   <Tbody>{jobs.map(renderRow)}</Tbody>

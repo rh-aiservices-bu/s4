@@ -148,7 +148,7 @@ describe('Transfers', () => {
     const row = typeButton.closest('tr');
     expect(row).not.toBeNull();
     const cells = within(row!).getAllByRole('cell');
-    expect(cells).toHaveLength(8);
+    expect(cells).toHaveLength(7);
     expect(cells[5]).toHaveTextContent(new Date('2026-12-16T08:45:30.000Z').toLocaleString());
     expect(cells[5]).not.toHaveTextContent(new Date('2026-12-16T08:00:00.000Z').toLocaleString());
   });
