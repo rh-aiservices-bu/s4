@@ -36,15 +36,35 @@ export function getAuthMode(): AuthMode {
     return 'simple';
   }
 
-  // Warn if only one is set
-  if (username && !password) {
-    logger.warn('UI_USERNAME is set but UI_PASSWORD is not. Authentication is disabled.');
-  }
-  if (!username && password) {
-    logger.warn('UI_PASSWORD is set but UI_USERNAME is not. Authentication is disabled.');
-  }
-
   return 'none';
+}
+
+/**
+ * Whether the web UI's API asks for a login: with both credentials set, and always with DISABLE_AUTH=false,
+ * which then refuses every request for as long as no login is configured
+ */
+export function isLoginRequired(): boolean {
+  return isAuthEnabled() || process.env.DISABLE_AUTH?.trim().toLowerCase() === 'false';
+}
+
+/**
+ * What to say in the log at start about a login that is not, or not fully, configured
+ */
+export function getLoginProblem(): string | null {
+  if (isAuthEnabled()) return null;
+
+  const missing = ['UI_USERNAME', 'UI_PASSWORD'].filter((name) => !process.env[name]);
+  const names = missing.join(' and ');
+  const are = missing.length > 1 ? 'are' : 'is';
+
+  if (isLoginRequired()) {
+    return (
+      `No login is configured: ${names} ${are} not set, while DISABLE_AUTH=false (Helm: auth.enabled=true). ` +
+      `The web UI refuses every request. Add ${names} (Helm: to the Secret named in s3.existingSecret), or run ` +
+      'without login on purpose with auth.enabled=false (without Helm: remove DISABLE_AUTH).'
+    );
+  }
+  return missing.length === 1 ? `${names} is not set, so the web UI runs WITHOUT a login.` : null;
 }
 
 /**

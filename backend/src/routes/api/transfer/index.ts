@@ -13,6 +13,7 @@ import {
 } from '@aws-sdk/client-s3';
 import { Upload } from '@aws-sdk/lib-storage';
 import { getS3Config } from '../../../utils/config';
+import { CopyNotes, keptHeaders, newCopyNotes, readTags, writeTags } from '../../../utils/s3Copy';
 import {
   assertNoParentOfLink,
   assertNotBrokenLink,
@@ -627,6 +628,7 @@ async function transferS3ToS3(
   fileJob: TransferFileJob,
   onProgress: (loaded: number) => void,
   abortSignal: AbortSignal,
+  notes: CopyNotes,
   knownReplaced?: boolean,
 ): Promise<void> {
   // Memory profiling: Start of S3→S3 transfer
@@ -675,10 +677,22 @@ async function transferS3ToS3(
   // Memory profiling: Before upload
   logMemory(`[S3→S3] Before upload: ${fileName}`);
 
+  // Before anything is written: the source may change, and may be the destination itself
+  const tags = await readTags(sourceBucket, sourceKey, response, notes, abortSignal);
+  if (abortSignal.aborted) {
+    (response.Body as Readable).destroy?.();
+    abortSignal.throwIfAborted();
+  }
+
   // Upload to destination bucket using stream-through pattern
   const upload = new Upload({
     client: s3Client,
-    params: { Bucket: destBucket, Key: destKey, Body: response.Body as Readable },
+    params: {
+      Bucket: destBucket,
+      Key: destKey,
+      Body: response.Body as Readable,
+      ...keptHeaders(response, notes, sourceKey),
+    },
     ...multipartSettings(fileJob.size),
   });
 
@@ -701,6 +715,7 @@ async function transferS3ToS3(
     release();
   }
   await recordS3Write(fileJob, destBucket, destKey, replaced, etag);
+  await writeTags(destBucket, destKey, tags, notes, abortSignal);
 
   // Ensure 100% progress is reported at completion
   if (fileJob.size > lastReported) {
@@ -721,6 +736,7 @@ async function executeTransfer(
   conflictResolution: string,
   onProgress: (loaded: number) => void,
   abortSignal: AbortSignal,
+  notes: CopyNotes,
 ): Promise<void> {
   // Parse source and destination paths
   const [sourceType, sourceLoc, sourcePath] = parseTransferPath(fileJob.sourcePath);
@@ -762,7 +778,17 @@ async function executeTransfer(
   } else if (sourceType === 'local' && destType === 'local') {
     await transferLocalToLocal(sourceLoc, sourcePath, destLoc, finalDestPath, fileJob, onProgress, abortSignal);
   } else if (sourceType === 's3' && destType === 's3') {
-    await transferS3ToS3(sourceLoc, sourcePath, destLoc, finalDestPath, fileJob, onProgress, abortSignal, replaced);
+    await transferS3ToS3(
+      sourceLoc,
+      sourcePath,
+      destLoc,
+      finalDestPath,
+      fileJob,
+      onProgress,
+      abortSignal,
+      notes,
+      replaced,
+    );
   } else {
     throw new Error(`Unsupported transfer combination: ${sourceType} → ${destType}`);
   }
@@ -1275,11 +1301,12 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       }
 
       // Queue job
+      const notes = newCopyNotes();
       const jobId = transferQueue.queueJob(
         'cross-storage',
         transferJobs,
         async (fileJob, onProgress, abortSignal) => {
-          await executeTransfer(fileJob, source, destination, conflictResolution, onProgress, abortSignal).catch(
+          await executeTransfer(fileJob, source, destination, conflictResolution, onProgress, abortSignal, notes).catch(
             explainLongName(fileJob.destinationPath),
           );
         },

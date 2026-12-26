@@ -40,6 +40,7 @@ import { checkRateLimit, getRateLimitResetTime } from '../../../utils/rateLimit'
 import { HttpStatus } from '../../../utils/httpStatus';
 import { sanitizeErrorForLogging } from '../../../utils/errorLogging';
 import { asConfigured } from '../../../utils/locationPaths';
+import { isLoginRequired } from '../../../utils/authConfig';
 import { attachmentDisposition } from '../../../utils/sanitization';
 import { formatBytes } from '../../../utils/formatting';
 import { discardBody } from '../../../utils/streamHelpers';
@@ -268,7 +269,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       })),
       directoryChecks,
       authentication: {
-        disabled: process.env.DISABLE_AUTH !== 'false',
+        disabled: !isLoginRequired(),
         user: req.user
           ? {
               id: req.user.id,
@@ -644,10 +645,13 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     } catch (error: any) {
       // Tells a client that there is nothing left to delete, unlike a location that cannot be reached
       if (error instanceof NotFoundError || leadsNowhere(error)) {
-        const reachable = await validatePath(locationId).then(
-          () => true,
-          () => false,
-        );
+        // Reachable, and still a folder: a location that became a file has not lost just this entry
+        const reachable = await validatePath(locationId)
+          .then((root) => fs.stat(root))
+          .then(
+            (stats) => stats.isDirectory(),
+            () => false,
+          );
         if (reachable) {
           return reply
             .code(HttpStatus.NOT_FOUND)

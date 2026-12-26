@@ -14,6 +14,7 @@
     "passwordRequired": "Passwort ist erforderlich"
   },
   "errors": {
+    "notConfigured": "Auf diesem Server ist keine Anmeldung eingerichtet, daher kann sich niemand anmelden. Die Administration muss UI_USERNAME und UI_PASSWORD setzen oder die Authentifizierung abschalten (Helm: auth.enabled=false).",
     "invalidCredentials": "Ungültiger Benutzername oder Passwort",
     "sessionExpired": "Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an.",
     "connectionError": "Verbindung zum Server nicht möglich",

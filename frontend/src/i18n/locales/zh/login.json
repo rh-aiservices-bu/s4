@@ -14,6 +14,7 @@
     "passwordRequired": "密码为必填项"
   },
   "errors": {
+    "notConfigured": "此服务器未配置登录，因此任何人都无法登录。管理员需要设置 UI_USERNAME 和 UI_PASSWORD，或关闭身份验证（Helm：auth.enabled=false）。",
     "invalidCredentials": "用户名或密码无效",
     "sessionExpired": "您的会话已过期。请重新登录。",
     "connectionError": "无法连接到服务器",

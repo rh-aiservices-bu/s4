@@ -10,7 +10,7 @@ import { FastifySSEPlugin } from 'fastify-sse-v2';
 import { FastifyInstance } from 'fastify/types/instance';
 import type { FastifyReply } from 'fastify';
 import { authenticateUser } from './plugins/auth';
-import { isProtectedRoute, isPublicRoute } from './utils/authConfig';
+import { getLoginProblem, isProtectedRoute, isPublicRoute } from './utils/authConfig';
 import { transferQueue } from './utils/transferQueue';
 import { apiNotFound } from './utils/apiNotFound';
 import { attachTransferHistoryRecorder } from './utils/transferHistoryStore';
@@ -65,12 +65,17 @@ function isApiPath(url: string): boolean {
 
 // eslint-disable-next-line @typescript-eslint/explicit-module-boundary-types
 export const initializeApp = async (fastify: FastifyInstance, opts: any): Promise<void> => {
-  if (!fs.existsSync(LOG_DIR)) {
-    fastify.log.info(`${LOG_DIR} does not exist. Creating`);
-    fs.mkdirSync(LOG_DIR);
-    const accessLogPath = path.join(LOG_DIR, 'access.log');
-    fs.writeFileSync(accessLogPath, '', { flag: 'w' });
-    fastify.log.info(`Created empty access.log file at ${accessLogPath}`);
+  const loginProblem = getLoginProblem();
+  if (loginProblem) {
+    fastify.log.warn(loginProblem);
+  }
+
+  // The access log is not worth stopping for, as on a read-only root file system without a volume there
+  try {
+    fs.mkdirSync(LOG_DIR, { recursive: true });
+    fs.accessSync(LOG_DIR, fs.constants.W_OK);
+  } catch (err) {
+    fastify.log.warn({ err }, `${LOG_DIR} cannot be written: no access log is kept`);
   }
 
   fastify.register(fastifySensible);

@@ -646,6 +646,16 @@ describe('symbolic links in local storage', () => {
     expect(response.json().gone).toBeUndefined();
   });
 
+  it('does not say that an item is gone when the folder of the location has become a file', async () => {
+    fs.rmSync(data, { recursive: true });
+    fs.writeFileSync(data, 'not a folder');
+
+    const response = await remove('file.txt');
+
+    expect(response.statusCode).toBeGreaterThanOrEqual(400);
+    expect(response.json().gone).toBeUndefined();
+  });
+
   describe.each(['s3', 'local'] as const)('transfer from %s onto a link that stays inside', (from) => {
     // Two snapshots name the same blob, as in a Hugging Face cache
     const prepare = () => {

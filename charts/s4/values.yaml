@@ -34,7 +34,8 @@ s3:
   secretAccessKey: 's4secret'
   # -- Use existing secret for S3 credentials
   # If set, s3.accessKeyId and s3.secretAccessKey are ignored
-  # Secret must contain AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY keys
+  # Secret must contain AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY keys, and, with auth.enabled,
+  # UI_USERNAME and UI_PASSWORD (optionally JWT_SECRET)
   existingSecret: ''
 
 # -- Name of a bucket to create after install (empty = disabled)
@@ -42,7 +43,8 @@ initialBucket: ''
 
 # Authentication configuration (optional)
 auth:
-  # -- Enable UI authentication
+  # -- Enable UI authentication. With s3.existingSecret, that secret has to hold UI_USERNAME and UI_PASSWORD:
+  # without them the web UI refuses every request. false runs the web UI without a login
   enabled: true
   # -- Username for UI login (stored in secret)
   username: ''
