@@ -1078,13 +1078,14 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     const tokenHost = new URL(sourcePath).host;
 
     // Recursive function to follow redirects
-    const makeRequest = (
+    // async, so that whatever it throws, also on a redirect, fails the file and nothing else
+    const makeRequest = async (
       currentUrl: string,
       redirectCount = 0,
     ): Promise<{ stream: Readable; contentLength: number }> => {
       // Prevent infinite redirect loops
       if (redirectCount > 10) {
-        return Promise.reject(new Error('Too many redirects (max 10)'));
+        throw new Error('Too many redirects (max 10)');
       }
 
       const url = new URL(currentUrl);
@@ -1100,6 +1101,10 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         headers:
           hfToken && url.protocol === 'https:' && url.host === tokenHost ? { Authorization: `Bearer ${hfToken}` } : {},
         signal: abortSignal, // Add abort signal to cancel HTTP request
+        // A connection of its own, closed after use. One from Node's shared agent can carry the
+        // short idle limit that the server's keep-alive header set, with a listener of an earlier
+        // request that closes it: the download would end after a few seconds without traffic
+        agent: false,
       };
 
       // Add proxy agent if configured. Decided per request, as redirects change the host
@@ -1128,11 +1133,17 @@ export default async (fastify: FastifyInstance): Promise<void> => {
               return;
             }
 
-            // Consume redirect response body to free memory
-            res.resume();
+            // Its body is of no use, and the connection is not used again
+            res.destroy();
 
             // Resolve relative URLs against current URL (e.g., '/api/cache/file')
-            const redirectUrl = new URL(location, currentUrl);
+            let redirectUrl: URL;
+            try {
+              redirectUrl = new URL(location, currentUrl);
+            } catch {
+              reject(new Error(`Redirect response with an invalid Location header (${statusCode})`));
+              return;
+            }
 
             // Follow redirect recursively
             makeRequest(redirectUrl.href, redirectCount + 1)
@@ -1151,6 +1162,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
           }
 
           // Handle errors (non-200, non-redirect)
+          res.destroy();
           reject(new Error(`HTTP request failed: ${statusCode} ${res.statusMessage || 'Unknown error'}`));
         });
 

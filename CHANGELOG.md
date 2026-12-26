@@ -105,6 +105,10 @@ Upgrading from 0.4.x or 0.5.0: read
   Without an answer to the questions before the download, it fails after 15 seconds.
 - Importing a protected Hugging Face model without a valid token no longer logs you out: the API answers `403` instead
   of `401`.
+- A Hugging Face import without a proxy no longer breaks off a download after a few seconds without data, as with a
+  file that is slow to start, a pause in the middle of one, or slow storage.
+- A redirect to an invalid address during a Hugging Face import no longer stops the server, with every running
+  transfer: that file fails.
 - Cancelling a copy or an import that had just ended no longer reports it as cancelled, and its files can no longer be
   deleted by the cleanup that follows a cancellation.
 - In the file list, Space, the arrow keys and ranges act on the row that has the focus, also after rows were added.
