@@ -441,10 +441,7 @@ describe('TransferProgress', () => {
       }),
     );
 
-    expect(notifySuccess).toHaveBeenCalledWith(
-      'Transfer completed',
-      'Nothing was copied: 2 file(s) already existed',
-    );
+    expect(notifySuccess).toHaveBeenCalledWith('Transfer completed', 'Nothing was copied: 2 file(s) already existed');
     expect(screen.getAllByText('Skipped')).toHaveLength(2);
   });
 

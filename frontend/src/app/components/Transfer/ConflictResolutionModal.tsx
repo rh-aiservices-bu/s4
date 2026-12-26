@@ -107,9 +107,7 @@ export const ConflictResolutionModal: React.FC<ConflictResolutionModalProps> = (
         <div className="conflict-summary">
           <h5>{t('conflicts.summary.title')}</h5>
           <p>• {t('conflicts.summary.autoCopy', { count: nonConflictingFiles.length })}</p>
-          <p>
-            • {t(`conflicts.summary.${resolution}`, { count: conflictingFiles.length })}
-          </p>
+          <p>• {t(`conflicts.summary.${resolution}`, { count: conflictingFiles.length })}</p>
           <p>
             •{' '}
             {t('conflicts.summary.total', {

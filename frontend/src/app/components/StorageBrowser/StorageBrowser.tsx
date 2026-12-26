@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { LocationFailures, hasFailures, locationFailures } from '@app/utils/locationFailures';
 import { base64Decode, base64Encode } from '@app/utils/encoding';
 import { serverError } from '@app/utils/serverReason';
-import { translatedServerError } from '@app/utils/serverMessage';
+import { serverErrorTitle } from '@app/utils/serverMessage';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -1307,7 +1307,7 @@ const StorageBrowser: React.FC = () => {
         if (controller.signal.aborted) return;
         console.error('Error uploading file', error);
         notifyWarning(
-          translatedServerError(error.response?.data)?.title || error.response?.data?.error || t('upload.failed'),
+          serverErrorTitle(error.response?.data) || t('upload.failed'),
           isUnreachable(error) ? t('upload.unreachable') : error.response?.data?.message || String(error),
         );
         resetSingleFileUploadPanel();
@@ -1626,7 +1626,7 @@ const StorageBrowser: React.FC = () => {
         console.error('Error uploading file', error);
         if (!isUnreachable(error)) {
           notifyWarning(
-            translatedServerError(error.response?.data)?.title || error.response?.data?.error || t('upload.failed'),
+            serverErrorTitle(error.response?.data) || t('upload.failed'),
             error.response?.data?.message || String(error),
           );
         } else if (!drop.isUnreachableSaid) {
@@ -1746,7 +1746,10 @@ const StorageBrowser: React.FC = () => {
     } catch (error: unknown) {
       console.error('Error deleting file', error);
       const err = error as { response?: { data?: { error?: string; message?: string } } };
-      notifyWarning(err.response?.data?.error || t('delete.file.failed'), err.response?.data?.message || String(error));
+      notifyWarning(
+        serverErrorTitle(err.response?.data) || t('delete.file.failed'),
+        err.response?.data?.message || String(error),
+      );
     } finally {
       if (dialog === deleteDialog.current) setIsDeletingFile(false);
     }
@@ -1831,7 +1834,7 @@ const StorageBrowser: React.FC = () => {
       console.error('Error deleting folder', error);
       const err = error as { response?: { data?: { error?: string; message?: string } } };
       notifyWarning(
-        err.response?.data?.error || t('delete.folder.failed'),
+        serverErrorTitle(err.response?.data) || t('delete.folder.failed'),
         err.response?.data?.message || String(error),
       );
     } finally {
@@ -1901,7 +1904,7 @@ const StorageBrowser: React.FC = () => {
           return;
         }
         notifyWarning(
-          err.response?.data?.error || t('createFolder.failed'),
+          serverErrorTitle(err.response?.data) || t('createFolder.failed'),
           err.response?.data?.message || String(error),
         );
       }

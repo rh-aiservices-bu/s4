@@ -217,6 +217,8 @@ body,
 
 /* As wide as the longest translation needs */
 .form-settings-submit {
+  align-self: flex-start;
+  justify-self: start;
   min-width: var(--s4-form-input-width);
   max-width: 100%;
   white-space: normal;
@@ -426,37 +428,40 @@ body,
 }
 
 /* Page size selector */
-.page-size-select {
-  /* Room for the longest page size beside the arrow */
-  width: 6.5rem;
+.pf-v6-c-form-control.page-size-select {
+  /* Room for the longest choice, such as "100 per page" in any language, beside the arrow */
+  width: auto;
+  min-width: 6.5rem;
+}
+.pf-v6-c-form-control.page-size-select > select {
+  field-sizing: content;
+  min-width: 6.5rem;
 }
 
 /* ===== LONG TEXT ===== */
 
-/* Names without a place to break them must not push the size, date and buttons out of view */
-.s4-wrap-anywhere,
-.pf-v6-c-card__title-text,
-.pf-v6-c-card__body,
-.pf-v6-c-breadcrumb__item,
-.pf-v6-c-modal-box__title-text,
-.pf-v6-c-modal-box__body,
-.pf-v6-c-alert__title,
-.pf-v6-c-alert__description {
+/* Names without a place to break them must not push the size, date and buttons out of view. The doubled
+   classes outweigh PatternFly's own rules, whose style sheets load after this one */
+.pf-v6-c-table__td.s4-wrap-anywhere,
+.pf-v6-c-card__title .pf-v6-c-card__title-text,
+.pf-v6-c-card .pf-v6-c-card__body,
+.pf-v6-c-breadcrumb .pf-v6-c-breadcrumb__item,
+.pf-v6-c-modal-box .pf-v6-c-modal-box__title-text,
+.pf-v6-c-modal-box .pf-v6-c-modal-box__body,
+.pf-v6-c-alert .pf-v6-c-alert__title,
+.pf-v6-c-alert .pf-v6-c-alert__description {
   overflow-wrap: anywhere;
 }
 
-.s4-wrap-anywhere .pf-v6-c-button,
-.s4-mobile-card-title-button,
-.breadcrumb-button,
-.pf-v6-c-modal-box__title-text,
-.pf-v6-c-table thead th,
-.pf-v6-c-table thead .pf-v6-c-table__text {
+.s4-wrap-anywhere .pf-v6-c-button.pf-m-link,
+.pf-v6-c-button.s4-mobile-card-title-button,
+.pf-v6-c-button.breadcrumb-button,
+.pf-v6-c-modal-box .pf-v6-c-modal-box__title-text,
+.pf-v6-c-table thead.pf-v6-c-table__thead th,
+.pf-v6-c-table thead.pf-v6-c-table__thead .pf-v6-c-table__text {
+  overflow: visible;
   white-space: normal;
   text-align: start;
-}
-
-.pf-v6-c-table thead th.align-right {
-  text-align: right;
 }
 
 /* ===== ACCESSIBILITY ===== */

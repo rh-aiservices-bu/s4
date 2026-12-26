@@ -17,3 +17,7 @@ export const translatedServerError = (body?: ServerErrorBody): { title?: string;
   if (!code || !i18n.exists(`errors:server.${code}.message`)) return undefined;
   return { title: i18n.t(`errors:server.${code}.title`), message: i18n.t(`errors:server.${code}.message`) };
 };
+
+/** The title for a server error: its own, or else its code as the server names it */
+export const serverErrorTitle = (body?: ServerErrorBody): string | undefined =>
+  translatedServerError(body)?.title || body?.error;
