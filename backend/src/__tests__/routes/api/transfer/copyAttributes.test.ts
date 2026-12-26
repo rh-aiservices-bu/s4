@@ -185,6 +185,15 @@ describe.each([
     expect(first.headers).not.toHaveProperty('x-amz-meta-latin');
     expect(first.headers).not.toHaveProperty('x-amz-meta-tab');
   });
+
+  it.each(['0', '-1'])('makes no date of an Expires of "%s"', async (expires) => {
+    size = bytesOfObject;
+    sourceHeaders = { expires };
+
+    await copy();
+
+    expect(stored()[0].headers).not.toHaveProperty('expires');
+  });
 });
 
 describe('tags', () => {

@@ -51,9 +51,12 @@ it.each([
   expect((await getLastAccessLogEntry())[0].path).toBe(url);
 });
 
-it.each(['{"id":"s4","last_act', 'null', '7'])('answers as for no entry when the last line is %s', async (line) => {
-  logAccess(request('/a'));
-  fs.appendFileSync(log(), line);
+it.each(['{"id":"s4","last_act', 'null', '7', '[]'])(
+  'answers as for no entry when the last line is %s',
+  async (line) => {
+    logAccess(request('/a'));
+    fs.appendFileSync(log(), line);
 
-  expect(await getLastAccessLogEntry()).toEqual([expect.objectContaining({ execution_state: 'alive' })]);
-});
+    expect(await getLastAccessLogEntry()).toEqual([expect.objectContaining({ execution_state: 'alive' })]);
+  },
+);

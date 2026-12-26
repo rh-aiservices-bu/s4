@@ -322,6 +322,17 @@ export const updateS3Config = (
   initializeClients();
 };
 
+// For requests about tags: one attempt, and no retry state or connections shared with the transfers
+let tagging: { of: S3Client; client: S3Client } | undefined;
+
+const getTaggingClient = (): S3Client => {
+  if (tagging?.of !== s3Client) {
+    const client = initializeS3Client(createRequestHandler(), { maxAttempts: 1, retryMode: 'standard' });
+    tagging = { of: s3Client, client };
+  }
+  return tagging.client;
+};
+
 /**
  * Get current S3 configuration settings
  *
@@ -347,17 +358,6 @@ export const updateS3Config = (
  * const response = await config.s3Client.send(new ListBucketsCommand({}));
  * ```
  */
-// For requests about tags: one attempt, and no retry state or connections shared with the transfers
-let tagging: { of: S3Client; client: S3Client } | undefined;
-
-const getTaggingClient = (): S3Client => {
-  if (tagging?.of !== s3Client) {
-    const client = initializeS3Client(createRequestHandler(), { maxAttempts: 1, retryMode: 'standard' });
-    tagging = { of: s3Client, client };
-  }
-  return tagging.client;
-};
-
 export const getS3Config = (): any => {
   return {
     accessKeyId,
