@@ -440,7 +440,7 @@ mkdir recovered &&
   bash recover.sh recovered/buckets
 ```
 
-The script takes up to about a second per object, needs room in `TMPDIR` for your largest multipart object, ends with a count and exits with an error if anything failed. It recovers object names and the latest content, but not metadata, content types, tags, versioning and other bucket settings, notification rules or users. Older versions are not uploaded; their content is in the `_%3A<version>_<name>` files under `recovered/buckets/<bucket>/<name>/`.
+The script takes up to about a second per object, needs room in `TMPDIR` for your largest multipart object, ends with a count and exits with an error if anything failed. It recovers object names and the latest content, but not metadata, content types, tags, versioning and other bucket settings, notification rules or users. Older versions are not uploaded; their content is in the `_%3A<version>_<name>` files under `recovered/buckets/<bucket>/<name>/`. Do not enable versioning on buckets of the built-in storage: after a restart, new versions can replace older ones without an error, and removing a delete marker may bring back an older version than the latest.
 
 ## Networking
 

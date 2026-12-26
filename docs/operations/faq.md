@@ -43,7 +43,8 @@ S4 supports core S3 operations:
 
 ### Does S4 replace MinIO or Ceph?
 
-No. S4 is a lightweight solution for specific use cases. For production object storage with features like versioning, lifecycle policies, replication, and multi-tenancy, use MinIO or full Ceph deployment.
+No. S4 is a lightweight solution for specific use cases. For production object storage with features like versioning, lifecycle policies, replication, and multi-tenancy, use MinIO or full Ceph deployment. Do not enable versioning on buckets of the built-in storage: see
+[S3 versioning](#does-s4-support-s3-versioning).
 
 ## Deployment Questions
 
@@ -239,7 +240,8 @@ kubectl rollout restart deployment/s4
 
 ### Does S4 support S3 versioning?
 
-No. S4 uses Ceph RGW with SQLite backend which doesn't support S3 versioning.
+No. Do not enable versioning on buckets of the built-in storage: after a restart, new versions can replace older ones
+without an error, and removing a delete marker may bring back an older version than the latest.
 
 ### Does S4 support S3 lifecycle policies?
 
