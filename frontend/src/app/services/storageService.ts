@@ -234,6 +234,8 @@ const FOLDER_MARKER = '.s3keep';
 const isFolderMarker = (object: { Key: string; Size?: number }) =>
   object.Size === 0 && object.Key.split('/').pop() === FOLDER_MARKER;
 
+const isUnauthorized = (error: unknown) => (error as { response?: { status?: number } }).response?.status === 401;
+
 /**
  * Unified Storage Service
  *
@@ -300,8 +302,9 @@ class StorageService {
     try {
       response = await apiClient.get(`/buckets`);
     } catch (error) {
-      // An answer to a question asked before the cache was cleared says nothing about now: ask again
-      if (generation !== this.generation) return this.loadS3Locations();
+      // An answer to a question asked before the cache was cleared says nothing about now: ask again.
+      // Not after a 401: it ends the session, which clears the cache, and asking again would never stop
+      if (generation !== this.generation && !isUnauthorized(error)) return this.loadS3Locations();
       if ((error as { code?: string }).code === 'ECONNABORTED') {
         const failed = Promise.reject(error);
         failed.catch(() => undefined);
@@ -330,7 +333,7 @@ class StorageService {
     try {
       response = await apiClient.get(`/local/locations`);
     } catch (error) {
-      if (generation !== this.generation) return this.loadLocalLocations();
+      if (generation !== this.generation && !isUnauthorized(error)) return this.loadLocalLocations();
       throw error;
     }
     if (generation !== this.generation) return this.loadLocalLocations();

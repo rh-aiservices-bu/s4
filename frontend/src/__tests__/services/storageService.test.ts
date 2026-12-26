@@ -635,5 +635,21 @@ describe('StorageService', () => {
       expect((await old).s3Status.success).toBe(true);
       expect(await names()).toEqual(['new']);
     });
+
+    it('is not asked again when the session has expired, which clears the cache itself', async () => {
+      storageService.clearLocations();
+      mockedApiClient.get.mockReset();
+      mockedApiClient.get.mockImplementation((url: string) => {
+        // Ends the test instead of running on for good
+        if (mockedApiClient.get.mock.calls.length > 20) return Promise.resolve({ data: { buckets: [], locations: [] } });
+        storageService.clearLocations();
+        return Promise.reject(Object.assign(new Error(url), { response: { status: 401 } }));
+      });
+
+      const { s3Status, localStatus } = await storageService.getLocations();
+
+      expect([s3Status.success, localStatus.success]).toEqual([false, false]);
+      expect(mockedApiClient.get).toHaveBeenCalledTimes(2);
+    });
   });
 });
