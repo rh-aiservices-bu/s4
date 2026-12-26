@@ -18,8 +18,9 @@ interface GitHubRepoCache {
 }
 
 let cache: GitHubRepoCache | null = null;
-// In a closed network GitHub is never reached: ask again no sooner than the cache would, and warn once
-let failedAt = 0;
+// In a closed network GitHub is never reached: ask again no sooner than the cache would, unless the way out has been
+// changed in the meantime, and warn once
+let failure: { at: number; proxy: string } | null = null;
 let isFailureLogged = false;
 
 /** What is answered while GitHub has never been reached. Not an error: the counts are decoration */
@@ -35,12 +36,12 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       });
     }
 
-    if (!cache && failedAt && Date.now() - failedAt < CACHE_TTL_MS) {
+    const { httpsProxy } = proxiesFor(GITHUB_REPO_URL, getProxyConfig());
+    if (!cache && failure && failure.proxy === httpsProxy && Date.now() - failure.at < CACHE_TTL_MS) {
       return reply.send(unknownCounts);
     }
 
     try {
-      const { httpsProxy } = proxiesFor(GITHUB_REPO_URL, getProxyConfig());
       const axiosOptions: AxiosRequestConfig = {
         headers: {
           Accept: 'application/vnd.github.v3+json',
@@ -56,7 +57,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
 
       const response = await axios.get(GITHUB_REPO_URL, axiosOptions);
 
-      failedAt = 0;
+      failure = null;
       isFailureLogged = false;
       cache = {
         stargazers_count: response.data.stargazers_count,
@@ -82,7 +83,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         });
       }
 
-      failedAt = Date.now();
+      failure = { at: Date.now(), proxy: httpsProxy };
       return reply.send(unknownCounts);
     }
   });
