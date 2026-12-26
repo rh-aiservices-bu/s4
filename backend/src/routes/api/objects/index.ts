@@ -4,6 +4,7 @@ import {
   DeleteObjectTaggingCommand,
   GetObjectCommand,
   GetObjectTaggingCommand,
+  HeadBucketCommand,
   HeadObjectCommand,
   ListObjectsV2Command,
   PutObjectCommand,
@@ -1078,13 +1079,14 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     const tokenHost = new URL(sourcePath).host;
 
     // Recursive function to follow redirects
-    const makeRequest = (
+    // async, so that whatever it throws, also on a redirect, fails the file and nothing else
+    const makeRequest = async (
       currentUrl: string,
       redirectCount = 0,
     ): Promise<{ stream: Readable; contentLength: number }> => {
       // Prevent infinite redirect loops
       if (redirectCount > 10) {
-        return Promise.reject(new Error('Too many redirects (max 10)'));
+        throw new Error('Too many redirects (max 10)');
       }
 
       const url = new URL(currentUrl);
@@ -1100,6 +1102,10 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         headers:
           hfToken && url.protocol === 'https:' && url.host === tokenHost ? { Authorization: `Bearer ${hfToken}` } : {},
         signal: abortSignal, // Add abort signal to cancel HTTP request
+        // A connection of its own, closed after use. One from Node's shared agent can carry the
+        // short idle limit that the server's keep-alive header set, with a listener of an earlier
+        // request that closes it: the download would end after a few seconds without traffic
+        agent: false,
       };
 
       // Add proxy agent if configured. Decided per request, as redirects change the host
@@ -1128,11 +1134,17 @@ export default async (fastify: FastifyInstance): Promise<void> => {
               return;
             }
 
-            // Consume redirect response body to free memory
-            res.resume();
+            // Its body is of no use, and the connection is not used again
+            res.destroy();
 
             // Resolve relative URLs against current URL (e.g., '/api/cache/file')
-            const redirectUrl = new URL(location, currentUrl);
+            let redirectUrl: URL;
+            try {
+              redirectUrl = new URL(location, currentUrl);
+            } catch {
+              reject(new Error(`Redirect response with an invalid Location header (${statusCode})`));
+              return;
+            }
 
             // Follow redirect recursively
             makeRequest(redirectUrl.href, redirectCount + 1)
@@ -1151,6 +1163,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
           }
 
           // Handle errors (non-200, non-redirect)
+          res.destroy();
           reject(new Error(`HTTP request failed: ${statusCode} ${res.statusMessage || 'Unknown error'}`));
         });
 
@@ -1372,6 +1385,20 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         }
       }
 
+      // Found out here: each file would fail with no more than "UnknownError"
+      if (destinationType === 's3') {
+        try {
+          await getS3Config().s3Client.send(new HeadBucketCommand({ Bucket: bucketName }));
+        } catch (error: any) {
+          // Anything else is left to the transfer, which may still be allowed to write
+          if (error?.$metadata?.httpStatusCode === HttpStatus.NOT_FOUND) {
+            return reply
+              .code(HttpStatus.NOT_FOUND)
+              .send({ error: 'NoSuchBucket', message: 'The bucket does not exist' });
+          }
+        }
+      }
+
       // Fetch model info from HuggingFace
       let modelInfo: any;
       const modelInfoLimit = AbortSignal.timeout(CONNECTION_TEST_TIMEOUT_MS);
@@ -1399,9 +1426,30 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         const refused = describeCertificateError(error);
         if (refused) return reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send(refused);
         if (modelInfoLimit.aborted) return reply.code(504).send(connectionTimedOut);
+        // A private model. The `error` field tells Hugging Face's answer from a proxy's page
+        const status = error.response?.status;
+        if (
+          (status === HttpStatus.UNAUTHORIZED || status === HttpStatus.FORBIDDEN) &&
+          typeof error.response.data?.error === 'string'
+        ) {
+          // Not a 401, which would end the user's session with S4
+          return reply.code(HttpStatus.FORBIDDEN).send({
+            error: 'HuggingFaceAccessDenied',
+            message:
+              'Hugging Face refused access to this model. A private model needs a HuggingFace token that may read it, ' +
+              'and a model that does not exist can be answered the same way.',
+          });
+        }
         return reply.code(testFailureStatus(error.response?.status || 500)).send({
           error: error.response?.data?.error || 'HuggingFace API error',
           message: error.response?.data?.error || 'Error fetching model info from HuggingFace',
+        });
+      }
+
+      if (!Array.isArray(modelInfo.data?.siblings)) {
+        return reply.code(HttpStatus.BAD_GATEWAY).send({
+          error: 'HuggingFace API error',
+          message: 'The answer about the model has no list of files',
         });
       }
 

@@ -21,7 +21,7 @@ function normalizePathPrefix(prefix: string | undefined): string {
 }
 
 const portValue = process.env.PORT || process.env.BACKEND_PORT;
-export const PORT = portValue ? Number(portValue) : 8080;
+export const PORT = portValue ? Number(portValue) : 5000;
 // Nothing else is safe to listen on: the web page would be nowhere that anyone looks
 export const PORT_PROBLEM =
   Number.isInteger(PORT) && PORT >= 1 && PORT <= 65535
