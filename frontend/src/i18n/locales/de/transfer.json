@@ -43,7 +43,7 @@
       "overwrite": "Überschreiben",
       "overwriteDescription": "Bestehende Dateien durch Quelldateien ersetzen",
       "rename": "Umbenennen",
-      "renameDescription": "Quelldateien mit neuen Namen kopieren (z. B. datei.txt -> datei (1).txt)"
+      "renameDescription": "Quelldateien mit neuen Namen kopieren (z.\u00a0B. datei.txt -> datei (1).txt)"
     },
     "fileList": {
       "title": "Konfligierende Dateien:",
@@ -68,7 +68,8 @@
       "error": "Fehler",
       "complete": "Abgeschlossen",
       "queued": "In Warteschlange",
-      "transferring": "Wird übertragen"
+      "transferring": "Wird übertragen",
+      "unknown": "Unbekannt"
     },
     "errorAlert": "Übertragungsfehler",
     "noTransfers": {
@@ -92,7 +93,19 @@
         "title": "Übertragung abgebrochen",
         "message": "Die Dateiübertragung wurde abgebrochen"
       },
-      "cancelError": "Übertragung konnte nicht abgebrochen werden"
+      "cancelError": "Übertragung konnte nicht abgebrochen werden",
+      "notCancelled": {
+        "title": "Nichts wurde abgebrochen",
+        "message": "Die Übertragung lief nicht mehr"
+      }
+    },
+    "reconnecting": {
+      "title": "Verbindung zur Übertragung verloren",
+      "message": "Die Anzeige ist möglicherweise veraltet. Der Server wird erneut gefragt\u2026"
+    },
+    "unknown": {
+      "title": "Status der Übertragung unbekannt",
+      "message": "Der Server kennt diese Übertragung nicht mehr. Prüfen Sie am Ziel, welche Dateien angekommen sind."
     }
   },
   "skippedLinks": {
@@ -152,46 +165,54 @@
     "downloadProgress": "Fortschritt des Downloads"
   },
   "history": {
-    "title": "Transfer History",
-    "description": "Past and running transfers. Queue-backed imports and copies only.",
-    "refresh": "Refresh",
-    "loadError": "Failed to load transfer history",
+    "title": "Übertragungsverlauf",
+    "description": "Frühere und laufende Übertragungen. Nur Importe und Kopien aus der Warteschlange.",
+    "refresh": "Aktualisieren",
+    "loadError": "Der Übertragungsverlauf konnte nicht geladen werden",
     "emptyState": {
-      "title": "No transfers yet",
-      "description": "Transfers you start from the Storage Browser will appear here."
+      "title": "Noch keine Übertragungen",
+      "description": "Im Speicherbrowser gestartete Übertragungen erscheinen hier."
     },
     "columns": {
-      "type": "Type",
-      "source": "Source",
-      "destination": "Destination",
+      "type": "Typ",
+      "source": "Quelle",
+      "destination": "Ziel",
       "status": "Status",
-      "files": "Files",
-      "started": "Started",
-      "duration": "Duration",
-      "actions": "Actions"
+      "files": "Dateien",
+      "started": "Gestartet",
+      "duration": "Dauer",
+      "actions": "Aktionen"
     },
     "status": {
-      "queued": "Queued",
-      "active": "Running",
-      "completed": "Completed",
-      "failed": "Failed",
-      "cancelled": "Cancelled"
+      "queued": "In Warteschlange",
+      "active": "Läuft",
+      "completed": "Abgeschlossen",
+      "failed": "Fehlgeschlagen",
+      "cancelled": "Abgebrochen"
     },
     "actions": {
-      "watch": "Watch",
+      "watch": "Verfolgen",
       "details": "Details"
     },
     "detail": {
-      "title": "Transfer {{jobId}}",
-      "metadata": "Request",
-      "error": "Transfer error",
-      "errorsTitle": "File errors",
-      "noErrors": "No file errors were recorded.",
-      "loading": "Loading transfer details…"
+      "title": "Übertragung {{jobId}}",
+      "metadata": "Auftrag",
+      "error": "Übertragungsfehler",
+      "errorsTitle": "Dateifehler",
+      "noErrors": "Es wurden keine Dateifehler aufgezeichnet.",
+      "loading": "Details der Übertragung werden geladen\u2026"
     },
     "files": {
       "progress": "{{completed}}/{{total}}",
-      "failed": "{{count}} failed"
+      "failed": "{{count}} fehlgeschlagen"
+    },
+    "retry": "Erneut versuchen",
+    "type": {
+      "cross-storage": "Kopie",
+      "huggingface": "Hugging-Face-Import",
+      "s3-upload": "S3-Upload",
+      "s3-download": "S3-Download",
+      "local-upload": "Lokaler Upload"
     }
   }
 }

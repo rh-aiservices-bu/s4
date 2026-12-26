@@ -38,6 +38,7 @@ import { validateFileType } from '../../../utils/fileValidation';
 import { checkQuota, updateQuota, rememberCounted, releaseCounted } from '../../../utils/quotaManager';
 import { checkRateLimit, getRateLimitResetTime } from '../../../utils/rateLimit';
 import { HttpStatus } from '../../../utils/httpStatus';
+import { sanitizeErrorForLogging } from '../../../utils/errorLogging';
 import { asConfigured } from '../../../utils/locationPaths';
 import { attachmentDisposition } from '../../../utils/sanitization';
 import { formatBytes } from '../../../utils/formatting';
@@ -48,7 +49,36 @@ import { LocalStorageParams, LocalQueryParams } from '../../../types';
 /**
  * Error handler for local storage operations
  */
+// What the file system refuses is answered without its message, which holds paths of the server
+const fileSystemRefusals: Record<string, { status: number; error: string; message: string }> = {
+  EROFS: { status: 403, error: 'ReadOnlyLocation', message: 'This storage location is read-only' },
+  EACCES: {
+    status: 403,
+    error: 'Permission Denied',
+    message: 'The server has no permission to do this: check the permissions of the storage location',
+  },
+  ENOSPC: { status: HttpStatus.INSUFFICIENT_STORAGE, error: 'Insufficient Storage', message: 'Disk full' },
+};
+fileSystemRefusals.EPERM = fileSystemRefusals.EACCES;
+fileSystemRefusals.EDQUOT = fileSystemRefusals.ENOSPC;
+
+/** The code of the refusal, also for an error that localStorage has wrapped in one of its own */
+const refusalCode = (error: any): string | undefined => {
+  if (error instanceof PermissionError) return 'EACCES';
+  if (error instanceof StorageError && !(error instanceof BadRequestError || error instanceof ConflictError)) {
+    if (error.message === 'Disk full') return 'ENOSPC';
+    return /^Failed to [^:]+: (EROFS|EACCES|EPERM|ENOSPC|EDQUOT)\b/.exec(error.message)?.[1];
+  }
+  return error.code;
+};
+
 function handleError(error: any, reply: FastifyReply) {
+  const refusal = fileSystemRefusals[refusalCode(error) ?? ''];
+  if (refusal) {
+    const { status, ...body } = refusal;
+    reply.log.warn(sanitizeErrorForLogging(error), body.message);
+    return reply.code(status).send(body);
+  }
   if (typeof error.message === 'string') {
     error.message = asConfigured(error.message);
   }
@@ -67,23 +97,12 @@ function handleError(error: any, reply: FastifyReply) {
   if (error instanceof NotFoundError) {
     return reply.code(HttpStatus.NOT_FOUND).send({ error: 'Not Found', message: error.message });
   }
-  if (error instanceof PermissionError) {
-    return reply.code(HttpStatus.FORBIDDEN).send({ error: 'Permission Denied', message: error.message });
-  }
   if (error instanceof StorageError) {
-    if (error.message.includes('Disk full')) {
-      return reply
-        .code(HttpStatus.INSUFFICIENT_STORAGE)
-        .send({ error: 'Insufficient Storage', message: error.message });
-    }
     if (error.message.includes('too large') || error.message.includes('File too large')) {
       return reply.code(HttpStatus.PAYLOAD_TOO_LARGE).send({ error: 'Payload Too Large', message: error.message });
     }
   }
   // Handle Node.js fs errors
-  if (error.code === 'ENOSPC' || error.code === 'EDQUOT') {
-    return reply.code(HttpStatus.INSUFFICIENT_STORAGE).send({ error: 'Insufficient Storage', message: 'Disk full' });
-  }
   if (leadsNowhere(error)) {
     return reply.code(HttpStatus.NOT_FOUND).send({ error: 'Not Found', message: error.message });
   }
@@ -95,9 +114,6 @@ function handleError(error: any, reply: FastifyReply) {
   }
   if (error.code === 'ENAMETOOLONG') {
     return reply.code(HttpStatus.BAD_REQUEST).send({ error: 'Bad Request', message: 'Name too long' });
-  }
-  if (error.code === 'EACCES' || error.code === 'EPERM') {
-    return reply.code(HttpStatus.FORBIDDEN).send({ error: 'Permission Denied', message: error.message });
   }
   return reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send({ error: 'Internal Server Error', message: error.message });
 }

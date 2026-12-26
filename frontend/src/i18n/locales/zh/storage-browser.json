@@ -138,7 +138,8 @@
       "uploading": "上传中",
       "completed": "已完成",
       "failed": "失败"
-    }
+    },
+    "unreachable": "无法连接到服务器。请检查连接后重试。"
   },
   "createFolder": {
     "title": "创建新文件夹",
@@ -213,10 +214,10 @@
       "helperText": "输入 HuggingFace 模型仓库 ID。模型将导入到当前位置。",
       "importButton": "导入",
       "cancelImport": "取消导入",
-      "includePatterns": "Include patterns (optional)",
-      "excludePatterns": "Exclude patterns (optional)",
-      "patternsPlaceholder": "e.g., *.safetensors, *.json",
-      "patternsHelper": "Comma-separated glob patterns matched against each file's repository path. '*.safetensors' matches root files only; '**/*.safetensors' matches files at any depth. Exclude patterns win over include patterns."
+      "includePatterns": "包含模式（可选）",
+      "excludePatterns": "排除模式（可选）",
+      "patternsPlaceholder": "例如：*.safetensors, *.json",
+      "patternsHelper": "以逗号分隔的 glob 模式，与每个文件在仓库中的路径匹配。'*.safetensors' 仅匹配根目录文件；'**/*.safetensors' 匹配任意深度的文件。排除模式优先于包含模式。"
     },
     "cleanup": {
       "title": "导入已取消 – 是否清理文件？",
@@ -383,7 +384,7 @@
       "cancelledMessage": "模型 \"{{modelName}}\" 的导入已被取消。",
       "started": "模型导入已开始",
       "startedMessage": "模型 \"{{modelName}}\" 的导入已成功开始。",
-      "startedMessageFiltered": "Model \"{{modelName}}\" import started: {{selectedFiles}} of {{totalFiles}} files selected.",
+      "startedMessageFiltered": "模型“{{modelName}}”已开始导入：已选择 {{totalFiles}} 个文件中的 {{selectedFiles}} 个。",
       "startFailed": "无法启动模型导入。",
       "cancelFailed": "取消失败",
       "cancelFailedMessage": "无法取消导入。",

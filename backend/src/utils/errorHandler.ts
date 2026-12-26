@@ -3,6 +3,7 @@ import { S3ServiceException } from '@aws-sdk/client-s3';
 import { SNSServiceException } from '@aws-sdk/client-sns';
 import { sanitizeErrorForLogging } from './errorLogging';
 import { HttpStatus } from './httpStatus';
+import { ownStatus } from './upstreamStatus';
 import { createLogger } from './logger';
 
 // Module-level logger for error handler fallback
@@ -36,7 +37,7 @@ export async function handleS3Error(
 
   if (error instanceof S3ServiceException || error instanceof SNSServiceException) {
     const statusCode = error.$metadata?.httpStatusCode || HttpStatus.INTERNAL_SERVER_ERROR;
-    await reply.code(statusCode).send({
+    await reply.code(ownStatus(statusCode)).send({
       error: error.name || 'S3ServiceException',
       message: error.message || 'An S3 service exception occurred.',
     });

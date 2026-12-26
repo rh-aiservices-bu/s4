@@ -4,12 +4,20 @@ import userEvent from '@testing-library/user-event';
 import { TransferProgress } from '@app/components/Transfer/TransferProgress';
 import { storageService } from '@app/services/storageService';
 import { MockEventSource } from '../../../utils/testHelpers';
+import { notifyInfo } from '@app/utils/notifications';
 
 // Mock the storage service
 jest.mock('@app/services/storageService', () => ({
   storageService: {
     cancelTransfer: jest.fn(),
+    getTransferJob: jest.fn(),
   },
+}));
+
+jest.mock('@app/utils/notifications', () => ({
+  notifyError: jest.fn(),
+  notifyInfo: jest.fn(),
+  notifySuccess: jest.fn(),
 }));
 
 // Mock the emitter
@@ -416,6 +424,92 @@ describe('TransferProgress', () => {
       act(() => mockEventSource.simulateMessage({ error: 'Job not found' }));
       expect(mockEventSource.readyState).toBe(mockEventSource.CLOSED);
       expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+  });
+
+  describe('a stream that breaks, as with a restart of the server', () => {
+    const ask = storageService.getTransferJob as jest.Mock;
+    const cancel = storageService.cancelTransfer as jest.Mock;
+    const running = {
+      jobId: 'job-123',
+      status: 'active',
+      progress: { totalFiles: 1, completedFiles: 0, failedFiles: 0, percentage: 10 },
+      files: [{ file: 'big.bin', loaded: 1, total: 10, status: 'transferring' }],
+    };
+    const ended = (status: string, error?: string) => ({
+      jobId: 'job-123',
+      status,
+      error,
+      progress: { totalFiles: 1, completedFiles: 0, failedFiles: 0 },
+      files: [],
+    });
+    const pass = (ms: number) => act(() => jest.advanceTimersByTimeAsync(ms));
+
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    const open = async () => {
+      render(<TransferProgress isOpen jobId="job-123" sseUrl={null} onClose={jest.fn()} />);
+      await pass(1);
+      act(() => mockEventSource.simulateMessage(running));
+    };
+
+    it('asks again with growing pauses until it hears what became of the job', async () => {
+      ask
+        .mockRejectedValueOnce(new Error('Network Error'))
+        .mockRejectedValueOnce(new Error('Network Error'))
+        .mockResolvedValue(ended('failed', 'Interrupted by a restart before completion'));
+      await open();
+
+      act(() => mockEventSource.simulateError());
+      expect(screen.getByText('Connection to the transfer lost')).toBeInTheDocument();
+      await pass(1000);
+      expect(ask).toHaveBeenCalledTimes(1);
+      await pass(1999);
+      expect(ask).toHaveBeenCalledTimes(1);
+      await pass(1);
+      expect(ask).toHaveBeenCalledTimes(2);
+      await pass(4000);
+
+      expect(screen.getByText('Interrupted by a restart before completion')).toBeInTheDocument();
+      expect(screen.queryByText('Transferring')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Cancel Transfer' })).not.toBeInTheDocument();
+      expect(screen.queryByText('Connection to the transfer lost')).not.toBeInTheDocument();
+    });
+
+    it('opens the stream again for a job that is still running', async () => {
+      ask.mockResolvedValue({ ...ended('active') });
+      await open();
+      act(() => mockEventSource.simulateError());
+      await pass(1001);
+      expect(mockCreateAuthenticatedEventSource).toHaveBeenCalledTimes(2);
+      act(() => mockEventSource.simulateMessage(running));
+      expect(screen.queryByText('Connection to the transfer lost')).not.toBeInTheDocument();
+    });
+
+    it('says that the state is unknown for a job that the server no longer has', async () => {
+      ask.mockRejectedValue(Object.assign(new Error('404'), { response: { status: 404 } }));
+      await open();
+      act(() => mockEventSource.simulateMessage({ error: 'Job not found' }));
+      await pass(1000);
+      expect(screen.getByText('Transfer state unknown')).toBeInTheDocument();
+      expect(screen.queryByText('Transferring')).not.toBeInTheDocument();
+    });
+
+    it('does not say "cancelled" for a job that had already failed', async () => {
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      cancel.mockResolvedValue({ cancelled: false });
+      ask.mockResolvedValue(ended('failed', 'Interrupted by a restart before completion'));
+      await open();
+
+      await user.click(screen.getByRole('button', { name: 'Cancel Transfer' }));
+      const confirm = screen.getAllByRole('button', { name: 'Cancel Transfer' });
+      await user.click(confirm[confirm.length - 1]);
+      await pass(1);
+
+      expect(screen.getByText('Interrupted by a restart before completion')).toBeInTheDocument();
+      expect(screen.queryByText('Transfer cancelled')).not.toBeInTheDocument();
+      expect(notifyInfo).not.toHaveBeenCalledWith('Transfer cancelled', expect.anything());
     });
   });
 });

@@ -53,5 +53,35 @@
     "title": "Limite de requêtes dépassée",
     "message": "Trop de requêtes. Veuillez patienter avant de réessayer.",
     "retryAfter": "Réessayer dans {{seconds}} secondes"
+  },
+  "server": {
+    "SignatureDoesNotMatch": {
+      "title": "Clé secrète S3 erronée",
+      "message": "Le serveur S3 a rejeté la signature. Vérifiez la clé d'accès secrète dans les paramètres."
+    },
+    "InvalidAccessKeyId": {
+      "title": "Clé d'accès S3 inconnue",
+      "message": "Le serveur S3 ne connaît pas cette clé d'accès. Vérifiez-la dans les paramètres."
+    },
+    "NoSuchKey": {
+      "title": "Fichier introuvable",
+      "message": "Le fichier n'existe plus. Il a peut-être été supprimé ou renommé. Actualisez la liste."
+    },
+    "ConnectionTimeout": {
+      "title": "Pas de réponse",
+      "message": "Le serveur n'a pas répondu en 15 secondes. Vérifiez l'adresse et le réseau."
+    },
+    "ProxyAuthenticationFailed": {
+      "title": "Échec de l'authentification du proxy",
+      "message": "Le proxy a refusé le nom d'utilisateur ou le mot de passe (407)."
+    },
+    "ProxyNotSet": {
+      "title": "Rien à tester",
+      "message": "Aucun proxy n'est indiqué pour ce type d'URL. Saisissez le proxy HTTP ou HTTPS correspondant à l'URL de test."
+    },
+    "ReadOnlyLocation": {
+      "title": "Emplacement en lecture seule",
+      "message": "Cet emplacement de stockage est en lecture seule. Rien ne peut y être ajouté, modifié ou supprimé."
+    }
   }
 }

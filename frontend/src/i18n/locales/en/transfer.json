@@ -68,7 +68,8 @@
       "error": "Error",
       "complete": "Complete",
       "queued": "Queued",
-      "transferring": "Transferring"
+      "transferring": "Transferring",
+      "unknown": "Unknown"
     },
     "errorAlert": "Transfer error",
     "noTransfers": {
@@ -92,7 +93,19 @@
         "title": "Transfer cancelled",
         "message": "The file transfer has been cancelled"
       },
-      "cancelError": "Failed to cancel transfer"
+      "cancelError": "Failed to cancel transfer",
+      "notCancelled": {
+        "title": "Nothing was cancelled",
+        "message": "The transfer was no longer running"
+      }
+    },
+    "reconnecting": {
+      "title": "Connection to the transfer lost",
+      "message": "What the dialog shows may be out of date. Asking the server again\u2026"
+    },
+    "unknown": {
+      "title": "Transfer state unknown",
+      "message": "The server no longer has this transfer. Check the destination to see which files arrived."
     }
   },
   "skippedLinks": {
@@ -187,11 +200,19 @@
       "error": "Transfer error",
       "errorsTitle": "File errors",
       "noErrors": "No file errors were recorded.",
-      "loading": "Loading transfer details…"
+      "loading": "Loading transfer details\u2026"
     },
     "files": {
       "progress": "{{completed}}/{{total}}",
       "failed": "{{count}} failed"
+    },
+    "retry": "Try again",
+    "type": {
+      "cross-storage": "Copy",
+      "huggingface": "Hugging Face import",
+      "s3-upload": "S3 upload",
+      "s3-download": "S3 download",
+      "local-upload": "Local upload"
     }
   }
 }

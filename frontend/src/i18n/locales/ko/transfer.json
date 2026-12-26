@@ -68,7 +68,8 @@
       "error": "오류",
       "complete": "완료",
       "queued": "대기 중",
-      "transferring": "전송 중"
+      "transferring": "전송 중",
+      "unknown": "알 수 없음"
     },
     "errorAlert": "전송 오류",
     "noTransfers": {
@@ -92,7 +93,19 @@
         "title": "전송 취소됨",
         "message": "파일 전송이 취소되었습니다"
       },
-      "cancelError": "전송을 취소하지 못했습니다"
+      "cancelError": "전송을 취소하지 못했습니다",
+      "notCancelled": {
+        "title": "취소된 항목이 없습니다",
+        "message": "전송이 이미 실행 중이 아니었습니다"
+      }
+    },
+    "reconnecting": {
+      "title": "전송과의 연결이 끊어졌습니다",
+      "message": "표시된 내용이 최신이 아닐 수 있습니다. 서버에 다시 확인하는 중\u2026"
+    },
+    "unknown": {
+      "title": "전송 상태를 알 수 없음",
+      "message": "서버에 이 전송이 더 이상 없습니다. 대상에서 어떤 파일이 도착했는지 확인하세요."
     }
   },
   "skippedLinks": {
@@ -152,46 +165,54 @@
     "downloadProgress": "다운로드 진행 상황"
   },
   "history": {
-    "title": "Transfer History",
-    "description": "Past and running transfers. Queue-backed imports and copies only.",
-    "refresh": "Refresh",
-    "loadError": "Failed to load transfer history",
+    "title": "전송 기록",
+    "description": "지난 전송과 진행 중인 전송입니다. 대기열을 거치는 가져오기와 복사만 표시됩니다.",
+    "refresh": "새로 고침",
+    "loadError": "전송 기록을 불러오지 못했습니다",
     "emptyState": {
-      "title": "No transfers yet",
-      "description": "Transfers you start from the Storage Browser will appear here."
+      "title": "아직 전송이 없습니다",
+      "description": "저장소 브라우저에서 시작한 전송이 여기에 표시됩니다."
     },
     "columns": {
-      "type": "Type",
-      "source": "Source",
-      "destination": "Destination",
-      "status": "Status",
-      "files": "Files",
-      "started": "Started",
-      "duration": "Duration",
-      "actions": "Actions"
+      "type": "유형",
+      "source": "원본",
+      "destination": "대상",
+      "status": "상태",
+      "files": "파일",
+      "started": "시작",
+      "duration": "소요 시간",
+      "actions": "작업"
     },
     "status": {
-      "queued": "Queued",
-      "active": "Running",
-      "completed": "Completed",
-      "failed": "Failed",
-      "cancelled": "Cancelled"
+      "queued": "대기 중",
+      "active": "진행 중",
+      "completed": "완료",
+      "failed": "실패",
+      "cancelled": "취소됨"
     },
     "actions": {
-      "watch": "Watch",
-      "details": "Details"
+      "watch": "진행 상황 보기",
+      "details": "세부 정보"
     },
     "detail": {
-      "title": "Transfer {{jobId}}",
-      "metadata": "Request",
-      "error": "Transfer error",
-      "errorsTitle": "File errors",
-      "noErrors": "No file errors were recorded.",
-      "loading": "Loading transfer details…"
+      "title": "전송 {{jobId}}",
+      "metadata": "요청",
+      "error": "전송 오류",
+      "errorsTitle": "파일 오류",
+      "noErrors": "기록된 파일 오류가 없습니다.",
+      "loading": "전송 세부 정보를 불러오는 중\u2026"
     },
     "files": {
       "progress": "{{completed}}/{{total}}",
-      "failed": "{{count}} failed"
+      "failed": "{{count}}개 실패"
+    },
+    "retry": "다시 시도",
+    "type": {
+      "cross-storage": "복사",
+      "huggingface": "Hugging Face 가져오기",
+      "s3-upload": "S3 업로드",
+      "s3-download": "S3 다운로드",
+      "local-upload": "로컬 업로드"
     }
   }
 }

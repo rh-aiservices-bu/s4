@@ -28,6 +28,7 @@ import { SyncIcon } from '@patternfly/react-icons';
 import { storageService } from '@app/services/storageService';
 import type { TransferHistoryJob, TransferHistoryStatus } from '@app/services/storageService';
 import { ResponsiveTableWrapper } from '@app/components/ResponsiveTable';
+import { useStorageLocations } from '@app/hooks';
 import { TransferProgress } from '@app/components/Transfer/TransferProgress';
 
 const STATUS_COLORS: Record<TransferHistoryStatus, 'green' | 'red' | 'grey' | 'blue'> = {
@@ -70,20 +71,6 @@ const formatDuration = (job: TransferHistoryJob): string => {
   return totalSeconds < 60 ? `${totalSeconds}s` : `${Math.floor(totalSeconds / 60)}m ${totalSeconds % 60}s`;
 };
 
-const sourceLabel = (job: TransferHistoryJob): string => {
-  const modelId = metaString(job, 'modelId');
-  if (modelId) return modelId;
-  const destination = metaString(job, 'destination');
-  return destination ? `${job.type}: ${destination}` : job.type;
-};
-
-const destinationLabel = (job: TransferHistoryJob): string => {
-  const destination = metaString(job, 'destination');
-  if (!destination) return '-';
-  const targetPath = metaString(job, 'path');
-  return targetPath ? `${destination}/${targetPath}` : destination;
-};
-
 const Transfers: React.FunctionComponent = () => {
   const { t } = useTranslation(['transfer', 'translation']);
 
@@ -98,6 +85,24 @@ const Transfers: React.FunctionComponent = () => {
   const [detailError, setDetailError] = React.useState<string | null>(null);
 
   const [watchJobId, setWatchJobId] = React.useState<string | null>(null);
+
+  // Local locations are shown by their names, as everywhere
+  const { locations } = useStorageLocations({ suppressNotifications: true });
+
+  /** `location/folder` out of the three metadata fields of one side of a job; `-` for a record without them */
+  const sideLabel = (job: TransferHistoryJob, typeKey: string, idKey: string, pathKey: string): string => {
+    const id = metaString(job, idKey);
+    if (!id) return '-';
+    const type = metaString(job, typeKey);
+    const name = locations.find((location) => location.id === id && location.type === type)?.name ?? id;
+    const path = metaString(job, pathKey)?.replace(/^\/+|\/+$/g, '');
+    return path ? `${name}/${path}` : name;
+  };
+  const sourceLabel = (job: TransferHistoryJob): string =>
+    metaString(job, 'modelId') ?? sideLabel(job, 'sourceType', 'source', 'sourcePath');
+  const destinationLabel = (job: TransferHistoryJob): string =>
+    sideLabel(job, 'destinationType', 'destination', 'path');
+  const typeLabel = (job: TransferHistoryJob): string => t(`history.type.${job.type}`, { defaultValue: job.type });
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -164,7 +169,7 @@ const Transfers: React.FunctionComponent = () => {
     <Tr key={job.jobId} className="transfer-row">
       <Td dataLabel={t('history.columns.type')} className="transfer-column">
         <Button variant="link" onClick={() => void openDetail(job.jobId)}>
-          {job.type}
+          {typeLabel(job)}
         </Button>
       </Td>
       <Td dataLabel={t('history.columns.source')} className="transfer-column">
@@ -179,10 +184,10 @@ const Transfers: React.FunctionComponent = () => {
       <Td dataLabel={t('history.columns.files')} className="transfer-column">
         {renderFilesCell(job)}
       </Td>
-      <Td dataLabel={t('history.columns.started')} className="transfer-column s4-hide-below-sm">
+      <Td dataLabel={t('history.columns.started')} className="transfer-column">
         {formatTimestamp(job.startedAt ?? job.createdAt)}
       </Td>
-      <Td dataLabel={t('history.columns.duration')} className="transfer-column s4-hide-below-md">
+      <Td dataLabel={t('history.columns.duration')} className="transfer-column">
         {formatDuration(job)}
       </Td>
       <Td isActionCell className="transfer-column align-right">
@@ -220,7 +225,7 @@ const Transfers: React.FunctionComponent = () => {
           <DescriptionListGroup>
             <DescriptionListTerm>{t('history.detail.metadata')}</DescriptionListTerm>
             <DescriptionListDescription>
-              {`${detail.type} · ${t(`history.status.${detail.status}`)}`}
+              {`${typeLabel(detail)} · ${t(`history.status.${detail.status}`)}`}
             </DescriptionListDescription>
           </DescriptionListGroup>
           <DescriptionListGroup>
@@ -273,13 +278,15 @@ const Transfers: React.FunctionComponent = () => {
       <PageSection hasBodyWrapper={false}>
         <Flex>
           <FlexItem flex={{ default: 'flex_1' }}>
-            <Content component={ContentVariants.small}>
-              {t('translation:common.pagination.showing', {
-                start: jobs.length === 0 ? 0 : 1,
-                end: jobs.length,
-                total,
-              })}
-            </Content>
+            {!(loadError && jobs.length === 0) && (
+              <Content component={ContentVariants.small}>
+                {t('translation:common.pagination.showing', {
+                  start: jobs.length === 0 ? 0 : 1,
+                  end: jobs.length,
+                  total,
+                })}
+              </Content>
+            )}
           </FlexItem>
           <FlexItem>
             <Button
@@ -298,9 +305,15 @@ const Transfers: React.FunctionComponent = () => {
       </PageSection>
       <PageSection hasBodyWrapper={false}>
         <Card component="div">
-          {loadError && !loading && <Alert variant="danger" isInline title={loadError} className="pf-v6-u-m-md" />}
+          {loadError && !loading && (
+            <Alert variant="danger" isInline title={loadError} className="pf-v6-u-m-md">
+              <Button variant="link" isInline onClick={() => void load()}>
+                {t('history.retry')}
+              </Button>
+            </Alert>
+          )}
           {loading ? (
-            <div className="s4-table-view">
+            <div className="transfers-table">
               <ResponsiveTableWrapper ariaLabel={t('history.title')}>
                 <Table aria-label={t('history.title')} isStickyHeader>
                   <Thead>
@@ -310,12 +323,8 @@ const Transfers: React.FunctionComponent = () => {
                       <Th width={20}>{t('history.columns.destination')}</Th>
                       <Th width={10}>{t('history.columns.status')}</Th>
                       <Th width={10}>{t('history.columns.files')}</Th>
-                      <Th width={15} className="s4-hide-below-sm">
-                        {t('history.columns.started')}
-                      </Th>
-                      <Th width={10} className="s4-hide-below-md">
-                        {t('history.columns.duration')}
-                      </Th>
+                      <Th width={15}>{t('history.columns.started')}</Th>
+                      <Th width={10}>{t('history.columns.duration')}</Th>
                       <Th width={10} screenReaderText={t('translation:common.labels.actions')} />
                     </Tr>
                   </Thead>
@@ -333,12 +342,12 @@ const Transfers: React.FunctionComponent = () => {
                 </Table>
               </ResponsiveTableWrapper>
             </div>
-          ) : jobs.length === 0 ? (
+          ) : loadError && jobs.length === 0 ? null : jobs.length === 0 ? (
             <EmptyState headingLevel="h4" titleText={t('history.emptyState.title')}>
               <EmptyStateBody>{t('history.emptyState.description')}</EmptyStateBody>
             </EmptyState>
           ) : (
-            <div className="s4-table-view">
+            <div className="transfers-table">
               <ResponsiveTableWrapper ariaLabel={t('history.title')}>
                 <Table aria-label={t('history.title')} isStickyHeader>
                   <Thead>
@@ -348,12 +357,8 @@ const Transfers: React.FunctionComponent = () => {
                       <Th width={20}>{t('history.columns.destination')}</Th>
                       <Th width={10}>{t('history.columns.status')}</Th>
                       <Th width={10}>{t('history.columns.files')}</Th>
-                      <Th width={15} className="s4-hide-below-sm">
-                        {t('history.columns.started')}
-                      </Th>
-                      <Th width={10} className="s4-hide-below-md">
-                        {t('history.columns.duration')}
-                      </Th>
+                      <Th width={15}>{t('history.columns.started')}</Th>
+                      <Th width={10}>{t('history.columns.duration')}</Th>
                       <Th width={10} screenReaderText={t('translation:common.labels.actions')} />
                     </Tr>
                   </Thead>

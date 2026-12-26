@@ -53,5 +53,35 @@
     "title": "Límite de solicitudes excedido",
     "message": "Demasiadas solicitudes. Espere antes de intentarlo de nuevo.",
     "retryAfter": "Reintentar después de {{seconds}} segundos"
+  },
+  "server": {
+    "SignatureDoesNotMatch": {
+      "title": "Clave secreta S3 incorrecta",
+      "message": "El servidor S3 rechazó la firma. Compruebe la clave de acceso secreta en Configuraciones."
+    },
+    "InvalidAccessKeyId": {
+      "title": "Clave de acceso S3 desconocida",
+      "message": "El servidor S3 no conoce esta clave de acceso. Compruébela en Configuraciones."
+    },
+    "NoSuchKey": {
+      "title": "Archivo no encontrado",
+      "message": "El archivo ya no existe. Es posible que se haya eliminado o renombrado. Actualice la lista."
+    },
+    "ConnectionTimeout": {
+      "title": "Sin respuesta",
+      "message": "El servidor no respondió en 15 segundos. Compruebe la dirección y la red."
+    },
+    "ProxyAuthenticationFailed": {
+      "title": "Error de autenticación del proxy",
+      "message": "El proxy rechazó el nombre de usuario o la contraseña (407)."
+    },
+    "ProxyNotSet": {
+      "title": "Nada que probar",
+      "message": "No se ha indicado ningún proxy para este tipo de URL. Introduzca el proxy HTTP o HTTPS que corresponda a la URL de prueba."
+    },
+    "ReadOnlyLocation": {
+      "title": "Ubicación de solo lectura",
+      "message": "Esta ubicación de almacenamiento es de solo lectura. No se puede añadir, cambiar ni eliminar nada."
+    }
   }
 }

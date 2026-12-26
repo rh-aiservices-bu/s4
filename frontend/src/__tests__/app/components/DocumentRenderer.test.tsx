@@ -1,9 +1,13 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import DocumentRenderer from '@app/components/DocumentRenderer/DocumentRenderer';
 
 jest.mock('@patternfly/react-code-editor', () => ({
-  CodeEditor: ({ code }: { code: string }) => <pre data-testid="code">{code}</pre>,
+  CodeEditor: ({ code, isDarkTheme }: { code: string; isDarkTheme?: boolean }) => (
+    <pre data-testid="code" data-dark={isDarkTheme}>
+      {code}
+    </pre>
+  ),
   Language: {},
 }));
 
@@ -74,5 +78,29 @@ describe('the preview of a text file', () => {
     preview('a.bash', utf8('echo'));
 
     expect(shown()).toBe('echo');
+  });
+});
+
+describe('the preview of an image', () => {
+  it.each([
+    ['logo.svg', 'image/svg+xml'],
+    ['a,b.png', 'image/png'],
+    ['photo #1.jpg', 'image/jpeg'],
+    ['icon.ico', 'image/x-icon'],
+  ])('shows %s as %s, in an image element', (fileName, type) => {
+    preview(fileName, [1, 2, 3]);
+    expect(screen.getByRole('img', { name: fileName })).toHaveAttribute('src', `data:${type};base64,AQID`);
+  });
+});
+
+describe('the preview editor and the theme', () => {
+  afterEach(() => document.documentElement.classList.remove('pf-v6-theme-dark'));
+
+  it('follows the theme, also while it is open', async () => {
+    document.documentElement.classList.add('pf-v6-theme-dark');
+    preview('a.txt', [97]);
+    expect(screen.getByTestId('code')).toHaveAttribute('data-dark', 'true');
+    await act(async () => document.documentElement.classList.remove('pf-v6-theme-dark'));
+    expect(screen.getByTestId('code')).toHaveAttribute('data-dark', 'false');
   });
 });

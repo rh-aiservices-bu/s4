@@ -19,6 +19,12 @@
     "loadFailed": {
       "title": "Erreur de chargement des emplacements",
       "message": "Impossible de charger les emplacements de stockage"
+    },
+    "incomplete": {
+      "title": "Impossible de charger des emplacements de stockage",
+      "s3": "Compartiments S3 : {{reason}}",
+      "local": "Stockage local : {{reason}}",
+      "retry": "Réessayer"
     }
   },
   "app_title": "S4",
@@ -47,7 +53,7 @@
     "storageBrowser": "Explorateur de stockage",
     "storageManagement": "Gestion du stockage",
     "storageTools": "Outils de stockage",
-    "transfers": "Transfers"
+    "transfers": "Transferts"
   },
   "common": {
     "actions": {

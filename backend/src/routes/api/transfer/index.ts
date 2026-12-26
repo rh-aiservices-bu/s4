@@ -1282,7 +1282,19 @@ export default async (fastify: FastifyInstance): Promise<void> => {
             explainLongName(fileJob.destinationPath),
           );
         },
-        { userId: request.user?.id },
+        {
+          userId: request.user?.id,
+          // For the transfer history. A single item is named, several by the folder that they are in
+          sourceType: source.type,
+          source: source.locationId,
+          sourcePath: [source.path, items.length === 1 ? items[0].path : '']
+            .map((part) => part.replace(/\/+$/, ''))
+            .filter(Boolean)
+            .join('/'),
+          destinationType: destination.type,
+          destination: destination.locationId,
+          path: destination.path,
+        },
       );
 
       return reply.code(HttpStatus.OK).send({

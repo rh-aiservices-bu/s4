@@ -19,6 +19,12 @@
     "loadFailed": {
       "title": "Fehler beim Laden der Speicherorte",
       "message": "Die Speicherorte konnten nicht geladen werden"
+    },
+    "incomplete": {
+      "title": "Speicherorte konnten nicht geladen werden",
+      "s3": "S3-Buckets: {{reason}}",
+      "local": "Lokaler Speicher: {{reason}}",
+      "retry": "Erneut versuchen"
     }
   },
   "app_title": "S4",
@@ -47,7 +53,7 @@
     "storageBrowser": "Speicher-Browser",
     "storageManagement": "Speicherverwaltung",
     "storageTools": "Speicher-Tools",
-    "transfers": "Transfers"
+    "transfers": "Übertragungen"
   },
   "common": {
     "actions": {

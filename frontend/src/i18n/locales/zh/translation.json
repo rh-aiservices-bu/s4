@@ -19,6 +19,12 @@
     "loadFailed": {
       "title": "加载存储位置出错",
       "message": "无法加载存储位置"
+    },
+    "incomplete": {
+      "title": "无法加载存储位置",
+      "s3": "S3 存储桶：{{reason}}",
+      "local": "本地存储：{{reason}}",
+      "retry": "重试"
     }
   },
   "app_title": "S4",
@@ -47,7 +53,7 @@
     "storageBrowser": "存储浏览器",
     "storageManagement": "存储管理",
     "storageTools": "存储工具",
-    "transfers": "Transfers"
+    "transfers": "传输"
   },
   "common": {
     "actions": {

@@ -62,6 +62,10 @@ export interface TransferProgress {
  */
 export interface TransferJobMetadata {
   modelId?: string;
+  // Where a copy was taken from; an import has its modelId instead
+  sourceType?: 's3' | 'local';
+  source?: string;
+  sourcePath?: string;
   destinationType?: 's3' | 'local';
   destination?: string;
   path?: string;

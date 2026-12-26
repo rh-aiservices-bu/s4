@@ -24,7 +24,7 @@ describe('StorageService', () => {
     jest.clearAllMocks();
     // Clear the locations cache to ensure tests are isolated
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (storageService as any).locationsCache = null;
+    (storageService as any).clearLocations();
   });
 
   describe('getLocations', () => {

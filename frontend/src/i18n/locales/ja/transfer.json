@@ -68,7 +68,8 @@
       "error": "エラー",
       "complete": "完了",
       "queued": "待機中",
-      "transferring": "転送中"
+      "transferring": "転送中",
+      "unknown": "不明"
     },
     "errorAlert": "転送エラー",
     "noTransfers": {
@@ -92,7 +93,19 @@
         "title": "転送がキャンセルされました",
         "message": "ファイル転送がキャンセルされました"
       },
-      "cancelError": "転送のキャンセルに失敗しました"
+      "cancelError": "転送のキャンセルに失敗しました",
+      "notCancelled": {
+        "title": "キャンセルされたものはありません",
+        "message": "転送はすでに実行されていませんでした"
+      }
+    },
+    "reconnecting": {
+      "title": "転送との接続が切れました",
+      "message": "表示内容は最新でない可能性があります。サーバーに再度問い合わせています\u2026"
+    },
+    "unknown": {
+      "title": "転送の状態は不明です",
+      "message": "サーバーにこの転送の情報はもうありません。コピー先で届いたファイルを確認してください。"
     }
   },
   "skippedLinks": {
@@ -152,46 +165,54 @@
     "downloadProgress": "ダウンロードの進捗"
   },
   "history": {
-    "title": "Transfer History",
-    "description": "Past and running transfers. Queue-backed imports and copies only.",
-    "refresh": "Refresh",
-    "loadError": "Failed to load transfer history",
+    "title": "転送履歴",
+    "description": "過去と実行中の転送。キューで実行されるインポートとコピーのみです。",
+    "refresh": "更新",
+    "loadError": "転送履歴を読み込めませんでした",
     "emptyState": {
-      "title": "No transfers yet",
-      "description": "Transfers you start from the Storage Browser will appear here."
+      "title": "転送はまだありません",
+      "description": "ストレージブラウザーから開始した転送がここに表示されます。"
     },
     "columns": {
-      "type": "Type",
-      "source": "Source",
-      "destination": "Destination",
-      "status": "Status",
-      "files": "Files",
-      "started": "Started",
-      "duration": "Duration",
-      "actions": "Actions"
+      "type": "種類",
+      "source": "コピー元",
+      "destination": "コピー先",
+      "status": "状態",
+      "files": "ファイル",
+      "started": "開始",
+      "duration": "所要時間",
+      "actions": "操作"
     },
     "status": {
-      "queued": "Queued",
-      "active": "Running",
-      "completed": "Completed",
-      "failed": "Failed",
-      "cancelled": "Cancelled"
+      "queued": "待機中",
+      "active": "実行中",
+      "completed": "完了",
+      "failed": "失敗",
+      "cancelled": "キャンセル"
     },
     "actions": {
-      "watch": "Watch",
-      "details": "Details"
+      "watch": "進行状況を表示",
+      "details": "詳細"
     },
     "detail": {
-      "title": "Transfer {{jobId}}",
-      "metadata": "Request",
-      "error": "Transfer error",
-      "errorsTitle": "File errors",
-      "noErrors": "No file errors were recorded.",
-      "loading": "Loading transfer details…"
+      "title": "転送 {{jobId}}",
+      "metadata": "リクエスト",
+      "error": "転送エラー",
+      "errorsTitle": "ファイルのエラー",
+      "noErrors": "ファイルのエラーは記録されていません。",
+      "loading": "転送の詳細を読み込んでいます\u2026"
     },
     "files": {
       "progress": "{{completed}}/{{total}}",
-      "failed": "{{count}} failed"
+      "failed": "{{count}} 件失敗"
+    },
+    "retry": "再試行",
+    "type": {
+      "cross-storage": "コピー",
+      "huggingface": "Hugging Face インポート",
+      "s3-upload": "S3 アップロード",
+      "s3-download": "S3 ダウンロード",
+      "local-upload": "ローカルアップロード"
     }
   }
 }

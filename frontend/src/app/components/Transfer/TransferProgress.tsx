@@ -56,10 +56,25 @@ interface JobProgressEvent {
   }>;
 }
 
+// Pauses between the questions about a job whose progress stream broke; the last one repeats
+const RECHECK_DELAYS_MS = [1000, 2000, 4000, 8000, 16000, 30000];
+
+type JobStatus = 'active' | 'completed' | 'failed' | 'cancelled' | 'unknown';
+
+/** The files that were on the way when a job ended without a word on them */
+const settle = (transfers: Map<string, TransferEvent>, status: 'completed' | 'unknown') =>
+  new Map(
+    Array.from(transfers, ([key, transfer]) => [
+      key,
+      transfer.status === 'queued' || transfer.status === 'transferring' ? { ...transfer, status } : transfer,
+    ]),
+  );
+
 // Interface for individual file transfer state (used in component state)
 interface TransferEvent {
   file: string;
-  status: 'queued' | 'transferring' | 'completed' | 'error';
+  // 'unknown' for a file of a job that ended, or was lost, without saying how this file did
+  status: 'queued' | 'transferring' | 'completed' | 'error' | 'unknown';
   loaded?: number;
   total?: number;
   error?: string;
@@ -75,7 +90,11 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
 }) => {
   const { t } = useTranslation('transfer');
   const [transfers, setTransfers] = React.useState<Map<string, TransferEvent>>(new Map());
-  const [jobStatus, setJobStatus] = React.useState<'active' | 'completed' | 'failed' | 'cancelled'>('active');
+  const [jobStatus, setJobStatus] = React.useState<JobStatus>('active');
+  const [jobError, setJobError] = React.useState<string>();
+  const [isReconnecting, setIsReconnecting] = React.useState(false);
+  // Asks about the job now instead of at the end of the current pause
+  const checkNowRef = React.useRef<() => void>(() => {});
   const [showCancelConfirmation, setShowCancelConfirmation] = React.useState(false);
 
   // Read when the stream needs them: a new function from the parent must not open another stream
@@ -112,104 +131,158 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
   React.useEffect(() => {
     if (!jobId) return;
 
-    // Use one-time ticket for SSE authentication (secure, prevents URL logging)
     let eventSource: EventSource | null = null;
     let isLeft = false;
+    let isOver = false;
     let autoClose: number | undefined;
+    let recheck: number | undefined;
+    let attempt = 0;
     const translate = (key: string, options?: Record<string, unknown>) => tRef.current(key, options ?? {});
 
-    createAuthenticatedEventSource(jobId, 'transfer')
-      .then((es) => {
-        // The dialog or the page may have gone while the ticket was asked for
-        if (isLeft) {
-          es.close();
+    setJobStatus('active');
+    setJobError(undefined);
+    setIsReconnecting(false);
+    setTransfers(new Map());
+
+    const finish = (status: Exclude<JobStatus, 'active'>, completedCount: number, failedCount: number) => {
+      isOver = true;
+      window.clearTimeout(recheck);
+      eventSource?.close();
+      setIsReconnecting(false);
+      setJobStatus(status);
+
+      // Emit notification for job completion
+      if (status === 'completed') {
+        notifySuccess(
+          translate('progress.notifications.completed.title'),
+          translate('progress.notifications.completed.message', { count: completedCount }),
+        );
+
+        // Auto-close modal on successful completion (all files transferred, no failures)
+        // With links left out, it stays open to say so
+        if (failedCount === 0 && !skippedLinks) {
+          autoClose = window.setTimeout(() => onCloseRef.current(), 2000);
+        }
+      } else if (status === 'failed') {
+        notifyError(
+          translate('progress.notifications.failed.title'),
+          translate('progress.notifications.failed.message', { count: failedCount }),
+        );
+      }
+    };
+
+    // The stream is gone, which says nothing about the job: ask the server what became of it
+    const ask = () => {
+      window.clearTimeout(recheck);
+      eventSource?.close();
+      eventSource = null;
+      setIsReconnecting(true);
+      const delay = RECHECK_DELAYS_MS[Math.min(attempt, RECHECK_DELAYS_MS.length - 1)];
+      attempt += 1;
+      recheck = window.setTimeout(check, delay);
+    };
+
+    const check = async () => {
+      window.clearTimeout(recheck);
+      if (isOver) return;
+      try {
+        const job = await storageService.getTransferJob(jobId);
+        if (isLeft || isOver) return;
+        if (job.status === 'active' || job.status === 'queued') {
+          connect();
           return;
         }
-        eventSource = es;
-
-        eventSource.onmessage = (event) => {
-          try {
-            const data: JobProgressEvent & { error?: string } = JSON.parse(event.data);
-
-            // The server's answer for a job that it does not have
-            if (data.error && !data.files) {
-              eventSource?.close();
-              notifyError(translate('progress.notifications.connectionError.title'), data.error);
-              return;
-            }
-
-            // Update all files from the job update
-            setTransfers((prev) => {
-              const newTransfers = new Map(prev);
-              data.files.forEach((fileData) => {
-                newTransfers.set(fileData.file, {
-                  file: fileData.file,
-                  status: fileData.status,
-                  loaded: fileData.loaded,
-                  total: fileData.total,
-                  error: fileData.error,
-                });
-              });
-              return newTransfers;
-            });
-
-            // Close connection when job reaches terminal state
-            if (data.status === 'completed' || data.status === 'failed' || data.status === 'cancelled') {
-              setJobStatus(data.status);
-              eventSource?.close();
-
-              // Emit notification for job completion
-              if (data.status === 'completed') {
-                notifySuccess(
-                  translate('progress.notifications.completed.title'),
-                  translate('progress.notifications.completed.message', { count: data.progress.completedFiles }),
-                );
-
-                // Auto-close modal on successful completion (all files transferred, no failures)
-                // With links left out, it stays open to say so
-                if (data.progress.failedFiles === 0 && !skippedLinks) {
-                  autoClose = window.setTimeout(() => onCloseRef.current(), 2000);
-                }
-              } else if (data.status === 'failed') {
-                notifyError(
-                  translate('progress.notifications.failed.title'),
-                  translate('progress.notifications.failed.message', { count: data.progress.failedFiles }),
-                );
-              }
-            }
-          } catch (error) {
-            console.error('[TransferProgress] Failed to parse SSE message:', error, 'Raw data:', event.data);
-          }
-        };
-
-        eventSource.onerror = (error) => {
-          console.error('[TransferProgress] SSE connection error:', error);
-          console.error('[TransferProgress] EventSource readyState:', eventSource?.readyState);
-          console.error('[TransferProgress] EventSource URL:', eventSource?.url);
-
-          notifyError(
-            translate('progress.notifications.connectionError.title'),
-            translate('progress.notifications.connectionError.message'),
-          );
-          eventSource?.close();
-        };
-
-        eventSource.onopen = () => {
-          // SSE connection established
-        };
-      })
-      .catch((error) => {
-        if (isLeft) return;
-        console.error('[TransferProgress] Failed to create SSE connection:', error);
-        notifyError(
-          translate('progress.notifications.connectionError.title'),
-          translate('progress.notifications.connectionError.message'),
+        setJobError(job.error);
+        setTransfers((prev) => {
+          const next = settle(prev, job.status === 'completed' ? 'completed' : 'unknown');
+          job.files?.forEach((file) => {
+            const known = next.get(file.destinationPath);
+            if (known && file.error) next.set(file.destinationPath, { ...known, status: 'error', error: file.error });
+          });
+          return next;
+        });
+        finish(
+          job.status as Exclude<JobStatus, 'active' | 'unknown'>,
+          job.progress.completedFiles,
+          job.progress.failedFiles,
         );
-      });
+      } catch (error) {
+        if (isLeft || isOver) return;
+        if ((error as { response?: { status?: number } }).response?.status === 404) {
+          setTransfers((prev) => settle(prev, 'unknown'));
+          finish('unknown', 0, 0);
+        } else {
+          ask();
+        }
+      }
+    };
+
+    // Use one-time ticket for SSE authentication (secure, prevents URL logging)
+    const connect = () => {
+      createAuthenticatedEventSource(jobId, 'transfer')
+        .then((es) => {
+          // The dialog or the page may have gone while the ticket was asked for
+          if (isLeft || isOver) {
+            es.close();
+            return;
+          }
+          eventSource = es;
+
+          es.onmessage = (event) => {
+            try {
+              const data: JobProgressEvent & { error?: string } = JSON.parse(event.data);
+
+              // The server's answer for a job that it does not have, as after a restart
+              if (data.error && !data.files) {
+                ask();
+                return;
+              }
+
+              attempt = 0;
+              setIsReconnecting(false);
+
+              // Update all files from the job update
+              setTransfers((prev) => {
+                const newTransfers = new Map(prev);
+                data.files.forEach((fileData) => {
+                  newTransfers.set(fileData.file, {
+                    file: fileData.file,
+                    status: fileData.status,
+                    loaded: fileData.loaded,
+                    total: fileData.total,
+                    error: fileData.error,
+                  });
+                });
+                return newTransfers;
+              });
+
+              // Close connection when job reaches terminal state
+              if (data.status === 'completed' || data.status === 'failed' || data.status === 'cancelled') {
+                finish(data.status, data.progress.completedFiles, data.progress.failedFiles);
+              }
+            } catch (error) {
+              console.error('[TransferProgress] Failed to parse SSE message:', error, 'Raw data:', event.data);
+            }
+          };
+
+          es.onerror = () => {
+            if (!isOver) ask();
+          };
+        })
+        .catch((error) => {
+          if (isLeft || isOver) return;
+          console.error('[TransferProgress] Failed to create SSE connection:', error);
+          ask();
+        });
+    };
+
+    checkNowRef.current = () => void check();
+    connect();
 
     return () => {
       isLeft = true;
       window.clearTimeout(autoClose);
+      window.clearTimeout(recheck);
       eventSource?.close();
     };
   }, [jobId, skippedLinks]);
@@ -223,7 +296,13 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
     // Only attempt to cancel if job is still active
     if (jobId && jobStatus === 'active') {
       try {
-        await storageService.cancelTransfer(jobId);
+        const { cancelled } = await storageService.cancelTransfer(jobId);
+        if (!cancelled) {
+          // It had ended already: stay, and show how
+          notifyInfo(t('progress.notifications.notCancelled.title'), t('progress.notifications.notCancelled.message'));
+          checkNowRef.current();
+          return;
+        }
         notifyInfo(t('progress.notifications.cancelled.title'), t('progress.notifications.cancelled.message'));
       } catch (error) {
         console.error('Failed to cancel transfer:', error);
@@ -286,6 +365,29 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
             className="pf-u-margin-bottom-md"
           />
         )}
+        {isReconnecting && (
+          <Alert variant="warning" isInline title={t('progress.reconnecting.title')} className="pf-v6-u-mb-md">
+            {t('progress.reconnecting.message')}
+          </Alert>
+        )}
+        {jobStatus === 'unknown' && (
+          <Alert variant="warning" isInline title={t('progress.unknown.title')} className="pf-v6-u-mb-md">
+            {t('progress.unknown.message')}
+          </Alert>
+        )}
+        {jobStatus === 'failed' && (
+          <Alert variant="danger" isInline title={t('progress.notifications.failed.title')} className="pf-v6-u-mb-md">
+            {jobError}
+          </Alert>
+        )}
+        {jobStatus === 'cancelled' && (
+          <Alert
+            variant="info"
+            isInline
+            title={t('progress.notifications.cancelled.title')}
+            className="pf-v6-u-mb-md"
+          />
+        )}
         {/* Progress overview */}
         <Card isCompact className="pf-u-margin-bottom-md">
           <CardBody>
@@ -318,6 +420,8 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
                     <Label color="red">{t('progress.status.error')}</Label>
                   ) : transfer.status === 'completed' ? (
                     <Label color="green">{t('progress.status.complete')}</Label>
+                  ) : transfer.status === 'unknown' ? (
+                    <Label color="orange">{t('progress.status.unknown')}</Label>
                   ) : transfer.status === 'queued' ? (
                     <Label color="grey">{t('progress.status.queued')}</Label>
                   ) : (
@@ -342,7 +446,7 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
           </Card>
         ))}
 
-        {transfers.size === 0 && (
+        {transfers.size === 0 && jobStatus === 'active' && !isReconnecting && (
           <Alert variant="info" title={t('progress.noTransfers.title')} isInline>
             {t('progress.noTransfers.message')}
           </Alert>

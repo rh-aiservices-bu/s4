@@ -68,7 +68,8 @@
       "error": "错误",
       "complete": "已完成",
       "queued": "排队中",
-      "transferring": "传输中"
+      "transferring": "传输中",
+      "unknown": "未知"
     },
     "errorAlert": "传输错误",
     "noTransfers": {
@@ -92,7 +93,19 @@
         "title": "传输已取消",
         "message": "文件传输已被取消"
       },
-      "cancelError": "无法取消传输"
+      "cancelError": "无法取消传输",
+      "notCancelled": {
+        "title": "未取消任何内容",
+        "message": "传输已不在运行"
+      }
+    },
+    "reconnecting": {
+      "title": "与传输的连接已断开",
+      "message": "对话框中显示的内容可能已过时。正在重新询问服务器\u2026"
+    },
+    "unknown": {
+      "title": "传输状态未知",
+      "message": "服务器上已没有此传输。请检查目标位置，确认哪些文件已到达。"
     }
   },
   "skippedLinks": {
@@ -152,46 +165,54 @@
     "downloadProgress": "下载进度"
   },
   "history": {
-    "title": "Transfer History",
-    "description": "Past and running transfers. Queue-backed imports and copies only.",
-    "refresh": "Refresh",
-    "loadError": "Failed to load transfer history",
+    "title": "传输历史",
+    "description": "过去和正在进行的传输。仅包括通过队列执行的导入和复制。",
+    "refresh": "刷新",
+    "loadError": "无法加载传输历史",
     "emptyState": {
-      "title": "No transfers yet",
-      "description": "Transfers you start from the Storage Browser will appear here."
+      "title": "暂无传输",
+      "description": "从存储浏览器启动的传输将显示在此处。"
     },
     "columns": {
-      "type": "Type",
-      "source": "Source",
-      "destination": "Destination",
-      "status": "Status",
-      "files": "Files",
-      "started": "Started",
-      "duration": "Duration",
-      "actions": "Actions"
+      "type": "类型",
+      "source": "源",
+      "destination": "目标",
+      "status": "状态",
+      "files": "文件",
+      "started": "开始时间",
+      "duration": "耗时",
+      "actions": "操作"
     },
     "status": {
-      "queued": "Queued",
-      "active": "Running",
-      "completed": "Completed",
-      "failed": "Failed",
-      "cancelled": "Cancelled"
+      "queued": "排队中",
+      "active": "进行中",
+      "completed": "已完成",
+      "failed": "失败",
+      "cancelled": "已取消"
     },
     "actions": {
-      "watch": "Watch",
-      "details": "Details"
+      "watch": "查看进度",
+      "details": "详情"
     },
     "detail": {
-      "title": "Transfer {{jobId}}",
-      "metadata": "Request",
-      "error": "Transfer error",
-      "errorsTitle": "File errors",
-      "noErrors": "No file errors were recorded.",
-      "loading": "Loading transfer details…"
+      "title": "传输 {{jobId}}",
+      "metadata": "请求",
+      "error": "传输错误",
+      "errorsTitle": "文件错误",
+      "noErrors": "没有记录到文件错误。",
+      "loading": "正在加载传输详情\u2026"
     },
     "files": {
       "progress": "{{completed}}/{{total}}",
-      "failed": "{{count}} failed"
+      "failed": "{{count}} 个失败"
+    },
+    "retry": "重试",
+    "type": {
+      "cross-storage": "复制",
+      "huggingface": "Hugging Face 导入",
+      "s3-upload": "S3 上传",
+      "s3-download": "S3 下载",
+      "local-upload": "本地上传"
     }
   }
 }

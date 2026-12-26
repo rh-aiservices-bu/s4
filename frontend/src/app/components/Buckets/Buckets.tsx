@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { hasFailures } from '@app/utils/locationFailures';
 import { useTranslation } from 'react-i18next';
 import apiClient from '@app/utils/apiClient';
 import {
@@ -52,6 +53,7 @@ import { getBucketNameRules, validateS3BucketName } from '@app/utils/validation'
 import { useModal, useStorageLocations } from '@app/hooks';
 import { MobileCardItem, MobileCardView, ResponsiveTableWrapper } from '@app/components/ResponsiveTable';
 import BucketNotificationsModal from './BucketNotificationsModal';
+import { LocationsError } from '@app/components/StorageRouteGuard/LocationsError';
 
 class Bucket {
   Name: string;
@@ -196,6 +198,7 @@ const Buckets: React.FunctionComponent = () => {
   const {
     locations,
     loading: _locationsLoading,
+    failures,
     refreshLocations,
   } = useStorageLocations({
     suppressNotifications: true,
@@ -228,9 +231,10 @@ const Buckets: React.FunctionComponent = () => {
     setIsRefreshing(true);
     try {
       // Refresh both storage locations and bucket details
-      await Promise.all([refreshLocations(), loadBucketDetails()]);
+      const [failed] = await Promise.all([refreshLocations(), loadBucketDetails()]);
 
-      notifySuccess(t('refresh.success'), t('refresh.successMessage'));
+      // The page says what failed
+      if (!hasFailures(failed)) notifySuccess(t('refresh.success'), t('refresh.successMessage'));
     } catch (error: unknown) {
       notifyApiError(t('translation:common.actions.refresh'), error);
     } finally {
@@ -516,6 +520,11 @@ const Buckets: React.FunctionComponent = () => {
           </FlexItem>
         </Flex>
       </PageSection>
+      {hasFailures(failures) && (
+        <PageSection hasBodyWrapper={false}>
+          <LocationsError failures={failures} onRetry={() => void handleRefreshLocations()} />
+        </PageSection>
+      )}
       <PageSection hasBodyWrapper={false}>
         <Card component="div">
           {isLoadingBuckets ? (
@@ -572,7 +581,7 @@ const Buckets: React.FunctionComponent = () => {
                 <MobileCardView items={[]} isLoading={true} skeletonCount={3} ariaLabel={t('aria.loadingLocations')} />
               </div>
             </>
-          ) : sortedRows.length === 0 ? (
+          ) : sortedRows.length === 0 && hasFailures(failures) ? null : sortedRows.length === 0 ? (
             <EmptyState headingLevel="h4" icon={CubesIcon} titleText={t('table.emptyState.title')}>
               <EmptyStateBody>{t('table.emptyState.description')}</EmptyStateBody>
               <EmptyStateFooter>

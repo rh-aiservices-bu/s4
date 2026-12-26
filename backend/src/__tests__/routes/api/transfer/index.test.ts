@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, jest } from '@jest/globals
 import { promises as fs } from 'fs';
 import path from 'path';
 import os from 'os';
-import { FastifyInstance } from 'fastify';
+import Fastify, { FastifyInstance } from 'fastify';
 import { S3Client, ListObjectsV2Command, HeadObjectCommand } from '@aws-sdk/client-s3';
 import { mockClient } from 'aws-sdk-client-mock';
 import transferRoutes from '../../../../routes/api/transfer';
@@ -681,5 +681,44 @@ describe('POST /check-conflicts - Updated Endpoint (Task 1.7)', () => {
       const body = JSON.parse(response.payload);
       expect(body.warning).toBeUndefined();
     });
+  });
+});
+
+describe('POST / - what the transfer history is told', () => {
+  it('records where the copy comes from and where it goes', async () => {
+    const s3 = mockClient(S3Client);
+    s3.on(HeadObjectCommand).resolves({ ContentLength: 3 });
+    (getS3Config as jest.Mock).mockReturnValue({ s3Client: new S3Client({ region: 'us-east-1' }) });
+    (jest.requireMock('../../../../utils/rateLimit') as { checkRateLimit: jest.Mock }).checkRateLimit.mockReturnValue(
+      false,
+    );
+    const queueJob = jest.fn().mockReturnValue('job-1');
+    const { transferQueue } = jest.requireMock('../../../../utils/transferQueue') as { transferQueue: any };
+    transferQueue.queueJob = queueJob;
+    const fastify: FastifyInstance = Fastify();
+    await fastify.register(transferRoutes);
+
+    const response = await fastify.inject({
+      method: 'POST',
+      url: '/',
+      payload: {
+        source: { type: 's3', locationId: 'photos', path: '2026/' },
+        destination: { type: 's3', locationId: 'backup', path: 'old/' },
+        items: [{ path: 'june.jpg', type: 'file' }],
+        conflictResolution: 'overwrite',
+      },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(queueJob.mock.calls[0][3]).toMatchObject({
+      sourceType: 's3',
+      source: 'photos',
+      sourcePath: '2026/june.jpg',
+      destinationType: 's3',
+      destination: 'backup',
+      path: 'old/',
+    });
+    await fastify.close();
+    s3.restore();
   });
 });

@@ -19,6 +19,12 @@
     "loadFailed": {
       "title": "Error loading storage locations",
       "message": "Failed to load storage locations"
+    },
+    "incomplete": {
+      "title": "Storage locations could not be loaded",
+      "s3": "S3 buckets: {{reason}}",
+      "local": "Local storage: {{reason}}",
+      "retry": "Try again"
     }
   },
   "app_title": "S4",

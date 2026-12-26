@@ -28,7 +28,7 @@
   },
   "search": {
     "placeholder": "Rechercher des fichiers et dossiers",
-    "filterPlaceholder": "Filtrer les fichiers (min. 3 caractères pour la recherche serveur)…",
+    "filterPlaceholder": "Filtrer les fichiers (min. 3 caractères pour la recherche serveur)\u2026",
     "mode": {
       "contains": "Contient",
       "startsWith": "Commence par"
@@ -138,7 +138,8 @@
       "uploading": "envoi en cours",
       "completed": "terminé",
       "failed": "échec"
-    }
+    },
+    "unreachable": "Impossible de joindre le serveur. Vérifiez la connexion et réessayez."
   },
   "createFolder": {
     "title": "Créer un nouveau dossier",
@@ -213,10 +214,10 @@
       "helperText": "Entrez l'ID du dépôt de modèle HuggingFace. Le modèle sera importé à l'emplacement actuel.",
       "importButton": "Importer",
       "cancelImport": "Annuler l'import",
-      "includePatterns": "Include patterns (optional)",
-      "excludePatterns": "Exclude patterns (optional)",
-      "patternsPlaceholder": "e.g., *.safetensors, *.json",
-      "patternsHelper": "Comma-separated glob patterns matched against each file's repository path. '*.safetensors' matches root files only; '**/*.safetensors' matches files at any depth. Exclude patterns win over include patterns."
+      "includePatterns": "Motifs à inclure (facultatif)",
+      "excludePatterns": "Motifs à exclure (facultatif)",
+      "patternsPlaceholder": "p. ex. *.safetensors, *.json",
+      "patternsHelper": "Motifs glob séparés par des virgules, comparés au chemin de chaque fichier dans le dépôt. '*.safetensors' ne correspond qu'aux fichiers à la racine ; '**/*.safetensors' correspond aux fichiers à toute profondeur. Les exclusions l'emportent sur les inclusions."
     },
     "cleanup": {
       "title": "Import annulé – Nettoyer les fichiers ?",
@@ -279,7 +280,7 @@
   },
   "pagination": {
     "loadMore": "Charger plus",
-    "loading": "Chargement…",
+    "loading": "Chargement\u2026",
     "moreAvailable": "plus disponibles"
   },
   "notes": {
@@ -383,7 +384,7 @@
       "cancelledMessage": "L'importation du modèle « {{modelName}} » a été annulée.",
       "started": "Importation du modèle démarrée",
       "startedMessage": "L'importation du modèle « {{modelName}} » a démarré avec succès.",
-      "startedMessageFiltered": "Model \"{{modelName}}\" import started: {{selectedFiles}} of {{totalFiles}} files selected.",
+      "startedMessageFiltered": "Importation du modèle « {{modelName}} » démarrée : {{selectedFiles}} fichiers sélectionnés sur {{totalFiles}}.",
       "startFailed": "Impossible de démarrer l'importation du modèle.",
       "cancelFailed": "Échec de l'annulation",
       "cancelFailedMessage": "Impossible d'annuler l'importation.",

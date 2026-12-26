@@ -28,7 +28,7 @@
   },
   "search": {
     "placeholder": "Cerca file e cartelle",
-    "filterPlaceholder": "Filtra file (min. 3 caratteri per ricerca server)…",
+    "filterPlaceholder": "Filtra file (min. 3 caratteri per ricerca server)\u2026",
     "mode": {
       "contains": "Contiene",
       "startsWith": "Inizia con"
@@ -138,7 +138,8 @@
       "uploading": "caricamento in corso",
       "completed": "completato",
       "failed": "non riuscito"
-    }
+    },
+    "unreachable": "Impossibile raggiungere il server. Controlla la connessione e riprova."
   },
   "createFolder": {
     "title": "Crea una nuova cartella",
@@ -213,10 +214,10 @@
       "helperText": "Inserisci l'ID del repository del modello HuggingFace. Il modello verrà importato nella posizione corrente.",
       "importButton": "Importa",
       "cancelImport": "Annulla importazione",
-      "includePatterns": "Include patterns (optional)",
-      "excludePatterns": "Exclude patterns (optional)",
-      "patternsPlaceholder": "e.g., *.safetensors, *.json",
-      "patternsHelper": "Comma-separated glob patterns matched against each file's repository path. '*.safetensors' matches root files only; '**/*.safetensors' matches files at any depth. Exclude patterns win over include patterns."
+      "includePatterns": "Modelli da includere (facoltativo)",
+      "excludePatterns": "Modelli da escludere (facoltativo)",
+      "patternsPlaceholder": "es. *.safetensors, *.json",
+      "patternsHelper": "Modelli glob separati da virgole, confrontati con il percorso di ogni file nel repository. '*.safetensors' corrisponde solo ai file nella radice; '**/*.safetensors' ai file a qualsiasi profondità. Le esclusioni prevalgono sulle inclusioni."
     },
     "cleanup": {
       "title": "Importazione annullata – Pulire i file?",
@@ -279,7 +280,7 @@
   },
   "pagination": {
     "loadMore": "Carica altri",
-    "loading": "Caricamento…",
+    "loading": "Caricamento\u2026",
     "moreAvailable": "altri disponibili"
   },
   "notes": {
@@ -383,7 +384,7 @@
       "cancelledMessage": "L'importazione del modello \"{{modelName}}\" è stata annullata.",
       "started": "Importazione del modello avviata",
       "startedMessage": "L'importazione del modello \"{{modelName}}\" è stata avviata con successo.",
-      "startedMessageFiltered": "Model \"{{modelName}}\" import started: {{selectedFiles}} of {{totalFiles}} files selected.",
+      "startedMessageFiltered": "Importazione del modello \"{{modelName}}\" avviata: {{selectedFiles}} file selezionati su {{totalFiles}}.",
       "startFailed": "Impossibile avviare l'importazione del modello.",
       "cancelFailed": "Annullamento non riuscito",
       "cancelFailedMessage": "Impossibile annullare l'importazione.",

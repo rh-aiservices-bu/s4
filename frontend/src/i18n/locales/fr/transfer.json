@@ -68,7 +68,8 @@
       "error": "Erreur",
       "complete": "Terminé",
       "queued": "En file d'attente",
-      "transferring": "En cours de transfert"
+      "transferring": "En cours de transfert",
+      "unknown": "Inconnu"
     },
     "errorAlert": "Erreur de transfert",
     "noTransfers": {
@@ -92,7 +93,19 @@
         "title": "Transfert annulé",
         "message": "Le transfert de fichiers a été annulé"
       },
-      "cancelError": "Impossible d'annuler le transfert"
+      "cancelError": "Impossible d'annuler le transfert",
+      "notCancelled": {
+        "title": "Rien n'a été annulé",
+        "message": "Le transfert n'était plus en cours"
+      }
+    },
+    "reconnecting": {
+      "title": "Connexion au transfert perdue",
+      "message": "Les informations affichées peuvent être dépassées. Nouvelle demande au serveur en cours\u2026"
+    },
+    "unknown": {
+      "title": "État du transfert inconnu",
+      "message": "Le serveur n'a plus ce transfert. Vérifiez la destination pour voir quels fichiers sont arrivés."
     }
   },
   "skippedLinks": {
@@ -152,46 +165,54 @@
     "downloadProgress": "Progression du téléchargement"
   },
   "history": {
-    "title": "Transfer History",
-    "description": "Past and running transfers. Queue-backed imports and copies only.",
-    "refresh": "Refresh",
-    "loadError": "Failed to load transfer history",
+    "title": "Historique des transferts",
+    "description": "Transferts passés et en cours. Uniquement les importations et copies passant par la file d'attente.",
+    "refresh": "Actualiser",
+    "loadError": "Impossible de charger l'historique des transferts",
     "emptyState": {
-      "title": "No transfers yet",
-      "description": "Transfers you start from the Storage Browser will appear here."
+      "title": "Aucun transfert pour l'instant",
+      "description": "Les transferts lancés depuis le navigateur de stockage apparaîtront ici."
     },
     "columns": {
       "type": "Type",
       "source": "Source",
       "destination": "Destination",
-      "status": "Status",
-      "files": "Files",
-      "started": "Started",
-      "duration": "Duration",
+      "status": "État",
+      "files": "Fichiers",
+      "started": "Début",
+      "duration": "Durée",
       "actions": "Actions"
     },
     "status": {
-      "queued": "Queued",
-      "active": "Running",
-      "completed": "Completed",
-      "failed": "Failed",
-      "cancelled": "Cancelled"
+      "queued": "En attente",
+      "active": "En cours",
+      "completed": "Terminé",
+      "failed": "Échec",
+      "cancelled": "Annulé"
     },
     "actions": {
-      "watch": "Watch",
-      "details": "Details"
+      "watch": "Suivre",
+      "details": "Détails"
     },
     "detail": {
-      "title": "Transfer {{jobId}}",
-      "metadata": "Request",
-      "error": "Transfer error",
-      "errorsTitle": "File errors",
-      "noErrors": "No file errors were recorded.",
-      "loading": "Loading transfer details…"
+      "title": "Transfert {{jobId}}",
+      "metadata": "Demande",
+      "error": "Erreur de transfert",
+      "errorsTitle": "Erreurs de fichiers",
+      "noErrors": "Aucune erreur de fichier enregistrée.",
+      "loading": "Chargement des détails du transfert\u2026"
     },
     "files": {
       "progress": "{{completed}}/{{total}}",
-      "failed": "{{count}} failed"
+      "failed": "{{count}} en échec"
+    },
+    "retry": "Réessayer",
+    "type": {
+      "cross-storage": "Copie",
+      "huggingface": "Importation Hugging Face",
+      "s3-upload": "Envoi vers S3",
+      "s3-download": "Téléchargement depuis S3",
+      "local-upload": "Envoi local"
     }
   }
 }

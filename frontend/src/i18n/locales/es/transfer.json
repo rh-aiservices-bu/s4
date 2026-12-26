@@ -68,7 +68,8 @@
       "error": "Error",
       "complete": "Completado",
       "queued": "En cola",
-      "transferring": "Transfiriendo"
+      "transferring": "Transfiriendo",
+      "unknown": "Desconocido"
     },
     "errorAlert": "Error en la transferencia",
     "noTransfers": {
@@ -92,7 +93,19 @@
         "title": "Transferencia cancelada",
         "message": "La transferencia de archivos ha sido cancelada"
       },
-      "cancelError": "Error al cancelar la transferencia"
+      "cancelError": "Error al cancelar la transferencia",
+      "notCancelled": {
+        "title": "No se canceló nada",
+        "message": "La transferencia ya no estaba en curso"
+      }
+    },
+    "reconnecting": {
+      "title": "Se perdió la conexión con la transferencia",
+      "message": "La información mostrada puede estar desactualizada. Volviendo a consultar al servidor\u2026"
+    },
+    "unknown": {
+      "title": "Estado de la transferencia desconocido",
+      "message": "El servidor ya no tiene esta transferencia. Compruebe en el destino qué archivos llegaron."
     }
   },
   "skippedLinks": {
@@ -152,46 +165,54 @@
     "downloadProgress": "Progreso de la descarga"
   },
   "history": {
-    "title": "Transfer History",
-    "description": "Past and running transfers. Queue-backed imports and copies only.",
-    "refresh": "Refresh",
-    "loadError": "Failed to load transfer history",
+    "title": "Historial de transferencias",
+    "description": "Transferencias pasadas y en curso. Solo las importaciones y copias gestionadas por la cola.",
+    "refresh": "Actualizar",
+    "loadError": "No se pudo cargar el historial de transferencias",
     "emptyState": {
-      "title": "No transfers yet",
-      "description": "Transfers you start from the Storage Browser will appear here."
+      "title": "Todavía no hay transferencias",
+      "description": "Las transferencias que inicie desde el explorador de almacenamiento aparecerán aquí."
     },
     "columns": {
-      "type": "Type",
-      "source": "Source",
-      "destination": "Destination",
-      "status": "Status",
-      "files": "Files",
-      "started": "Started",
-      "duration": "Duration",
-      "actions": "Actions"
+      "type": "Tipo",
+      "source": "Origen",
+      "destination": "Destino",
+      "status": "Estado",
+      "files": "Archivos",
+      "started": "Inicio",
+      "duration": "Duración",
+      "actions": "Acciones"
     },
     "status": {
-      "queued": "Queued",
-      "active": "Running",
-      "completed": "Completed",
-      "failed": "Failed",
-      "cancelled": "Cancelled"
+      "queued": "En cola",
+      "active": "En curso",
+      "completed": "Completada",
+      "failed": "Fallida",
+      "cancelled": "Cancelada"
     },
     "actions": {
-      "watch": "Watch",
-      "details": "Details"
+      "watch": "Seguir",
+      "details": "Detalles"
     },
     "detail": {
-      "title": "Transfer {{jobId}}",
-      "metadata": "Request",
-      "error": "Transfer error",
-      "errorsTitle": "File errors",
-      "noErrors": "No file errors were recorded.",
-      "loading": "Loading transfer details…"
+      "title": "Transferencia {{jobId}}",
+      "metadata": "Solicitud",
+      "error": "Error de transferencia",
+      "errorsTitle": "Errores de archivos",
+      "noErrors": "No se registraron errores de archivos.",
+      "loading": "Cargando los detalles de la transferencia\u2026"
     },
     "files": {
       "progress": "{{completed}}/{{total}}",
-      "failed": "{{count}} failed"
+      "failed": "{{count}} con error"
+    },
+    "retry": "Reintentar",
+    "type": {
+      "cross-storage": "Copia",
+      "huggingface": "Importación de Hugging Face",
+      "s3-upload": "Subida a S3",
+      "s3-download": "Descarga de S3",
+      "local-upload": "Subida local"
     }
   }
 }

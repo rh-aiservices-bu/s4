@@ -28,7 +28,7 @@
   },
   "search": {
     "placeholder": "Buscar archivos y carpetas",
-    "filterPlaceholder": "Filtrar archivos (mín. 3 caracteres para búsqueda en servidor)…",
+    "filterPlaceholder": "Filtrar archivos (mín. 3 caracteres para búsqueda en servidor)\u2026",
     "mode": {
       "contains": "Contiene",
       "startsWith": "Comienza con"
@@ -138,7 +138,8 @@
       "uploading": "subiendo",
       "completed": "completado",
       "failed": "error"
-    }
+    },
+    "unreachable": "No se pudo conectar con el servidor. Compruebe la conexión e inténtelo de nuevo."
   },
   "createFolder": {
     "title": "Crear una nueva carpeta",
@@ -213,10 +214,10 @@
       "helperText": "Ingrese el ID del repositorio del modelo de HuggingFace. El modelo se importará a la ubicación actual.",
       "importButton": "Importar",
       "cancelImport": "Cancelar importación",
-      "includePatterns": "Include patterns (optional)",
-      "excludePatterns": "Exclude patterns (optional)",
-      "patternsPlaceholder": "e.g., *.safetensors, *.json",
-      "patternsHelper": "Comma-separated glob patterns matched against each file's repository path. '*.safetensors' matches root files only; '**/*.safetensors' matches files at any depth. Exclude patterns win over include patterns."
+      "includePatterns": "Patrones de inclusión (opcional)",
+      "excludePatterns": "Patrones de exclusión (opcional)",
+      "patternsPlaceholder": "p. ej., *.safetensors, *.json",
+      "patternsHelper": "Patrones glob separados por comas que se comparan con la ruta de cada archivo en el repositorio. '*.safetensors' solo coincide con archivos de la raíz; '**/*.safetensors' coincide con archivos a cualquier profundidad. La exclusión prevalece sobre la inclusión."
     },
     "cleanup": {
       "title": "Importación cancelada – ¿Limpiar archivos?",
@@ -279,7 +280,7 @@
   },
   "pagination": {
     "loadMore": "Cargar más",
-    "loading": "Cargando…",
+    "loading": "Cargando\u2026",
     "moreAvailable": "más disponibles"
   },
   "notes": {
@@ -383,7 +384,7 @@
       "cancelledMessage": "La importación del modelo \"{{modelName}}\" fue cancelada.",
       "started": "Importación del modelo iniciada",
       "startedMessage": "La importación del modelo \"{{modelName}}\" se ha iniciado correctamente.",
-      "startedMessageFiltered": "Model \"{{modelName}}\" import started: {{selectedFiles}} of {{totalFiles}} files selected.",
+      "startedMessageFiltered": "Importación del modelo \"{{modelName}}\" iniciada: {{selectedFiles}} de {{totalFiles}} archivos seleccionados.",
       "startFailed": "No se pudo iniciar la importación del modelo.",
       "cancelFailed": "Error al cancelar",
       "cancelFailedMessage": "No se pudo cancelar la importación.",

@@ -138,7 +138,8 @@
       "uploading": "uploading",
       "completed": "completed",
       "failed": "failed"
-    }
+    },
+    "unreachable": "The server could not be reached. Check the connection and try again."
   },
   "createFolder": {
     "title": "Create a new folder",
