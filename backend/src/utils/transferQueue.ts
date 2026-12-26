@@ -3,6 +3,7 @@ import { EventEmitter } from 'events';
 import { getMaxConcurrentTransfers } from './config';
 import { startPeriodicLogging, stopPeriodicLogging, logMemory } from './memoryProfiler';
 import { asConfigured } from './locationPaths';
+import { fileSystemRefusal } from './fileSystemRefusals';
 
 /**
  * Transfer job status
@@ -56,6 +57,8 @@ export interface TransferProgress {
   totalBytes: number;
   loadedBytes: number;
   percentage: number;
+  /** Completed files that were left as they were; only when there are some */
+  skippedFiles?: number;
 }
 
 /**
@@ -153,6 +156,7 @@ export class TransferQueue extends EventEmitter {
       totalBytes,
       loadedBytes,
       percentage,
+      ...(files.some((f) => f.skipped) && { skippedFiles: files.filter((f) => f.skipped).length }),
     };
   }
 
@@ -313,7 +317,7 @@ export class TransferQueue extends EventEmitter {
           if (error.name === 'AbortError' || job.abortController.signal.aborted) {
             file.error = 'Cancelled by user';
           } else {
-            file.error = asConfigured(error.message || 'Transfer failed');
+            file.error = fileSystemRefusal(error)?.message ?? asConfigured(error.message || 'Transfer failed');
           }
         } finally {
           running.delete(transfer);
@@ -370,10 +374,12 @@ export class TransferQueue extends EventEmitter {
   /**
    * Cancel an active job
    * Aborts all in-progress transfers and cleans up resources
+   *
+   * @returns false if there is no such job, or it has ended: an ended job stays as it is
    */
   cancelJob(jobId: string): boolean {
     const job = this.jobs.get(jobId);
-    if (!job) return false;
+    if (!job || (job.status !== 'queued' && job.status !== 'active')) return false;
 
     // Abort all in-progress transfers
     // This triggers AbortSignal listeners in transfer functions

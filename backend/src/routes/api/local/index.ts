@@ -27,7 +27,6 @@ import {
   ConflictError,
   SecurityError,
   NotFoundError,
-  PermissionError,
   StorageError,
 } from '../../../utils/localStorage';
 import { getMaxFileSizeBytes, getLocalStoragePaths } from '../../../utils/config';
@@ -40,6 +39,7 @@ import { checkRateLimit, getRateLimitResetTime } from '../../../utils/rateLimit'
 import { HttpStatus } from '../../../utils/httpStatus';
 import { sanitizeErrorForLogging } from '../../../utils/errorLogging';
 import { asConfigured } from '../../../utils/locationPaths';
+import { fileSystemRefusal } from '../../../utils/fileSystemRefusals';
 import { isLoginRequired } from '../../../utils/authConfig';
 import { attachmentDisposition } from '../../../utils/sanitization';
 import { formatBytes } from '../../../utils/formatting';
@@ -50,31 +50,8 @@ import { LocalStorageParams, LocalQueryParams } from '../../../types';
 /**
  * Error handler for local storage operations
  */
-// What the file system refuses is answered without its message, which holds paths of the server
-const fileSystemRefusals: Record<string, { status: number; error: string; message: string }> = {
-  EROFS: { status: 403, error: 'ReadOnlyLocation', message: 'This storage location is read-only' },
-  EACCES: {
-    status: 403,
-    error: 'Permission Denied',
-    message: 'The server has no permission to do this: check the permissions of the storage location',
-  },
-  ENOSPC: { status: HttpStatus.INSUFFICIENT_STORAGE, error: 'Insufficient Storage', message: 'Disk full' },
-};
-fileSystemRefusals.EPERM = fileSystemRefusals.EACCES;
-fileSystemRefusals.EDQUOT = fileSystemRefusals.ENOSPC;
-
-/** The code of the refusal, also for an error that localStorage has wrapped in one of its own */
-const refusalCode = (error: any): string | undefined => {
-  if (error instanceof PermissionError) return 'EACCES';
-  if (error instanceof StorageError && !(error instanceof BadRequestError || error instanceof ConflictError)) {
-    if (error.message === 'Disk full') return 'ENOSPC';
-    return /^Failed to [^:]+: (EROFS|EACCES|EPERM|ENOSPC|EDQUOT)\b/.exec(error.message)?.[1];
-  }
-  return error.code;
-};
-
 function handleError(error: any, reply: FastifyReply) {
-  const refusal = fileSystemRefusals[refusalCode(error) ?? ''];
+  const refusal = fileSystemRefusal(error);
   if (refusal) {
     const { status, ...body } = refusal;
     reply.log.warn(sanitizeErrorForLogging(error), body.message);

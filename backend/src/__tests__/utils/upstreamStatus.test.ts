@@ -22,3 +22,28 @@ describe('a status of the S3 server in the answer of S4', () => {
     expect(reply.code).toHaveBeenCalledWith(own);
   });
 });
+
+describe('an answer of the S3 server without an S3 body', () => {
+  const answer = async (name: string, status: number) => {
+    const reply = { code: jest.fn(() => reply), send: jest.fn() };
+    const error = new S3ServiceException({
+      name,
+      $fault: 'server',
+      $metadata: { httpStatusCode: status },
+      message: 'UnknownError',
+    });
+    await handleS3Error(error, reply as never, { error: jest.fn() });
+    return (reply.send.mock.calls[0] as unknown[])[0];
+  };
+
+  it('says the status instead of "Unknown / UnknownError"', async () => {
+    expect(await answer('Unknown', 503)).toEqual({
+      error: 'S3ServiceException',
+      message: 'The storage server answered with status 503 and gave no reason',
+    });
+  });
+
+  it('leaves "NotFound" of a HEAD request, which the web page knows', async () => {
+    expect(await answer('NotFound', 404)).toEqual({ error: 'NotFound', message: 'UnknownError' });
+  });
+});

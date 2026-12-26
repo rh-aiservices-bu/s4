@@ -439,6 +439,8 @@ describe('symbolic links in local storage', () => {
       fs.renameSync(at('data/dir/f.txt'), at('data/moved.txt'));
       link('data/dir/f.txt', '../moved.txt');
       const before = tree();
+      // As if a further file were still on its way: only a job that has not ended can be cancelled
+      transferQueue.getJob(jobId)!.status = 'active';
       await app.inject({ method: 'DELETE', url: `/transfer/${jobId}` });
 
       const cleanup = await app.inject({ method: 'POST', url: `/transfer/${jobId}/cleanup` });
@@ -575,6 +577,8 @@ describe('symbolic links in local storage', () => {
 
       expect(fs.readdirSync(at('data/copy/model/empty/deeper'))).toEqual([]);
       expect(fs.readdirSync(at('data/copy/bare'))).toEqual([]);
+      // As if a further file were still on its way: only a job that has not ended can be cancelled
+      transferQueue.getJob(jobId)!.status = 'active';
       await app.inject({ method: 'DELETE', url: `/transfer/${jobId}` });
       const cleanup = await app.inject({ method: 'POST', url: `/transfer/${jobId}/cleanup` });
       expect(cleanup.json()).toMatchObject({ filesDeleted: 1 });
@@ -695,6 +699,8 @@ describe('symbolic links in local storage', () => {
       const before = prepare();
       write('data/src/g.txt', 'source');
       const jobId = await copy('overwrite', ['f.txt', 'g.txt']);
+      // As if a further file were still on its way: only a job that has not ended can be cancelled
+      transferQueue.getJob(jobId)!.status = 'active';
       await app.inject({ method: 'DELETE', url: `/transfer/${jobId}` });
 
       const cleanup = await app.inject({ method: 'POST', url: `/transfer/${jobId}/cleanup` });

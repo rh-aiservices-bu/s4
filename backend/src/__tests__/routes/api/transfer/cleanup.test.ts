@@ -220,9 +220,22 @@ describe('cancel and cleanup', () => {
       await prepare();
       const jobId = await start(from, to, names, mode);
       await done(jobId);
+      // As if a further file were still on its way: only a job that has not ended can be cancelled
+      transferQueue.getJob(jobId)!.status = 'active';
       await cancel(jobId);
       return jobId;
     };
+
+    it('leaves a job that has completed as it is, and deletes none of its files', async () => {
+      await prepare();
+      const jobId = await start(from, to, names, 'overwrite');
+      await done(jobId);
+
+      expect((await cancel(jobId)).json()).toEqual({ cancelled: false });
+      expect((await cleanup(jobId)).statusCode).toBe(400);
+      expect(transferQueue.getJob(jobId)!.status).toBe('completed');
+      expect(await readAt(to, 'dst/new.txt')).toBe('source new.txt');
+    });
 
     it('keeps a skipped file', async () => {
       const jobId = await run('skip');
@@ -267,6 +280,7 @@ describe('cancel and cleanup', () => {
 
       const second = await start(from, to, ['new.txt'], 'rename');
       await done(second);
+      transferQueue.getJob(second)!.status = 'active';
       await cancel(second);
       expect((await cleanup(second)).json()).toMatchObject({ filesDeleted: 1 });
       await writeAt(to, 'dst/new-1.txt', 'source new.txt');
