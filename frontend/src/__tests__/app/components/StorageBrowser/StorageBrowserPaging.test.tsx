@@ -83,8 +83,8 @@ const open = async () => {
 const confirm = async (name: string, kind: 'file' | 'folder' = 'file') => {
   await userEvent.click(first('button', `Delete ${kind} ${name}`));
   const dialog = await screen.findByRole('dialog');
-  // A dialog left with Escape keeps what was typed
-  await userEvent.clear(within(dialog).getByRole('textbox'));
+  // Also after a dialog that was left with Escape
+  expect(within(dialog).getByRole('textbox')).toHaveValue('');
   await userEvent.type(within(dialog).getByRole('textbox'), name);
   await userEvent.click(within(dialog).getByRole('button', { name: /^Delete/ }));
 };
@@ -171,5 +171,30 @@ it('keeps the loaded pages when a folder is deleted', async () => {
   await waitFor(() => expect(shown()).not.toContain('dir0'));
   expect(service.listFiles).not.toHaveBeenCalled();
   expect(shown()).toEqual(['k1', 'k2', 'k3', 'k4', 'k5']);
+  await loadsEverything();
+});
+
+it('leaves nothing out after a deletion that failed, though the file has gone', async () => {
+  await open();
+  holds.remove = true;
+  await confirm('k1');
+  await release('remove', true);
+  await waitFor(() => expect(shown()).not.toContain('k1'));
+  await escape();
+  await loadsEverything();
+});
+
+it('leaves nothing out after a deletion of selected rows that failed, though a file has gone', async () => {
+  await open();
+  holds.remove = true;
+  await userEvent.click(first('checkbox', 'Select file k1'));
+  await userEvent.click(first('checkbox', 'Select file k2'));
+  await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+  const dialog = await screen.findByRole('dialog');
+  await userEvent.click(within(dialog).getByRole('checkbox'));
+  await userEvent.click(within(dialog).getByRole('button', { name: /^Delete/ }));
+  await release('remove', true);
+  await release('remove');
+  await waitFor(() => expect(shown()).not.toContain('k1'));
   await loadsEverything();
 });

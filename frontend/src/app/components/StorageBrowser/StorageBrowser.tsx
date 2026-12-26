@@ -400,9 +400,6 @@ const StorageBrowser: React.FC = () => {
     };
   }, []);
 
-  // Unified file refresh function - replaces refreshObjects.
-  // Does nothing unless the location and path are those of the page, when asked and when answered.
-  // Resolves to whether the answer was used.
   // Local storage pages by offset, which a deletion moves, at a time that only its answer tells. These are the
   // deletions of each folder, and the next pages that wait for them to end
   const deletions = React.useRef(
@@ -430,6 +427,9 @@ const StorageBrowser: React.FC = () => {
     deletions.current.forEach((state) => state.waiting.splice(0).forEach((resume) => resume()));
   }, [viewKey]);
 
+  // Unified file refresh function - replaces refreshObjects.
+  // Does nothing unless the location and path are those of the page, when asked and when answered.
+  // Resolves to whether the answer was used.
   const refreshFiles = React.useCallback(
     async (
       location: StorageLocation,
@@ -1094,10 +1094,12 @@ const StorageBrowser: React.FC = () => {
         result.status === 'fulfilled' || (result.reason?.response?.status === 404 && result.reason.response.data?.gone);
       const deleted = paths.filter((_, index) => isGone(results[index]));
       dropRows(view, deleted);
+      // A refused deletion can have deleted all the same, and local storage pages by offset
+      const isOffsetUnsure = selectedLocation?.type === 'local' && !results.every(isGone);
       endDeletion(results.every((result) => result.status === 'fulfilled'));
 
       // Refresh file list
-      if (selectedLocation && selectedLocation.available && isReloadNeeded(deleted)) {
+      if (selectedLocation && selectedLocation.available && (isReloadNeeded(deleted) || isOffsetUnsure)) {
         await refreshFiles(selectedLocation, path);
       }
       // Only what has been deleted: the rest may have been selected since
@@ -1837,6 +1839,7 @@ const StorageBrowser: React.FC = () => {
     deleteDialog.current += 1;
     setIsDeletingFile(false);
     setSelectedFile(key);
+    setFileToDelete('');
     deletedAt.current = allItems.findIndex((item) => item.path === key);
     setFileKind(listedFiles.some((f) => f.type === 'symlink' && f.path === key) ? 'link' : 'file');
     handleDeleteFileModalToggle(event);
@@ -1890,6 +1893,8 @@ const StorageBrowser: React.FC = () => {
     } finally {
       endDeletion(succeeded);
       if (dialog === deleteDialog.current) setIsDeletingFile(false);
+      // It can be gone all the same, and local storage pages by offset
+      if (!succeeded && selectedLocation?.type === 'local') reloadFiles();
     }
   };
 
@@ -1931,6 +1936,7 @@ const StorageBrowser: React.FC = () => {
     deleteDialog.current += 1;
     setIsDeletingFolder(false);
     setSelectedFolder(prefix);
+    setFolderToDelete('');
     deletedAt.current = allItems.findIndex((item) => item.path === prefix);
     setFolderKind(listedDirectories.some((dir) => dir.isLink && dir.path === prefix) ? 'link' : 'folder');
     handleDeleteFolderModalToggle(event);
