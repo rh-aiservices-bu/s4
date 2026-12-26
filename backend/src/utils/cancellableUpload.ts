@@ -49,6 +49,21 @@ async function waitForEarlier(object: string, signal: AbortSignal): Promise<void
   }
 }
 
+/**
+ * A client for lib-storage, which takes no signal for its requests, that cuts off the parts
+ * in flight on abort. A part stores nothing by itself. Without this, a part that is not
+ * answered keeps its connection, and the upload in parts, until the request times out.
+ */
+export function abortableParts(s3Client: S3Client, signal: AbortSignal): S3Client {
+  const client = Object.create(s3Client) as S3Client;
+  client.send = ((command: unknown) =>
+    s3Client.send(
+      command as PutObjectCommand,
+      command instanceof UploadPartCommand ? { abortSignal: signal } : {},
+    )) as S3Client['send'];
+  return client;
+}
+
 export interface CancellableUpload {
   /** The client to hand to lib-storage */
   client: S3Client;

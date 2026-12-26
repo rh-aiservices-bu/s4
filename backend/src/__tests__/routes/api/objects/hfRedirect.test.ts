@@ -5,6 +5,7 @@
  */
 jest.mock('../../../../utils/logAccess', () => ({ logAccess: jest.fn() }));
 jest.mock('axios');
+jest.mock('../../../../utils/rateLimit', () => ({ checkRateLimit: () => false, getRateLimitResetTime: () => 0 }));
 
 const mockSeen: { url: string; token?: string }[] = [];
 let mockPort = 0;

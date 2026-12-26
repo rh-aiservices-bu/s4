@@ -10,12 +10,12 @@ import {
   PutObjectTaggingCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
-import { testFailureStatus } from '../../../utils/upstreamStatus';
+import { CONNECTION_TEST_TIMEOUT_MS, connectionTimedOut, testFailureStatus } from '../../../utils/upstreamStatus';
 import { Upload } from '@aws-sdk/lib-storage';
 import axios, { AxiosRequestConfig } from 'axios';
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { request as httpsRequest } from 'https';
-import { request as httpRequest } from 'http';
+import { IncomingMessage, request as httpRequest } from 'http';
 import { HttpProxyAgent } from 'http-proxy-agent';
 import { HttpsProxyAgent } from 'https-proxy-agent';
 import { Readable, pipeline, PassThrough, Transform } from 'stream';
@@ -34,6 +34,7 @@ import { resolveSecret } from '../../../utils/secretRedaction';
 import { logAccess } from '../../../utils/logAccess';
 import { createParentDirectories, validateDestinationPath, validatePath } from '../../../utils/localStorage';
 import { logMemory } from '../../../utils/memoryProfiler';
+import { watchSilence } from '../../../utils/silenceWatch';
 import { transferQueue, TransferFileJob } from '../../../utils/transferQueue';
 import { selectHfFiles } from '../../../utils/hfFileFilter';
 import {
@@ -42,7 +43,12 @@ import {
   multipartSettings,
   discardBody,
 } from '../../../utils/streamHelpers';
-import { cancellableUpload, UploadOutcome, EarlierUploadPendingError } from '../../../utils/cancellableUpload';
+import {
+  abortableParts,
+  cancellableUpload,
+  UploadOutcome,
+  EarlierUploadPendingError,
+} from '../../../utils/cancellableUpload';
 import { sanitizeErrorForLogging } from '../../../utils/errorLogging';
 import { destroyOnAbort, recordS3Write, s3ObjectExists, writeLocalFile } from '../../../utils/transferWrites';
 import {
@@ -79,6 +85,9 @@ type Siblings = Sibling[];
 // How long the outcome of an upload is kept for a stream that has yet to read it, and how
 // long a stream waits for an upload that it knows nothing about
 const PROGRESS_TTL_MS = 60_000;
+
+/** How long a Hugging Face download may be silent, as long as a request to S3 */
+const HF_IDLE_TIMEOUT_MS = 300_000;
 
 interface ActiveUpload {
   bucket: string;
@@ -1102,8 +1111,14 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       }
 
       return new Promise<{ stream: Readable; contentLength: number }>((resolve, reject) => {
+        let response: IncomingMessage | undefined;
         const req = (url.protocol === 'https:' ? httpsRequest : httpRequest)(requestOptions, (res) => {
+          response = res;
           const statusCode = res.statusCode || 0;
+
+          // Only the body of the file is watched further
+          if (statusCode === 200) watch.answered(res);
+          else watch.stop();
 
           // Handle redirects (301, 302, 307, 308)
           if (statusCode >= 300 && statusCode < 400) {
@@ -1129,6 +1144,8 @@ export default async (fastify: FastifyInstance): Promise<void> => {
           // Handle success (200)
           if (statusCode === 200) {
             const contentLength = parseInt(res.headers['content-length'] || '0', 10);
+            // It may fail, on a cancel or in silence, before the destination is ready to read it
+            res.on('error', () => undefined);
             resolve({ stream: res, contentLength });
             return;
           }
@@ -1137,8 +1154,27 @@ export default async (fastify: FastifyInstance): Promise<void> => {
           reject(new Error(`HTTP request failed: ${statusCode} ${res.statusMessage || 'Unknown error'}`));
         });
 
+        // A server that stops sending would otherwise hold the import for good. Rejected here
+        // too: a request that has no connection yet, as behind a silent proxy, reports no error
+        const watch = watchSilence(req, HF_IDLE_TIMEOUT_MS, () => {
+          const silent = new Error('Hugging Face sent nothing for 5 minutes');
+          reject(silent);
+          response?.destroy(silent);
+          req.destroy(silent);
+        });
+        const cancelled = () => {
+          watch.stop();
+          reject(Object.assign(new Error('Transfer cancelled'), { name: 'AbortError' }));
+        };
+        abortSignal.addEventListener('abort', cancelled, { once: true });
+        req.once('close', () => {
+          watch.stop();
+          abortSignal.removeEventListener('abort', cancelled);
+        });
+
         // The message of the failed file is what the user sees
         req.on('error', (error) => {
+          watch.stop();
           const refused = describeCertificateError(error);
           reject(refused ? new Error(refused.message) : error);
         });
@@ -1182,7 +1218,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
 
         // Upload reads from passthrough with proper backpressure
         const upload = new Upload({
-          client: s3Client,
+          client: abortableParts(s3Client, abortSignal),
           ...multipartSettings(contentLength),
           params: {
             Bucket: destLoc,
@@ -1338,11 +1374,13 @@ export default async (fastify: FastifyInstance): Promise<void> => {
 
       // Fetch model info from HuggingFace
       let modelInfo: any;
+      const modelInfoLimit = AbortSignal.timeout(CONNECTION_TEST_TIMEOUT_MS);
       try {
         const modelInfoUrl = 'https://huggingface.co/api/models/' + modelId;
         const { httpProxy, httpsProxy } = proxiesFor(modelInfoUrl, getProxyConfig());
         const axiosOptions: AxiosRequestConfig = {
           headers: hfToken ? { Authorization: `Bearer ${hfToken}` } : {},
+          signal: modelInfoLimit,
           // Without this, axios would apply the proxy variables with its own NO_PROXY rules
           ...(shouldBypassProxy(modelInfoUrl) && { proxy: false }),
         };
@@ -1360,6 +1398,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         logHfFailure(req, 'Error fetching model info from HuggingFace', error, hfToken);
         const refused = describeCertificateError(error);
         if (refused) return reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send(refused);
+        if (modelInfoLimit.aborted) return reply.code(504).send(connectionTimedOut);
         return reply.code(testFailureStatus(error.response?.status || 500)).send({
           error: error.response?.data?.error || 'HuggingFace API error',
           message: error.response?.data?.error || 'Error fetching model info from HuggingFace',
@@ -1369,11 +1408,13 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       // Check if model is gated and user is authorized
       const modelGated = modelInfo.data.gated;
       if (modelGated !== false && hfToken) {
+        const tokenCheckLimit = AbortSignal.timeout(CONNECTION_TEST_TIMEOUT_MS);
         try {
           const whoAmIUrl = 'https://huggingface.co/api/whoami-v2';
           const { httpProxy, httpsProxy } = proxiesFor(whoAmIUrl, getProxyConfig());
           const axiosOptions: AxiosRequestConfig = {
             headers: { Authorization: `Bearer ${hfToken}` },
+            signal: tokenCheckLimit,
             ...(shouldBypassProxy(whoAmIUrl) && { proxy: false }),
           };
 
@@ -1390,14 +1431,16 @@ export default async (fastify: FastifyInstance): Promise<void> => {
           logHfFailure(req, 'HuggingFace token check failed', error, hfToken);
           const refused = describeCertificateError(error);
           if (refused) return reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send(refused);
-          return reply.code(HttpStatus.UNAUTHORIZED).send({
-            error: 'Unauthorized',
+          if (tokenCheckLimit.aborted) return reply.code(504).send(connectionTimedOut);
+          // Not a 401, which would end the user's session with S4
+          return reply.code(HttpStatus.FORBIDDEN).send({
+            error: 'HuggingFaceAccessDenied',
             message: 'This model requires a valid HuggingFace token to be downloaded, or you are not authorized.',
           });
         }
       } else if (modelGated !== false && !hfToken) {
-        return reply.code(HttpStatus.UNAUTHORIZED).send({
-          error: 'Unauthorized',
+        return reply.code(HttpStatus.FORBIDDEN).send({
+          error: 'HuggingFaceAccessDenied',
           message: 'This model is gated and requires a HuggingFace token.',
         });
       }

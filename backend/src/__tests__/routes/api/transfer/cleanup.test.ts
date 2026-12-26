@@ -1,3 +1,4 @@
+import nodeFs from 'fs';
 import { describe, it, expect, beforeAll, beforeEach, afterAll, jest } from '@jest/globals';
 import { promises as fs } from 'fs';
 import path from 'path';
@@ -290,6 +291,35 @@ describe('cancel and cleanup', () => {
   });
 
   describe('cancelling during a transfer', () => {
+    it('leaves no temporary file when the cancel comes while the destination is checked', async () => {
+      await writeLocal('src/a', 'weights');
+      await fs.mkdir(local('dst'));
+      const lstat = fs.lstat;
+      let checks = 0;
+      const spy = jest.spyOn(fs, 'lstat').mockImplementation((async (file: string) => {
+        // The last check of the name before the temporary file is made
+        if (file === local('dst/a') && ++checks === 2) transferQueue.cancelJob(jobId);
+        return lstat(file);
+      }) as typeof fs.lstat);
+
+      // A slow disk: a file that is being created appears late
+      const open = nodeFs.open;
+      const slow = jest.spyOn(nodeFs, 'open').mockImplementation(((...args: Parameters<typeof nodeFs.open>) => {
+        setTimeout(() => open(...args), 50);
+      }) as typeof nodeFs.open);
+
+      const jobId: string = await start('local', 'local', ['a'], 'overwrite');
+      await until(() => transferQueue.getJob(jobId)!.status === 'cancelled');
+      await transferQueue.waitForInFlight(jobId);
+      // A file that was being opened would appear only now
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      spy.mockRestore();
+      slow.mockRestore();
+
+      expect(checks).toBeGreaterThanOrEqual(2);
+      expect(await listLocal('dst')).toEqual([]);
+    });
+
     it.each(['s3', 'local'] as Kind[])(
       'from S3 to %s keeps files in progress and not started as they were',
       async (to) => {

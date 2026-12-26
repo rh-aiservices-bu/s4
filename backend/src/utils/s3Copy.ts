@@ -76,7 +76,8 @@ export function keptHeaders(
   let expires: Date | undefined;
   if (source.ExpiresString) {
     const date = new Date(source.ExpiresString);
-    if (Number.isNaN(date.getTime())) left.push('Expires');
+    // Without a time of day it is no HTTP date, and Date would make one of "0" or "-1"
+    if (!/\d\d:\d\d/.test(source.ExpiresString) || Number.isNaN(date.getTime())) left.push('Expires');
     else expires = date;
   }
 

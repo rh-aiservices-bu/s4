@@ -93,6 +93,18 @@ Upgrading from 0.4.x or 0.5.0: read
 
 ### Fixed
 
+- Cancelling a copy from S3 to local storage right after its start could crash the server, losing the running jobs. A
+  download that fails before it is read now fails only its file.
+- Cancelling a copy between local folders right after its start could leave a `.s4-upload-*.tmp` file.
+- A copy, upload or import of a large file could sit in "transferring" for 5 minutes or more, with other jobs queued
+  behind it, when the storage answered a part before taking it, for example with `503 Slow Down`. The answer is now
+  acted on at once.
+- Cancelling a copy while the storage was not answering a part left the upload in parts, and its connection, until the
+  request timed out.
+- A Hugging Face import whose download stops arriving now fails after 5 minutes of silence; before, it never ended.
+  Without an answer to the questions before the download, it fails after 15 seconds.
+- Importing a protected Hugging Face model without a valid token no longer logs you out: the API answers `403` instead
+  of `401`.
 - Cancelling a copy or an import that had just ended no longer reports it as cancelled, and its files can no longer be
   deleted by the cleanup that follows a cancellation.
 - In the file list, Space, the arrow keys and ranges act on the row that has the focus, also after rows were added.

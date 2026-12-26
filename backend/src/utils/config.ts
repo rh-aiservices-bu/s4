@@ -10,6 +10,7 @@ import http from 'http';
 import https from 'https';
 import { createLogger } from './logger';
 import { objectNameGuard } from './objectNames';
+import { listenToBody } from './s3Bodies';
 import { PAGE_SIZE_PRESETS, snapToNearestPreset } from './paginationPresets';
 import { proxiesFor } from './proxy';
 import { S3RequestHandler } from './requestHandler';
@@ -139,6 +140,7 @@ export const initializeS3Client = (
 
   // Ahead of the SDK's own bucket name check, whose error would be answered with 500
   client.middlewareStack.add(objectNameGuard, { step: 'initialize', priority: 'high', name: 'objectNameGuard' });
+  client.middlewareStack.add(listenToBody, { step: 'initialize', name: 'listenToBody' });
 
   // Metadata and other headers outside ASCII, as copies between buckets take them along
   client.middlewareStack.add(sendHeadersAsBytes, { step: 'deserialize', name: 'sendHeadersAsBytes' });
@@ -320,6 +322,17 @@ export const updateS3Config = (
   initializeClients();
 };
 
+// For requests about tags: one attempt, and no retry state or connections shared with the transfers
+let tagging: { of: S3Client; client: S3Client } | undefined;
+
+const getTaggingClient = (): S3Client => {
+  if (tagging?.of !== s3Client) {
+    const client = initializeS3Client(createRequestHandler(), { maxAttempts: 1, retryMode: 'standard' });
+    tagging = { of: s3Client, client };
+  }
+  return tagging.client;
+};
+
 /**
  * Get current S3 configuration settings
  *
@@ -345,17 +358,6 @@ export const updateS3Config = (
  * const response = await config.s3Client.send(new ListBucketsCommand({}));
  * ```
  */
-// For requests about tags: one attempt, and no retry state or connections shared with the transfers
-let tagging: { of: S3Client; client: S3Client } | undefined;
-
-const getTaggingClient = (): S3Client => {
-  if (tagging?.of !== s3Client) {
-    const client = initializeS3Client(createRequestHandler(), { maxAttempts: 1, retryMode: 'standard' });
-    tagging = { of: s3Client, client };
-  }
-  return tagging.client;
-};
-
 export const getS3Config = (): any => {
   return {
     accessKeyId,

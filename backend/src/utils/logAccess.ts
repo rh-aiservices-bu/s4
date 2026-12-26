@@ -205,7 +205,7 @@ export const getLastAccessLogEntry = async (logger?: FastifyBaseLogger): Promise
       } catch {
         lastEntry = null;
       }
-      if (!lastEntry || typeof lastEntry !== 'object') {
+      if (!lastEntry || typeof lastEntry !== 'object' || Array.isArray(lastEntry)) {
         return [
           {
             id: 's4',
