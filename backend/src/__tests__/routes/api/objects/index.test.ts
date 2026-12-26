@@ -1069,8 +1069,12 @@ describe('Object Routes', () => {
 
       it('does not wait for storage that does not answer the question about the bucket', async () => {
         jest.spyOn(AbortSignal, 'timeout').mockImplementation(() => AbortSignal.abort());
-        const send = jest.spyOn(S3Client.prototype, 'send').mockImplementation(((_: unknown, options: any) =>
-          options?.abortSignal?.aborted ? Promise.reject(new Error('aborted')) : new Promise(() => undefined)) as any);
+        const send = jest
+          .spyOn(S3Client.prototype, 'send')
+          .mockImplementation(((_: unknown, options: any) =>
+            options?.abortSignal?.aborted
+              ? Promise.reject(new Error('aborted'))
+              : new Promise(() => undefined)) as any);
         (axios.get as jest.Mock).mockResolvedValue({ data: { gated: false, siblings: [{ rfilename: 'f' }] } });
         expect((await start()).statusCode).toBe(200);
         expect(send).toHaveBeenCalledTimes(1);
