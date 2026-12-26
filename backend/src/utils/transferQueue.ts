@@ -32,6 +32,7 @@ export interface TransferFileJob {
   error?: string;
   isMarker?: boolean; // Flag for .s3keep marker files
   skipped?: boolean; // Left as it was, because something had its name already
+  cancelled?: boolean; // Not copied because the job was cancelled, which is no failure
   written?: WrittenFile; // Set once this job has written the destination, see transferWrites.ts
 }
 
@@ -144,7 +145,7 @@ export class TransferQueue extends EventEmitter {
   private calculateProgress(files: TransferFileJob[]): TransferProgress {
     const totalFiles = files.length;
     const completedFiles = files.filter((f) => f.status === 'completed').length;
-    const failedFiles = files.filter((f) => f.status === 'error').length;
+    const failedFiles = files.filter((f) => f.status === 'error' && !f.cancelled).length;
     const totalBytes = files.reduce((sum, f) => sum + f.size, 0);
     const loadedBytes = files.reduce((sum, f) => sum + f.loaded, 0);
     const percentage = totalBytes > 0 ? Math.round((loadedBytes / totalBytes) * 100) : 0;
@@ -284,6 +285,8 @@ export class TransferQueue extends EventEmitter {
       return this.limiter(async () => {
         // Check if job was cancelled or aborted before starting
         if (job.status === 'cancelled' || job.abortController.signal.aborted) {
+          // A file that had failed before the cancel stays failed
+          file.cancelled ||= file.status !== 'error';
           file.status = 'error';
           file.error = 'Job cancelled';
           return;
@@ -316,6 +319,7 @@ export class TransferQueue extends EventEmitter {
           // Check if error was due to abort
           if (error.name === 'AbortError' || job.abortController.signal.aborted) {
             file.error = 'Cancelled by user';
+            file.cancelled = true;
           } else {
             file.error = fileSystemRefusal(error)?.message ?? asConfigured(error.message || 'Transfer failed');
           }
@@ -392,9 +396,10 @@ export class TransferQueue extends EventEmitter {
 
     // Mark all non-completed files as cancelled
     job.files.forEach((file) => {
-      if (file.status !== 'completed') {
+      if (file.status !== 'completed' && file.status !== 'error') {
         file.status = 'error';
         file.error = 'Cancelled by user';
+        file.cancelled = true;
       }
     });
 

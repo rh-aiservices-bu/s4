@@ -491,12 +491,17 @@ When importing models:
 
 ## Keyboard Shortcuts
 
-| Shortcut           | Action                                    |
-| ------------------ | ----------------------------------------- |
-| `Enter`            | Open selected folder or file              |
-| `Delete`           | Delete selected items (with confirmation) |
-| `Escape`           | Close modal dialogs                       |
-| `Ctrl+A` / `Cmd+A` | Select all items                          |
+| Shortcut                  | Action                                                       |
+| ------------------------- | ------------------------------------------------------------ |
+| `Arrow up` / `Arrow down` | Move between the rows of the file list                       |
+| `Home` / `End`            | Go to the first or last row                                  |
+| `Space`                   | Select the focused row, or clear its selection               |
+| `Shift+Space`             | Select the range up to the focused row (as does Shift+click) |
+| `Enter`                   | Press the focused button, such as a folder name              |
+| `Escape`                  | Clear the selection, or close a dialog                       |
+| `Ctrl+A` / `Cmd+A`        | Select all rows that are shown                               |
+
+Rows that a filter or a search hides, and rows that are gone from the list, are no longer selected.
 
 ---
 

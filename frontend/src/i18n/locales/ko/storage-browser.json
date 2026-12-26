@@ -77,8 +77,8 @@
   "fileDetails": {
     "title": "파일 상세 정보: {{fileName}}",
     "tabs": {
-      "metadata": "Metadata",
-      "tags": "Tag"
+      "metadata": "메타데이터",
+      "tags": "태그"
     },
     "metadata": {
       "key": "키",
@@ -86,7 +86,7 @@
       "lastModified": "최종 수정일",
       "contentType": "콘텐츠 유형",
       "etag": "ETag",
-      "storageClass": "Storage Class",
+      "storageClass": "스토리지 클래스",
       "customMetadata": "사용자 정의 Metadata"
     },
     "tags": {
@@ -119,7 +119,8 @@
       "dragDropText": "여기에 파일을 끌어다 놓거나 클릭하여 찾아보기",
       "filesSelected": "{{count}}개 파일 선택됨",
       "startUpload": "업로드 시작",
-      "statusText": "{{total}}개 중 {{uploaded}}개 파일 업로드 완료"
+      "statusText": "{{total}}개 중 {{uploaded}}개 파일 업로드 완료",
+      "browseButton": "찾아보기"
     },
     "success": "파일 업로드 완료",
     "successMessage": "파일 \"{{fileName}}\"이(가) 성공적으로 업로드되었습니다.",

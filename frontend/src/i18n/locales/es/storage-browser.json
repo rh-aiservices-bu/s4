@@ -77,8 +77,8 @@
   "fileDetails": {
     "title": "Detalles del archivo: {{fileName}}",
     "tabs": {
-      "metadata": "Metadata",
-      "tags": "Tags"
+      "metadata": "Metadatos",
+      "tags": "Etiquetas"
     },
     "metadata": {
       "key": "Clave",
@@ -86,7 +86,7 @@
       "lastModified": "Última modificación",
       "contentType": "Tipo de contenido",
       "etag": "ETag",
-      "storageClass": "Storage Class",
+      "storageClass": "Clase de almacenamiento",
       "customMetadata": "Metadata personalizada"
     },
     "tags": {
@@ -119,7 +119,8 @@
       "dragDropText": "Arrastre y suelte archivos aquí o haga clic para explorar",
       "filesSelected": "{{count}} archivos seleccionados",
       "startUpload": "Iniciar subida",
-      "statusText": "{{uploaded}} de {{total}} archivos subidos"
+      "statusText": "{{uploaded}} de {{total}} archivos subidos",
+      "browseButton": "Examinar"
     },
     "success": "Archivo subido",
     "successMessage": "El archivo \"{{fileName}}\" se ha subido correctamente.",

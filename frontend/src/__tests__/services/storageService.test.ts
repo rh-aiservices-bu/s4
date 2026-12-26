@@ -641,7 +641,8 @@ describe('StorageService', () => {
       mockedApiClient.get.mockReset();
       mockedApiClient.get.mockImplementation((url: string) => {
         // Ends the test instead of running on for good
-        if (mockedApiClient.get.mock.calls.length > 20) return Promise.resolve({ data: { buckets: [], locations: [] } });
+        if (mockedApiClient.get.mock.calls.length > 20)
+          return Promise.resolve({ data: { buckets: [], locations: [] } });
         storageService.clearLocations();
         return Promise.reject(Object.assign(new Error(url), { response: { status: 401 } }));
       });

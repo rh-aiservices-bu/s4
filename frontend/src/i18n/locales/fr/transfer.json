@@ -79,7 +79,8 @@
       "queued": "En file d'attente",
       "transferring": "En cours de transfert",
       "unknown": "Inconnu",
-      "skipped": "Ignoré"
+      "skipped": "Ignoré",
+      "cancelled": "Annulé"
     },
     "errorAlert": "Erreur de transfert",
     "noTransfers": {

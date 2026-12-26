@@ -74,6 +74,10 @@ const settle = (transfers: Map<string, TransferEvent>, status: 'completed' | 'un
     ]),
   );
 
+// What the server says of a file that a cancel left out, which has not failed
+const isCancelled = (transfer: { error?: string }) =>
+  transfer.error === 'Cancelled by user' || transfer.error === 'Job cancelled';
+
 // Interface for individual file transfer state (used in component state)
 interface TransferEvent {
   file: string;
@@ -362,7 +366,7 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
         totalBytes: acc.totalBytes + (transfer.total || 0),
         transferredBytes: acc.transferredBytes + (transfer.loaded || 0),
         completedFiles: acc.completedFiles + (transfer.status === 'completed' ? 1 : 0),
-        failedFiles: acc.failedFiles + (transfer.status === 'error' ? 1 : 0),
+        failedFiles: acc.failedFiles + (transfer.status === 'error' && !isCancelled(transfer) ? 1 : 0),
       }),
       {
         totalBytes: 0,
@@ -447,7 +451,9 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
               <Flex justifyContent={{ default: 'justifyContentSpaceBetween' }}>
                 <FlexItem>{transfer.file}</FlexItem>
                 <FlexItem>
-                  {transfer.status === 'error' ? (
+                  {isCancelled(transfer) ? (
+                    <Label color="grey">{t('progress.status.cancelled')}</Label>
+                  ) : transfer.status === 'error' ? (
                     <Label color="red">{t('progress.status.error')}</Label>
                   ) : transfer.skipped ? (
                     <Label color="grey">{t('progress.status.skipped')}</Label>
@@ -470,7 +476,7 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
                   title={`${formatBytes(transfer.loaded)} / ${formatBytes(transfer.total)}`}
                 />
               )}
-              {transfer.error && (
+              {transfer.error && !isCancelled(transfer) && (
                 <Alert variant="danger" title={t('progress.errorAlert')} isInline>
                   {transfer.error}
                 </Alert>

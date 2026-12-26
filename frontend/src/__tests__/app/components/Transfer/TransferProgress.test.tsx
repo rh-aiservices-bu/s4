@@ -135,6 +135,31 @@ describe('TransferProgress', () => {
     });
   });
 
+  it('shows what a cancel left out as cancelled, not as failed', async () => {
+    render(
+      <TransferProgress isOpen={true} jobId="job-123" sseUrl="http://test.com/progress/job-123" onClose={jest.fn()} />,
+    );
+    await waitFor(() => {
+      expect(mockCreateAuthenticatedEventSource).toHaveBeenCalled();
+    });
+
+    const file = (name: string, error: string) => ({ file: name, status: 'error', loaded: 0, total: 1, error });
+    mockEventSource.simulateMessage({
+      jobId: 'job-123',
+      status: 'active',
+      progress: { totalFiles: 3, completedFiles: 0, failedFiles: 1, percentage: 0 },
+      files: [file('a', 'Cancelled by user'), file('b', 'Job cancelled'), file('c', 'Network error')],
+    });
+
+    await waitFor(() => expect(screen.getByText('c')).toBeInTheDocument());
+    expect(screen.getAllByText('Cancelled')).toHaveLength(2);
+    expect(screen.getAllByText('Error')).toHaveLength(1);
+    expect(screen.queryByText('Cancelled by user')).not.toBeInTheDocument();
+    expect(screen.queryByText('Job cancelled')).not.toBeInTheDocument();
+    expect(screen.getByText('Network error')).toBeInTheDocument();
+    expect(screen.getByText(/1 failed/)).toBeInTheDocument();
+  });
+
   it('should display progress bar for transferring files', async () => {
     render(
       <TransferProgress isOpen={true} jobId="job-123" sseUrl="http://test.com/progress/job-123" onClose={jest.fn()} />,

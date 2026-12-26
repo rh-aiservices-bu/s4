@@ -86,7 +86,7 @@
       "lastModified": "最終更新日",
       "contentType": "コンテンツタイプ",
       "etag": "ETag",
-      "storageClass": "Storage Class",
+      "storageClass": "ストレージクラス",
       "customMetadata": "カスタムメタデータ"
     },
     "tags": {
@@ -119,7 +119,8 @@
       "dragDropText": "ここにファイルをドラッグ＆ドロップするか、クリックして参照",
       "filesSelected": "{{count}} 個のファイルを選択済み",
       "startUpload": "アップロード開始",
-      "statusText": "{{total}} 件中 {{uploaded}} 件アップロード完了"
+      "statusText": "{{total}} 件中 {{uploaded}} 件アップロード完了",
+      "browseButton": "参照"
     },
     "success": "ファイルをアップロードしました",
     "successMessage": "ファイル \"{{fileName}}\" が正常にアップロードされました。",

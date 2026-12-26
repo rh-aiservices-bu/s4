@@ -18,7 +18,8 @@
     "invalidCredentials": "사용자 이름 또는 비밀번호가 잘못되었습니다",
     "sessionExpired": "세션이 만료되었습니다. 다시 로그인하세요.",
     "connectionError": "서버에 연결할 수 없습니다",
-    "loginFailed": "로그인에 실패했습니다. 다시 시도해 주세요."
+    "loginFailed": "로그인에 실패했습니다. 다시 시도해 주세요.",
+    "tooManyAttempts": "로그인 시도가 너무 많습니다. 1분 후에 다시 시도하세요."
   },
   "brandAlt": "S4 - Super Simple Storage Service"
 }

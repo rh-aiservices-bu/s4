@@ -1002,23 +1002,22 @@ describe('deleting during a search when the search limit is reached', () => {
     await asked(before + 1);
   });
 
-  it('leaves it to the user to load again when "Load more" has added rows', async () => {
+  it('keeps the pages that "Load more" has added, without loading the list again', async () => {
     await open({ names: ['same.txt'] });
     await serverSearch('sam');
     await latest('aaa/').answer(['same.txt'], 'page-2');
     await userEvent.click(loadMore() as HTMLElement);
     await latest('aaa/').answer(['sample.txt']);
     service.deleteFile.mockResolvedValue(undefined);
-    service.listFiles.mockRejectedValueOnce(limited());
-    await deleteSame();
     const before = requests.length;
 
-    await act(() => new Promise((resolve) => setTimeout(resolve, 1300)));
+    await press('Delete file same.txt');
+    await userEvent.type(within(await dialog()).getByRole('textbox'), 'same.txt');
+    await inDialog('Delete file');
+    await waitFor(() => expect(has('Delete file same.txt')).toBe(false));
+
     expect(requests).toHaveLength(before);
     expect(has('Delete file sample.txt')).toBe(true);
-
-    await press('Reload');
-    await asked(before + 1);
   });
 
   it('takes the deleted selection off the list at once', async () => {

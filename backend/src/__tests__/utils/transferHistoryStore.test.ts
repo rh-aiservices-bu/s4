@@ -175,6 +175,24 @@ describe('transferHistoryStore', () => {
     });
   });
 
+  it('does not count the files of an old cancelled record as failed', async () => {
+    const lost = (sourcePath: string, error: string) => ({ sourcePath, destinationPath: sourcePath, size: 1, error });
+    const record = {
+      id: 'transfer-old',
+      type: 's3-download',
+      status: 'cancelled',
+      createdAt: new Date().toISOString(),
+      progress: { totalFiles: 4, completedFiles: 1, failedFiles: 3, totalBytes: 4, loadedBytes: 1, percentage: 25 },
+      files: [lost('a', 'Cancelled by user'), lost('b', 'Job cancelled'), lost('c', 'Access denied')],
+    };
+    fsSync.writeFileSync(storePath, JSON.stringify({ jobs: [record] }), 'utf-8');
+
+    const stored = await loadStore().getTransferJob('transfer-old');
+
+    expect(stored?.progress.failedFiles).toBe(1);
+    expect(stored?.files?.map((file) => file.sourcePath)).toEqual(['c']);
+  });
+
   it('upserts by job id so a second write replaces the first record', async () => {
     const store = loadStore();
 

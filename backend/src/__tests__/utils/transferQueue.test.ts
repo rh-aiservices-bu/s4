@@ -330,6 +330,10 @@ describe('TransferQueue', () => {
       expect(completedFile?.status).toBe('completed');
       expect(cancelledFile?.status).toBe('error');
       expect(cancelledFile?.error).toBe('Cancelled by user');
+      // Not copied, but nothing went wrong with it
+      expect(job?.progress.failedFiles).toBe(0);
+      await new Promise((resolve) => setTimeout(resolve, 2100));
+      expect(job?.progress.failedFiles).toBe(0);
     });
 
     it.each([

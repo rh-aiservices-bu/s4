@@ -75,7 +75,8 @@
       "queued": "Queued",
       "transferring": "Transferring",
       "unknown": "Unknown",
-      "skipped": "Skipped"
+      "skipped": "Skipped",
+      "cancelled": "Cancelled"
     },
     "errorAlert": "Transfer error",
     "noTransfers": {

@@ -674,3 +674,35 @@ body.pf-v6-c-backdrop__open .pf-v6-c-alert-group.pf-m-toast {
     padding-block-end: calc(30vh + var(--pf-t--global--spacer--md));
   }
 }
+
+/* A name beside several buttons would be left a few characters wide: the buttons go below it */
+.s4-mobile-card .pf-v6-c-card__header {
+  flex-wrap: wrap;
+  row-gap: var(--pf-t--global--spacer--sm);
+}
+
+.s4-mobile-card .pf-v6-c-card__header-main {
+  flex: 1 1 11rem;
+  min-width: 0;
+}
+
+.s4-mobile-card .pf-v6-c-card__actions {
+  margin-block: 0;
+  margin-inline-start: auto;
+}
+
+/* Long button labels leave the file name no room on a narrow screen: it has a line of its own there */
+.pf-v6-c-file-upload .pf-v6-c-input-group {
+  flex-wrap: wrap;
+}
+
+.pf-v6-c-file-upload .pf-v6-c-input-group__item.pf-m-fill {
+  flex: 1 1 10rem;
+}
+
+/* Japanese, Chinese and Korean text may break after every character, which leaves a narrow column's header with one
+   or two on each line: a header's word stays whole and its column wide enough for it */
+.pf-v6-c-table thead.pf-v6-c-table__thead th,
+.pf-v6-c-table thead.pf-v6-c-table__thead .pf-v6-c-table__text {
+  word-break: keep-all;
+}

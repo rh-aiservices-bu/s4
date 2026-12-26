@@ -119,7 +119,8 @@
       "dragDropText": "Drag and drop files here or click on the button to select files and folders.",
       "filesSelected": "{{count}} files selected",
       "startUpload": "Start Upload",
-      "statusText": "{{uploaded}} of {{total}} files uploaded"
+      "statusText": "{{uploaded}} of {{total}} files uploaded",
+      "browseButton": "Upload"
     },
     "success": "File uploaded",
     "successMessage": "File \"{{fileName}}\" has been successfully uploaded.",
