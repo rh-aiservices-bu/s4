@@ -34,6 +34,7 @@ import { resolveSecret } from '../../../utils/secretRedaction';
 import { logAccess } from '../../../utils/logAccess';
 import { createParentDirectories, validateDestinationPath, validatePath } from '../../../utils/localStorage';
 import { logMemory } from '../../../utils/memoryProfiler';
+import { watchSilence } from '../../../utils/silenceWatch';
 import { transferQueue, TransferFileJob } from '../../../utils/transferQueue';
 import { selectHfFiles } from '../../../utils/hfFileFilter';
 import {
@@ -1099,7 +1100,6 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         headers:
           hfToken && url.protocol === 'https:' && url.host === tokenHost ? { Authorization: `Bearer ${hfToken}` } : {},
         signal: abortSignal, // Add abort signal to cancel HTTP request
-        timeout: HF_IDLE_TIMEOUT_MS,
       };
 
       // Add proxy agent if configured. Decided per request, as redirects change the host
@@ -1115,6 +1115,10 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         const req = (url.protocol === 'https:' ? httpsRequest : httpRequest)(requestOptions, (res) => {
           response = res;
           const statusCode = res.statusCode || 0;
+
+          // Only the body of the file is watched further
+          if (statusCode === 200) watch.answered(res);
+          else watch.stop();
 
           // Handle redirects (301, 302, 307, 308)
           if (statusCode >= 300 && statusCode < 400) {
@@ -1150,16 +1154,29 @@ export default async (fastify: FastifyInstance): Promise<void> => {
           reject(new Error(`HTTP request failed: ${statusCode} ${res.statusMessage || 'Unknown error'}`));
         });
 
-        // The message of the failed file is what the user sees
-        req.on('error', (error) => {
-          const refused = describeCertificateError(error);
-          reject(refused ? new Error(refused.message) : error);
-        });
-        // A server that stops sending would otherwise hold the import for good
-        req.on('timeout', () => {
+        // A server that stops sending would otherwise hold the import for good. Rejected here
+        // too: a request that has no connection yet, as behind a silent proxy, reports no error
+        const watch = watchSilence(req, HF_IDLE_TIMEOUT_MS, () => {
           const silent = new Error('Hugging Face sent nothing for 5 minutes');
+          reject(silent);
           response?.destroy(silent);
           req.destroy(silent);
+        });
+        const cancelled = () => {
+          watch.stop();
+          reject(Object.assign(new Error('Transfer cancelled'), { name: 'AbortError' }));
+        };
+        abortSignal.addEventListener('abort', cancelled, { once: true });
+        req.once('close', () => {
+          watch.stop();
+          abortSignal.removeEventListener('abort', cancelled);
+        });
+
+        // The message of the failed file is what the user sees
+        req.on('error', (error) => {
+          watch.stop();
+          const refused = describeCertificateError(error);
+          reject(refused ? new Error(refused.message) : error);
         });
         req.end();
       });
