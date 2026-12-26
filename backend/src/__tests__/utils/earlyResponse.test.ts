@@ -4,7 +4,7 @@
  */
 import http from 'http';
 import { AddressInfo } from 'net';
-import { PutObjectCommand } from '@aws-sdk/client-s3';
+import { GetObjectTaggingCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import { getS3Config, updateS3Config } from '../../utils/config';
 
 // Above the size from which the SDK asks, with "Expect: 100-continue", before it sends the body
@@ -70,5 +70,21 @@ describe('requests that share an abort signal', () => {
     expect(answers.map((answer) => answer.status === 'rejected' && answer.reason.name)).toEqual(
       Array(3).fill('AbortError'),
     );
+  }, 5000);
+
+  it('still cuts off an answer that stops after its headers', async () => {
+    server.removeAllListeners('request');
+    server.on('request', (_request, response) =>
+      response.writeHead(200, { 'content-length': '100' }).write('<Tagging>'),
+    );
+    const cancellation = new AbortController();
+    const sent = getS3Config().s3Client.send(new GetObjectTaggingCommand({ Bucket: 'bucket', Key: 'one' }), {
+      abortSignal: cancellation.signal,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    cancellation.abort();
+
+    await expect(sent).rejects.toThrow();
   }, 5000);
 });

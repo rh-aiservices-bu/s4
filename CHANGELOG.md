@@ -93,6 +93,9 @@ Upgrading from 0.4.x or 0.5.0: read
 
 ### Fixed
 
+- Cancelling a copy from S3 to local storage right after its start could crash the server, losing the running jobs. A
+  download that fails before it is read now fails only its file.
+- Cancelling a copy between local folders right after its start could leave a `.s4-upload-*.tmp` file.
 - A copy, upload or import of a large file could sit in "transferring" for 5 minutes or more, with other jobs queued
   behind it, when the storage answered a part before taking it, for example with `503 Slow Down`. The answer is now
   acted on at once.

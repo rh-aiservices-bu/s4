@@ -425,7 +425,8 @@ async function transferS3ToLocal(
     } finally {
       release();
     }
-  });
+    // The body is not left open when the file cannot be written at all
+  }).finally(() => (response.Body as Readable).destroy?.());
 
   // Memory profiling: Transfer complete
   logMemory(`[S3→Local] Complete: ${fileName}`);
@@ -601,6 +602,8 @@ async function transferLocalToLocal(
 
   const { createReadStream, createWriteStream } = await import('fs');
   await writeLocalFile(fileJob, `local:${destLoc}/${destPath}`, destAbsolute, abortSignal, async (tempPath) => {
+    // A stream destroyed while its file is being opened creates the file after it was removed
+    abortSignal.throwIfAborted();
     const readStream = createReadStream(sourceAbsolute);
     const writeStream = createWriteStream(tempPath);
     const release = destroyOnAbort(abortSignal, readStream, progressTransform, writeStream);
@@ -679,7 +682,10 @@ async function transferS3ToS3(
   logMemory(`[S3→S3] Before upload: ${fileName}`);
 
   // Before anything is written: the source may change, and may be the destination itself
-  const tags = await readTags(sourceBucket, sourceKey, response, notes, abortSignal);
+  const tags = await readTags(sourceBucket, sourceKey, response, notes, abortSignal).catch((error) => {
+    (response.Body as Readable).destroy?.();
+    throw error;
+  });
   if (abortSignal.aborted) {
     (response.Body as Readable).destroy?.();
     abortSignal.throwIfAborted();
@@ -714,6 +720,8 @@ async function transferS3ToS3(
     etag = await uploadWithCleanup(upload, throttledProgress);
   } finally {
     release();
+    // Not read to its end when the upload failed
+    (response.Body as Readable).destroy?.();
   }
   await recordS3Write(fileJob, destBucket, destKey, replaced, etag);
   await writeTags(destBucket, destKey, tags, notes, abortSignal);

@@ -1,4 +1,5 @@
 import { NodeHttpHandler } from '@aws-sdk/node-http-handler';
+import { finished, Readable } from 'stream';
 
 /**
  * NodeHttpHandler with three corrections. They change the request only after it is signed,
@@ -37,8 +38,17 @@ export class S3RequestHandler extends NodeHttpHandler {
       own.onabort?.();
     };
     signal.addEventListener('abort', forward, { once: true });
-    return super
-      .handle(copy, { ...options, abortSignal: own })
-      .finally(() => signal.removeEventListener('abort', forward));
+    // Kept while the answer is being read, which a cancel cuts off too
+    const release = () => signal.removeEventListener('abort', forward);
+    return super.handle(copy, { ...options, abortSignal: own }).then(
+      (result) => {
+        finished(result.response.body as Readable, release);
+        return result;
+      },
+      (error) => {
+        release();
+        throw error;
+      },
+    );
   }
 }

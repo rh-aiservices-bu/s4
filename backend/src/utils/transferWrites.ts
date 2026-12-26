@@ -159,8 +159,9 @@ export async function removeWritten(written: WrittenFile): Promise<'deleted' | '
 }
 
 /**
- * Destroy the streams of a transfer when its job is cancelled. Call right before the streams get a
- * consumer: a stream that is destroyed with an error and has no listener ends the process.
+ * Destroy the streams of a transfer when its job is cancelled. They are destroyed with an error,
+ * which ends the process if nothing listens, so each gets a listener here: its consumer may not
+ * have come yet, or may be gone.
  *
  * @returns Removes the abort listener
  * @throws AbortError if the job is cancelled already
@@ -168,6 +169,7 @@ export async function removeWritten(written: WrittenFile): Promise<'deleted' | '
 export function destroyOnAbort(abortSignal: AbortSignal, ...streams: unknown[]): () => void {
   // SDK and HTTP bodies are Node streams at runtime, whatever their declared type
   const destroy = (error?: Error) => streams.forEach((stream: any) => stream?.destroy?.(error));
+  streams.forEach((stream: any) => stream?.on?.('error', (): void => undefined));
   if (abortSignal.aborted) {
     destroy();
     abortSignal.throwIfAborted();

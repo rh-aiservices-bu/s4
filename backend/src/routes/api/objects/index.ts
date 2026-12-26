@@ -1139,6 +1139,8 @@ export default async (fastify: FastifyInstance): Promise<void> => {
           // Handle success (200)
           if (statusCode === 200) {
             const contentLength = parseInt(res.headers['content-length'] || '0', 10);
+            // It may fail, on a cancel or in silence, before the destination is ready to read it
+            res.on('error', () => undefined);
             resolve({ stream: res, contentLength });
             return;
           }

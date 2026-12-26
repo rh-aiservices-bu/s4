@@ -10,6 +10,7 @@ import http from 'http';
 import https from 'https';
 import { createLogger } from './logger';
 import { objectNameGuard } from './objectNames';
+import { listenToBody } from './s3Bodies';
 import { PAGE_SIZE_PRESETS, snapToNearestPreset } from './paginationPresets';
 import { proxiesFor } from './proxy';
 import { S3RequestHandler } from './requestHandler';
@@ -139,6 +140,7 @@ export const initializeS3Client = (
 
   // Ahead of the SDK's own bucket name check, whose error would be answered with 500
   client.middlewareStack.add(objectNameGuard, { step: 'initialize', priority: 'high', name: 'objectNameGuard' });
+  client.middlewareStack.add(listenToBody, { step: 'initialize', name: 'listenToBody' });
 
   // Metadata and other headers outside ASCII, as copies between buckets take them along
   client.middlewareStack.add(sendHeadersAsBytes, { step: 'deserialize', name: 'sendHeadersAsBytes' });
