@@ -25,6 +25,10 @@ it.each([
   ['0.05', 53687091],
   ['1.5', 1610612736],
   ['0,5', 20 * 1024 ** 3],
+  ['Infinity', 20 * 1024 ** 3],
+  ['100GB', 20 * 1024 ** 3],
+  ['1e3', 20 * 1024 ** 3],
+  [' 2 ', 2 * 1024 ** 3],
 ])('limits files with MAX_FILE_SIZE_GB=%s to %d bytes', (value, bytes) => {
   expect(config({ MAX_FILE_SIZE_GB: value }).getMaxFileSizeBytes()).toBe(bytes);
 });

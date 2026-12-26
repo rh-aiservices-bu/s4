@@ -69,6 +69,12 @@ describe('a login that is demanded and not configured', () => {
     expect(said[0]).toMatch(/UI_USERNAME and UI_PASSWORD are not set.*auth\.enabled=false/);
   });
 
+  it.each([' FALSE ', 'False'])('is demanded with DISABLE_AUTH="%s" too', async (value) => {
+    await start({ DISABLE_AUTH: value });
+
+    expect(await settings()).toBe(401);
+  });
+
   it('names only the one that is missing', async () => {
     await start({ DISABLE_AUTH: 'false', UI_USERNAME: 'admin' });
 

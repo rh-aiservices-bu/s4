@@ -36,47 +36,31 @@ import { LOG_DIR } from './constants';
  */
 async function readLastLine(filePath: string): Promise<string> {
   const fileHandle = await open(filePath, 'r');
-  const stat = await fileHandle.stat();
-  const fileSize = stat.size;
-  const bufferSize = 1024;
-  let position = fileSize;
-  let lastLine = '';
-  let foundLineBreak = false;
-  const chunks: string[] = [];
-
-  while (position > 0 && !foundLineBreak) {
-    const readSize = Math.min(bufferSize, position);
-    position -= readSize;
-    const buffer = new Uint8Array(readSize);
-    await fileHandle.read(buffer, 0, readSize, position);
-    const chunk = new TextDecoder('utf-8').decode(buffer);
-    chunks.unshift(chunk);
-
-    const joined = chunks.join('');
-
-    // Split by newlines and find the last non-empty line
-    const lines = joined.split('\n');
-
-    // Look for the last non-empty line from the end. Its start may still be further back, unless there is a
-    // line break before it or the file begins here
-    for (let i = lines.length - 1; i >= (position === 0 ? 0 : 1); i--) {
-      const line = lines[i].trim();
-      if (line.length > 0) {
-        lastLine = line;
-        foundLineBreak = true;
-        break;
+  try {
+    let position = (await fileHandle.stat()).size;
+    // The pieces of the line, last piece first: each chunk is looked at once
+    const pieces: Buffer[] = [];
+    let found = false;
+    while (position > 0) {
+      const chunk = Buffer.alloc(Math.min(1024, position));
+      position -= chunk.length;
+      await fileHandle.read(chunk, 0, chunk.length, position);
+      let end = chunk.length;
+      if (!found) {
+        // Line breaks and spaces at the end of the file
+        while (end > 0 && (chunk[end - 1] === 10 || chunk[end - 1] === 13 || chunk[end - 1] === 32)) end -= 1;
+        if (end === 0) continue;
+        found = true;
       }
+      const lineBreak = chunk.lastIndexOf(10, end - 1);
+      pieces.push(chunk.subarray(lineBreak + 1, end));
+      if (lineBreak !== -1) break;
     }
-
-    // If we haven't found a non-empty line and we're not at the beginning, continue
-    if (!foundLineBreak && position === 0) {
-      // We've read the entire file and found no non-empty lines
-      break;
-    }
+    // eslint-disable-next-line no-restricted-syntax -- bytes, not an error
+    return Buffer.concat(pieces.reverse()).toString('utf8').trim();
+  } finally {
+    await fileHandle.close();
   }
-
-  await fileHandle.close();
-  return lastLine;
 }
 
 /**
@@ -214,9 +198,24 @@ export const getLastAccessLogEntry = async (logger?: FastifyBaseLogger): Promise
         ];
       }
 
-      // Parse the last line as JSON
-      const lastEntry = JSON.parse(lastLine);
-
+      // A line that was cut off, or that is no entry, says as little as none
+      let lastEntry;
+      try {
+        lastEntry = JSON.parse(lastLine);
+      } catch {
+        lastEntry = null;
+      }
+      if (!lastEntry || typeof lastEntry !== 'object') {
+        return [
+          {
+            id: 's4',
+            name: 's4',
+            last_activity: new Date().toISOString(),
+            execution_state: 'alive',
+            connections: 1,
+          },
+        ];
+      }
       // Check if last_activity is older than 10 minutes
       if (lastEntry.last_activity) {
         const lastActivityTime = new Date(lastEntry.last_activity);

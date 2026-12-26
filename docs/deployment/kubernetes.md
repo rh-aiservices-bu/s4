@@ -280,6 +280,10 @@ Key configuration groups:
 
 ### Upgrading with Helm
 
+**Behind an OAuth proxy** or another login of its own, with `auth.enabled` left at `true` and an existing Secret
+without `UI_USERNAME`/`UI_PASSWORD`: set `auth.enabled=false` before upgrading, or the web UI refuses every request.
+With the raw manifests in `kubernetes/`, remove `DISABLE_AUTH` from the ConfigMap instead.
+
 ```bash
 # Upgrade with new values
 helm upgrade s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 -n s4 -f values.yaml

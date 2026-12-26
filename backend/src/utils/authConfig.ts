@@ -44,7 +44,7 @@ export function getAuthMode(): AuthMode {
  * which then refuses every request for as long as no login is configured
  */
 export function isLoginRequired(): boolean {
-  return isAuthEnabled() || process.env.DISABLE_AUTH === 'false';
+  return isAuthEnabled() || process.env.DISABLE_AUTH?.trim().toLowerCase() === 'false';
 }
 
 /**

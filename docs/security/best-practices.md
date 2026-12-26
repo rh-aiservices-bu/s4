@@ -345,7 +345,24 @@ volumes:
     emptyDir: {}
 ```
 
-The Helm chart has no values for these two extra volumes: add them to the Deployment.
+With the Helm chart, add the two volumes through `extraVolumes` and `extraVolumeMounts` (the data volume is there
+already):
+
+```yaml
+# values.yaml
+securityContext:
+  readOnlyRootFilesystem: true
+extraVolumes:
+  - name: tmp
+    emptyDir: {}
+  - name: logs
+    emptyDir: {}
+extraVolumeMounts:
+  - name: tmp
+    mountPath: /tmp
+  - name: logs
+    mountPath: /opt/app-root/bin/s4/logs
+```
 
 ## Kubernetes/OpenShift Security
 

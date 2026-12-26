@@ -26,13 +26,34 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(mockDir, { recursive: true, force: true }));
 
-it('keeps one older file of at most 10 MB, with the lines in order', async () => {
-  const long = (n: number) => `/${n}/${'x'.repeat(3 * 1024 * 1024)}`;
-  for (let n = 1; n <= 7; n++) logAccess(request(long(n)));
+const log = () => path.join(mockDir, 'access.log');
 
-  const numbers = (file: string) => paths(file).map((p: string) => p.split('/')[1]);
-  expect(numbers('access.log.1')).toEqual(['4', '5', '6']);
-  expect(numbers('access.log')).toEqual(['7']);
-  expect(fs.statSync(path.join(mockDir, 'access.log.1')).size).toBeLessThanOrEqual(10 * 1024 * 1024);
-  expect((await getLastAccessLogEntry())[0].path).toBe(long(7));
+it('keeps one older file of at most 10 MB, with the lines in order', () => {
+  logAccess(request('/1'));
+  fs.appendFileSync(log(), `${' '.repeat(10 * 1024 * 1024 - 250)}\n`);
+  logAccess(request('/2'));
+  logAccess(request('/3'));
+
+  expect(fs.statSync(`${log()}.1`).size).toBeLessThanOrEqual(10 * 1024 * 1024);
+  expect(fs.readFileSync(`${log()}.1`, 'utf8')).toContain('"path":"/1"');
+  expect(paths('access.log')).toEqual(['/2', '/3']);
+  expect(paths('access.log.1')[0]).toBe('/1');
+});
+
+it.each([
+  ['longer than one read', `/${'ü'.repeat(3000)}`],
+  ['short', '/a'],
+])('reads a last line that is %s', async (_how, url) => {
+  logAccess(request('/before'));
+  logAccess(request(url));
+  fs.appendFileSync(log(), '\n\n');
+
+  expect((await getLastAccessLogEntry())[0].path).toBe(url);
+});
+
+it.each(['{"id":"s4","last_act', 'null', '7'])('answers as for no entry when the last line is %s', async (line) => {
+  logAccess(request('/a'));
+  fs.appendFileSync(log(), line);
+
+  expect(await getLastAccessLogEntry()).toEqual([expect.objectContaining({ execution_state: 'alive' })]);
 });

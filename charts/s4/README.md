@@ -326,6 +326,9 @@ helm install s4 ./charts/s4 --namespace s4 \
 
 ## Upgrading
 
+**Behind an OAuth proxy** or another login of its own, with `auth.enabled` left at `true` and an existing Secret
+without `UI_USERNAME`/`UI_PASSWORD`: set `auth.enabled=false` before upgrading, or the web UI refuses every request.
+
 ```bash
 # Upgrade with new values
 helm upgrade s4 ./charts/s4 --namespace s4 -f my-values.yaml
