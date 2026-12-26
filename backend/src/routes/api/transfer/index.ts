@@ -13,6 +13,7 @@ import {
 } from '@aws-sdk/client-s3';
 import { Upload } from '@aws-sdk/lib-storage';
 import { getS3Config } from '../../../utils/config';
+import { CopyNotes, keptHeaders, newCopyNotes, readTags, writeTags } from '../../../utils/s3Copy';
 import {
   assertNoParentOfLink,
   assertNotBrokenLink,
@@ -627,6 +628,7 @@ async function transferS3ToS3(
   fileJob: TransferFileJob,
   onProgress: (loaded: number) => void,
   abortSignal: AbortSignal,
+  notes: CopyNotes,
   knownReplaced?: boolean,
 ): Promise<void> {
   // Memory profiling: Start of S3→S3 transfer
@@ -675,10 +677,22 @@ async function transferS3ToS3(
   // Memory profiling: Before upload
   logMemory(`[S3→S3] Before upload: ${fileName}`);
 
+  // Before anything is written: the source may change, and may be the destination itself
+  const tags = await readTags(sourceBucket, sourceKey, response, notes, abortSignal);
+  if (abortSignal.aborted) {
+    (response.Body as Readable).destroy?.();
+    abortSignal.throwIfAborted();
+  }
+
   // Upload to destination bucket using stream-through pattern
   const upload = new Upload({
     client: s3Client,
-    params: { Bucket: destBucket, Key: destKey, Body: response.Body as Readable },
+    params: {
+      Bucket: destBucket,
+      Key: destKey,
+      Body: response.Body as Readable,
+      ...keptHeaders(response, notes, sourceKey),
+    },
     ...multipartSettings(fileJob.size),
   });
 
@@ -701,6 +715,7 @@ async function transferS3ToS3(
     release();
   }
   await recordS3Write(fileJob, destBucket, destKey, replaced, etag);
+  await writeTags(destBucket, destKey, tags, notes, abortSignal);
 
   // Ensure 100% progress is reported at completion
   if (fileJob.size > lastReported) {
@@ -721,6 +736,7 @@ async function executeTransfer(
   conflictResolution: string,
   onProgress: (loaded: number) => void,
   abortSignal: AbortSignal,
+  notes: CopyNotes,
 ): Promise<void> {
   // Parse source and destination paths
   const [sourceType, sourceLoc, sourcePath] = parseTransferPath(fileJob.sourcePath);
@@ -745,15 +761,33 @@ async function executeTransfer(
     replaced = found.state !== 'free';
   }
 
+  // An empty folder: there is no file at the source to read
+  if (fileJob.isMarker && destType === 'local') {
+    await createParentDirectories(destLoc, finalDestPath);
+    fileJob.size = 0;
+    onProgress(0);
+    return;
+  }
+
   // Execute transfer based on source/destination types
   if (sourceType === 's3' && destType === 'local') {
     await transferS3ToLocal(sourceLoc, sourcePath, destLoc, finalDestPath, fileJob, onProgress, abortSignal);
-  } else if (sourceType === 'local' && destType === 's3') {
+  } else if (destType === 's3' && (sourceType === 'local' || fileJob.isMarker)) {
     await transferLocalToS3(sourceLoc, sourcePath, destLoc, finalDestPath, fileJob, onProgress, abortSignal, replaced);
   } else if (sourceType === 'local' && destType === 'local') {
     await transferLocalToLocal(sourceLoc, sourcePath, destLoc, finalDestPath, fileJob, onProgress, abortSignal);
   } else if (sourceType === 's3' && destType === 's3') {
-    await transferS3ToS3(sourceLoc, sourcePath, destLoc, finalDestPath, fileJob, onProgress, abortSignal, replaced);
+    await transferS3ToS3(
+      sourceLoc,
+      sourcePath,
+      destLoc,
+      finalDestPath,
+      fileJob,
+      onProgress,
+      abortSignal,
+      notes,
+      replaced,
+    );
   } else {
     throw new Error(`Unsupported transfer combination: ${sourceType} → ${destType}`);
   }
@@ -902,6 +936,9 @@ async function expandItemsToFiles(
         // Remove any trailing slashes before adding one to avoid double slashes
         const normalizedSourcePath = source.path?.replace(/\/+$/, '') || '';
         const sourcePrefix = normalizedSourcePath ? `${normalizedSourcePath}/` : '';
+        dirListing.emptyDirectories = dirListing.emptyDirectories.map((folder) =>
+          folder.substring(sourcePrefix.length),
+        );
         dirListing.files = dirListing.files.map((f) => {
           if (sourcePrefix && !f.path.startsWith(sourcePrefix)) {
             throw new Error(`Unexpected S3 path format: "${f.path}" doesn't start with prefix "${sourcePrefix}"`);
@@ -949,24 +986,21 @@ async function expandItemsToFiles(
           };
         });
 
-        // If destination is S3, add .s3keep markers for empty directories
-        if (destination.type === 's3') {
-          for (const emptyDir of dirListing.emptyDirectories) {
-            // Adjust path to be relative to source.path
-            if (sourcePrefix && !emptyDir.startsWith(sourcePrefix)) {
-              throw new Error(
-                `Unexpected empty dir path format: "${emptyDir}" doesn't start with prefix "${sourcePrefix}"`,
-              );
-            }
-            const relativeEmptyDir = sourcePrefix ? emptyDir.substring(sourcePrefix.length) : emptyDir;
-
-            allFiles.push({
-              path: `${relativeEmptyDir}/.s3keep`,
-              size: 0,
-              isMarker: true,
-            });
-          }
+        // Relative to source.path, like the files
+        // In local storage a folder whose links are all left out is not made: with nothing else to copy, the
+        // answer says why
+        if (destination.type === 'local') {
+          const linkOnly = new Set(dirListing.linkOnlyDirectories);
+          dirListing.emptyDirectories = dirListing.emptyDirectories.filter((dir) => !linkOnly.has(dir));
         }
+        dirListing.emptyDirectories = dirListing.emptyDirectories.map((emptyDir) => {
+          if (sourcePrefix && !emptyDir.startsWith(sourcePrefix)) {
+            throw new Error(
+              `Unexpected empty dir path format: "${emptyDir}" doesn't start with prefix "${sourcePrefix}"`,
+            );
+          }
+          return emptyDir.substring(sourcePrefix.length);
+        });
 
         for (const [reason, count] of Object.entries(dirListing.skippedLinks ?? {})) {
           if (count > 0) {
@@ -992,6 +1026,10 @@ async function expandItemsToFiles(
 
       // Add all files from directory
       allFiles.push(...dirListing.files);
+      // A marker stands for each empty folder: a .s3keep object in a bucket, the folder itself in local storage
+      for (const emptyDir of dirListing.emptyDirectories) {
+        allFiles.push({ path: path.posix.join(emptyDir, '.s3keep'), size: 0, isMarker: true });
+      }
     }
   }
 
@@ -1262,11 +1300,12 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       }
 
       // Queue job
+      const notes = newCopyNotes();
       const jobId = transferQueue.queueJob(
         'cross-storage',
         transferJobs,
         async (fileJob, onProgress, abortSignal) => {
-          await executeTransfer(fileJob, source, destination, conflictResolution, onProgress, abortSignal).catch(
+          await executeTransfer(fileJob, source, destination, conflictResolution, onProgress, abortSignal, notes).catch(
             explainLongName(fileJob.destinationPath),
           );
         },

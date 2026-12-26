@@ -617,3 +617,11 @@ body.pf-v6-c-backdrop__open .pf-v6-c-alert-group.pf-m-toast {
   max-block-size: 30vh;
   overflow-y: auto;
 }
+
+/* On a narrow screen the toasts are as wide as a dialog, and would lie over its buttons at the bottom. So the
+   dialog gets the room above them; its own body scrolls. */
+@media (max-width: 75rem) {
+  body.pf-v6-c-backdrop__open:has(.pf-v6-c-alert-group.pf-m-toast .pf-v6-c-alert) .pf-v6-c-backdrop {
+    padding-block-end: calc(30vh + var(--pf-t--global--spacer--md));
+  }
+}

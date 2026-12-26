@@ -1,4 +1,5 @@
 import { S3Client } from '@aws-sdk/client-s3';
+import { sendHeadersAsBytes } from './headerBytes';
 import { SNSClient } from '@aws-sdk/client-sns';
 import { NodeJsClient } from '@smithy/types';
 import { NodeHttpHandler } from '@aws-sdk/node-http-handler';
@@ -24,7 +25,14 @@ let region = process.env.AWS_DEFAULT_REGION || 'us-east-1';
 let endpoint = process.env.AWS_S3_ENDPOINT || 'http://localhost:7480';
 let defaultBucket = process.env.AWS_S3_BUCKET || '';
 let hfToken = process.env.HF_TOKEN || '';
-let maxConcurrentTransfers = parseInt(process.env.MAX_CONCURRENT_TRANSFERS || '2', 10);
+let maxConcurrentTransfers = Number(process.env.MAX_CONCURRENT_TRANSFERS || '2');
+if (!Number.isInteger(maxConcurrentTransfers) || maxConcurrentTransfers < 1) {
+  logger.warn(
+    { value: process.env.MAX_CONCURRENT_TRANSFERS, default: 2 },
+    'Invalid MAX_CONCURRENT_TRANSFERS, using default',
+  );
+  maxConcurrentTransfers = 2;
+}
 let maxFilesPerPage = parseInt(process.env.MAX_FILES_PER_PAGE || '100', 10);
 if (!PAGE_SIZE_PRESETS.includes(maxFilesPerPage as (typeof PAGE_SIZE_PRESETS)[number])) {
   const snapped = snapToNearestPreset(maxFilesPerPage);
@@ -47,10 +55,12 @@ let localStoragePaths: string[] = process.env.LOCAL_STORAGE_PATHS
 
 // Parse MAX_FILE_SIZE_GB from environment
 // Default: 20GB
-let maxFileSizeGB: number = parseInt(process.env.MAX_FILE_SIZE_GB || '20', 10);
+// A plain number only: "20GB" or "Infinity" would not say what they seem to
+const fileSizeValue = (process.env.MAX_FILE_SIZE_GB || '20').trim();
+let maxFileSizeGB: number = /^(\d+(\.\d*)?|\.\d+)$/.test(fileSizeValue) ? Number(fileSizeValue) : NaN;
 
 // Validate maxFileSizeGB
-if (isNaN(maxFileSizeGB) || maxFileSizeGB <= 0) {
+if (!Number.isFinite(maxFileSizeGB) || maxFileSizeGB <= 0) {
   logger.warn({ value: process.env.MAX_FILE_SIZE_GB, default: 20 }, 'Invalid MAX_FILE_SIZE_GB, using default');
   maxFileSizeGB = 20;
 }
@@ -115,17 +125,23 @@ let md5WarningLogged = false;
  * const response = await client.send(new ListBucketsCommand({}));
  * ```
  */
-export const initializeS3Client = (requestHandler: NodeHttpHandler = createRequestHandler()): S3Client => {
+export const initializeS3Client = (
+  requestHandler: NodeHttpHandler = createRequestHandler(),
+  overrides: object = {},
+): S3Client => {
   const s3ClientOptions: any = {
     ...getClientOptions(),
     forcePathStyle: true,
     requestHandler,
   };
 
-  const client = new S3Client(s3ClientOptions) as NodeJsClient<S3Client>;
+  const client = new S3Client({ ...s3ClientOptions, ...overrides }) as NodeJsClient<S3Client>;
 
   // Ahead of the SDK's own bucket name check, whose error would be answered with 500
   client.middlewareStack.add(objectNameGuard, { step: 'initialize', priority: 'high', name: 'objectNameGuard' });
+
+  // Metadata and other headers outside ASCII, as copies between buckets take them along
+  client.middlewareStack.add(sendHeadersAsBytes, { step: 'deserialize', name: 'sendHeadersAsBytes' });
 
   // Apply MD5 checksum middleware for Minio compatibility
   // Minio requires Content-MD5 header for DELETE operations (both single and bulk)
@@ -329,6 +345,17 @@ export const updateS3Config = (
  * const response = await config.s3Client.send(new ListBucketsCommand({}));
  * ```
  */
+// For requests about tags: one attempt, and no retry state or connections shared with the transfers
+let tagging: { of: S3Client; client: S3Client } | undefined;
+
+const getTaggingClient = (): S3Client => {
+  if (tagging?.of !== s3Client) {
+    const client = initializeS3Client(createRequestHandler(), { maxAttempts: 1, retryMode: 'standard' });
+    tagging = { of: s3Client, client };
+  }
+  return tagging.client;
+};
+
 export const getS3Config = (): any => {
   return {
     accessKeyId,
@@ -337,6 +364,9 @@ export const getS3Config = (): any => {
     endpoint,
     defaultBucket,
     s3Client,
+    get taggingClient() {
+      return getTaggingClient();
+    },
     snsClient,
   };
 };
@@ -551,7 +581,8 @@ export const getMaxFileSizeGB = (): number => {
  * @returns Maximum file size in bytes
  */
 export const getMaxFileSizeBytes = (): number => {
-  return maxFileSizeGB * 1024 * 1024 * 1024;
+  // Whole bytes, also for a fraction of a GB
+  return Math.floor(maxFileSizeGB * 1024 * 1024 * 1024);
 };
 
 /**

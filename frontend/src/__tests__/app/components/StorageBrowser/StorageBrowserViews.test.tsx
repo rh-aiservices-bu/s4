@@ -36,8 +36,13 @@ jest.mock('@app/components/DocumentRenderer/DocumentRenderer', () => ({
 jest.mock('@app/utils/sseTickets', () => ({ createAuthenticatedEventSource: jest.fn() }));
 
 jest.mock('@app/components/Transfer', () => ({
-  TransferAction: ({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) =>
-    isOpen ? <button onClick={onClose}>Finish transfer</button> : null,
+  TransferAction: ({ isOpen, onClose }: { isOpen: boolean; onClose: (started: boolean) => void }) =>
+    isOpen ? (
+      <>
+        <button onClick={() => onClose(true)}>Finish transfer</button>
+        <button onClick={() => onClose(false)}>Give up transfer</button>
+      </>
+    ) : null,
 }));
 
 jest.mock('@app/utils/notifications', () => ({
@@ -1141,4 +1146,17 @@ describe('a folder and a file of the same name', () => {
     expect(screen.getAllByRole('button', { name: 'Delete folder twin' })).toHaveLength(2);
     expect(screen.getAllByRole('button', { name: 'Delete file twin' })).toHaveLength(2);
   });
+});
+
+it('keeps the selection when "Copy to" is given up', async () => {
+  await open({ names: ['one.txt', 'two.txt'] });
+  const box = () => screen.getAllByRole('checkbox', { name: 'Select file one.txt' })[0];
+  await userEvent.click(box());
+  await press('Copy to...');
+  const before = requests.length;
+
+  await press('Give up transfer');
+
+  expect(box()).toBeChecked();
+  expect(requests).toHaveLength(before);
 });

@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Helm: with `s3.existingSecret` set and `auth.enabled=true` (the default), a Secret without `UI_USERNAME` and
+  `UI_PASSWORD`, as in the README's earlier example, left the web UI and its API open without login. Upgrading closes
+  it: the web UI then refuses every request until both keys are in the Secret (restart the pod after adding them). To
+  run without a login, set `auth.enabled=false`. The manifests in `kubernetes/` demand a login in the same way.
+  The S3 API is not affected.
+  **Before upgrading, if S4 sits behind an OAuth proxy** or another login of its own, with `auth.enabled` left at
+  `true` and an existing Secret without the two keys: set `auth.enabled=false`, or the web UI refuses every request.
+  With the raw manifests, remove `DISABLE_AUTH` from the ConfigMap.
 - **Authentication bypass**: with login enabled, some API routes (including settings, buckets and notifications)
   could be reached without a token, through alternative spellings of the URL and through malformed request
   parameters. SSE tickets were also not reliably limited to the progress endpoint they were issued for. All releases
@@ -85,6 +93,18 @@ Upgrading from 0.4.x or 0.5.0: read
 
 ### Fixed
 
+- With only one of `UI_USERNAME` and `UI_PASSWORD` set, the log now says once, at start, that there is no login.
+- A log folder that cannot be written, as on a read-only root file system, no longer stops the server. The access log
+  is limited to 10 MB and one older file.
+- A bad `LOG_LEVEL` or `MAX_CONCURRENT_TRANSFERS` is reported and the default used, a bad `PORT` stops the server with
+  a message, and `MAX_FILE_SIZE_GB` accepts fractions (`0.05` did not limit anything).
+- Copies between S3 buckets or folders keep the content type, the other content headers (`Cache-Control`,
+  `Content-Disposition`, `Content-Encoding`, `Content-Language`, `Expires`), the user metadata and, where the service
+  allows it, the tags.
+- The notes printed by Helm name the route of the S3 API correctly.
+- `/api/kernels` and `/api/terminals` no longer answer 500 when the last line of the access log is long, cut off or
+  empty of meaning, and `DISABLE_AUTH` is read without regard to case and surrounding spaces.
+- The labels of the container image name S4's own commit, version and build date instead of those of its base image.
 - **Storage browser search**: clearing a search brings the whole list back; before, the page could say that the
   folder was empty, or keep only the matches. A search of one or two characters now loads each further page of a
   bucket once and can be cancelled; before, it asked for the same page over and over and listed it many times.
@@ -115,7 +135,8 @@ Upgrading from 0.4.x or 0.5.0: read
 - **Names too long for the built-in storage** are also reported for large files and for copies and imports. An
   external S3 server's errors are passed on as they are.
 - **Search** also ignores case for the Greek final sigma, "İ" and "ß".
-- **New folder** in local storage: the dialog refuses the same percent-encoded names as the server.
+- **New folder** in local storage: the dialog refuses the same percent-encoded names as the server, and says that the
+  encoding is the reason.
 - **File preview** shows non-ASCII text correctly, and opens `.bash` files.
 - **Deleting a symbolic link on local storage deleted the file or folder it pointed to** and left the link behind
   (#190). Only the link is deleted now.
@@ -134,7 +155,8 @@ Upgrading from 0.4.x or 0.5.0: read
 - Mistakes such as a name that is already taken, a path below a file or a refused transfer are answered with the
   matching `4xx` status instead of `500`.
 - Uploading onto a symbolic link says that the name is taken.
-- Copying an empty S3 folder to local storage creates the folder, also for empty folders inside a larger copy.
+- Copying a folder keeps its empty subfolders between all storage types: they were dropped from local to local
+  storage, and an empty S3 folder was not copied to local storage, or, as a bare `name/` object, to a bucket.
 - A `.s3keep` file with content is copied as it is. Copying it from S3 to local storage left it out, and from local
   storage to S3 emptied it.
 - One subfolder of local storage that may not be read no longer stops the copy of the whole folder: it is left out, and
@@ -148,13 +170,18 @@ Upgrading from 0.4.x or 0.5.0: read
   changed and changed back, and is not loaded again by itself when "Load more" has added rows: it offers "Reload".
   A preview of a UTF-8 file with a damaged or cut-off character no longer turns its whole text unreadable, and an
   unavailable location no longer shows the failure of the list before it.
-- Notification messages no longer cover the "X" of an open dialog: while one is open they appear at the bottom.
+- Cancelling "Copy to", or a copy that could not be started, keeps the selection.
+- "Delete selected" in local storage counts an item that was gone already as deleted instead of reporting a failure;
+  the API marks such a `404` with `"gone": true`.
+- Notification messages no longer cover the "X" or the buttons of an open dialog: while one is open they appear at
+  the bottom, and on a narrower window the dialog makes room for them.
 - Hugging Face import: no empty bars are left after a failure or cancellation while the dialog was closed, a job
   cancelled elsewhere no longer warns for every file or blocks the next import, two imports are both followed, and
   a progress stream that fails is tried again instead of ending the following.
 - Also translated: the notification drawer with its dates, the navigation and breadcrumb names, the words said
-  before an alert, and the "Logged Out" and "No storage available" messages. The page's `lang` follows the chosen
-  language. The row checkboxes are named after their file or folder.
+  before an alert or a dialog title, the warnings about storage that cannot be reached, and the "Logged Out" and
+  "No storage available" messages. The page's `lang` follows the chosen language. The row checkboxes are named after
+  their file or folder.
 - Names that stayed English in other languages: the checkboxes of the file table, the "X" of dialogs, the
   notification button, drawer and alerts, the help button, the names of loading spinners and tables of storage
   locations, and "Unknown error" in the copy dialogs.

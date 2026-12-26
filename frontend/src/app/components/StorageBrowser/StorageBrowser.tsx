@@ -25,7 +25,6 @@ import {
   HelperTextItem,
   ModalBody,
   ModalFooter,
-  ModalHeader,
   MultipleFileUpload,
   MultipleFileUploadMain,
   MultipleFileUploadStatus,
@@ -42,6 +41,7 @@ import {
   ToolbarItem,
   Tooltip,
 } from '@patternfly/react-core';
+import { ModalHeader } from '@app/components/Modal/ModalHeader';
 import { Alert } from '@app/components/Alert/Alert';
 import { Modal } from '@app/components/Modal/Modal';
 import {
@@ -898,7 +898,10 @@ const StorageBrowser: React.FC = () => {
       // Wait for every deletion, so that the refreshed list is right even if one is refused
       const paths = itemsToDelete;
       const results = await Promise.allSettled(paths.map((path) => storageService.deleteFile(locationId!, path)));
-      const deleted = paths.filter((_, index) => results[index].status === 'fulfilled');
+      // What was gone already is as good as deleted
+      const isGone = (result: PromiseSettledResult<void>) =>
+        result.status === 'fulfilled' || (result.reason?.response?.status === 404 && result.reason.response.data?.gone);
+      const deleted = paths.filter((_, index) => isGone(results[index]));
       dropRows(view, deleted);
 
       // Refresh file list
@@ -909,7 +912,9 @@ const StorageBrowser: React.FC = () => {
       if (!hasMoved()) setSelectedItems((selected) => new Set([...selected].filter((path) => !deleted.includes(path))));
 
       // A failure with a message of its own goes first, so that the generic one does not hide it
-      const reasons = results.flatMap((result) => (result.status === 'rejected' ? [result.reason] : []));
+      const reasons = results.flatMap((result) =>
+        result.status === 'rejected' && !isGone(result) ? [result.reason] : [],
+      );
       if (reasons.length > 0) {
         throw reasons.find((reason) => hasOwnMessage(reason?.response?.data?.error)) ?? reasons[0];
       }
@@ -3516,8 +3521,10 @@ const StorageBrowser: React.FC = () => {
       </Modal>
       <TransferAction
         isOpen={isTransferModalOpen}
-        onClose={() => {
+        onClose={(started) => {
           setIsTransferModalOpen(false);
+          // A copy that was given up changes nothing, and leaves the selection for another try
+          if (!started) return;
           // Refresh file list after transfer completes
           reloadFiles();
           // Clear selection

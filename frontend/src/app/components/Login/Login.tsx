@@ -15,7 +15,8 @@ import logo from '@app/assets/bgimages/s4-icon.svg';
 const Login: React.FC = () => {
   const { t } = useTranslation('login');
   const navigate = useNavigate();
-  const { login, error: authError } = useAuth();
+  const { login, error: authError, loginConfigured } = useAuth();
+  const problem = loginConfigured ? authError : 'notConfigured';
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -49,7 +50,7 @@ const Login: React.FC = () => {
       isValid = false;
     }
 
-    if (!isValid) {
+    if (!isValid || !loginConfigured) {
       return;
     }
 
@@ -69,8 +70,8 @@ const Login: React.FC = () => {
 
   const loginForm = (
     <LoginForm
-      showHelperText={!!authError}
-      helperText={authError ? t(`errors.${authError}`) : undefined}
+      showHelperText={!!problem}
+      helperText={problem ? t(`errors.${problem}`) : undefined}
       helperTextIcon={undefined}
       usernameLabel={t('form.username')}
       usernameValue={username}
@@ -85,7 +86,7 @@ const Login: React.FC = () => {
       isValidPassword={passwordValidated !== 'error'}
       onLoginButtonClick={handleSubmit}
       loginButtonLabel={isLoading ? t('form.loggingIn') : t('form.logIn')}
-      isLoginButtonDisabled={isLoading}
+      isLoginButtonDisabled={isLoading || !loginConfigured}
     />
   );
 

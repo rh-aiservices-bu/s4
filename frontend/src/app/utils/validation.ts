@@ -55,7 +55,7 @@ export const validateS3BucketName = (name: string, existingBuckets?: string[]): 
 };
 
 /** Why a folder name cannot be used; the message is `createFolder.problems.<problem>` */
-export type FolderNameProblem = 'relative' | 'emptyPart' | 'unsupported' | 'backslash' | 'tooLong';
+export type FolderNameProblem = 'relative' | 'encoded' | 'emptyPart' | 'unsupported' | 'backslash' | 'tooLong';
 
 const byteLength = (text: string): number => new TextEncoder().encode(text).length;
 
@@ -109,7 +109,7 @@ export const getFolderNameProblem = (
     if (name.includes('\\')) return 'backslash';
     // Folders are made one level at a time, and the server checks each path on the way
     const levels = path.split('/').filter(Boolean);
-    if (levels.some((_, depth) => decodesToTraversal(levels.slice(0, depth + 1).join('/')))) return 'relative';
+    if (levels.some((_, depth) => decodesToTraversal(levels.slice(0, depth + 1).join('/')))) return 'encoded';
     // The longest file name of the usual file systems
     if (parts.some((part) => byteLength(part) > 255)) return 'tooLong';
   } else if (byteLength(`${path}/.s3keep`) > 1024) {

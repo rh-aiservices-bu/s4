@@ -98,12 +98,18 @@ The raw manifests in `kubernetes/` have no equivalent.
 
 | Parameter                 | Description                              | Default |
 | ------------------------- | ---------------------------------------- | ------- |
-| `auth.enabled`            | Enable UI authentication                 | `true`  |
+| `auth.enabled`            | Enable UI authentication (see below)     | `true`  |
 | `auth.username`           | Username for UI login                    | `""`    |
 | `auth.password`           | Password for UI login                    | `""`    |
 | `auth.jwtSecret`          | JWT secret key (auto-generated if empty) | `""`    |
 | `auth.jwtExpirationHours` | JWT token expiration in hours            | `8`     |
 | `auth.cookieRequireHttps` | Require HTTPS for cookies                | `true`  |
+
+With `auth.enabled=true` the web UI never runs without a login. The chart checks `auth.username` and `auth.password`
+when it creates the Secret itself. It cannot check the Secret named in `s3.existingSecret`: that one has to hold
+`UI_USERNAME` and `UI_PASSWORD`. Without them the web UI refuses every request, the login page says that no login is
+configured and the log names what is missing; the S3 API keeps running. `auth.enabled=false` runs the web UI without
+a login.
 
 ### Storage Configuration
 
@@ -217,7 +223,8 @@ helm install s4 ./charts/s4 --namespace s4 --create-namespace \
 
 ### Without Authentication
 
-To disable authentication:
+To run without a login on purpose (with `s3.existingSecret`, also leave `UI_USERNAME` and `UI_PASSWORD` out of that
+Secret):
 
 ```bash
 helm install s4 ./charts/s4 --namespace s4 --create-namespace \
@@ -304,10 +311,12 @@ helm install s4 ./charts/s4 --namespace s4 --create-namespace \
 ### Using Existing Secret
 
 ```bash
-# Create secret first
+# Create secret first. With auth.enabled (the default) it needs all four keys
 kubectl create secret generic my-s4-credentials \
   --from-literal=AWS_ACCESS_KEY_ID=mykey \
   --from-literal=AWS_SECRET_ACCESS_KEY=mysecret \
+  --from-literal=UI_USERNAME=admin \
+  --from-literal=UI_PASSWORD=your-secure-password \
   -n s4
 
 # Install using existing secret
@@ -316,6 +325,9 @@ helm install s4 ./charts/s4 --namespace s4 \
 ```
 
 ## Upgrading
+
+**Behind an OAuth proxy** or another login of its own, with `auth.enabled` left at `true` and an existing Secret
+without `UI_USERNAME`/`UI_PASSWORD`: set `auth.enabled=false` before upgrading, or the web UI refuses every request.
 
 ```bash
 # Upgrade with new values

@@ -7,6 +7,9 @@ import { User } from '../../../../plugins/auth';
 jest.mock('../../../../utils/authConfig', () => ({
   getAuthMode: jest.fn(),
   isAuthEnabled: jest.fn(),
+  isLoginRequired: jest.fn(() =>
+    jest.requireMock<typeof import('../../../../utils/authConfig')>('../../../../utils/authConfig').isAuthEnabled(),
+  ),
   validateCredentials: jest.fn(),
   getJwtSecret: jest.fn().mockReturnValue('test-secret-key-for-jwt-signing'),
   getJwtExpirationSeconds: jest.fn().mockReturnValue(28800),

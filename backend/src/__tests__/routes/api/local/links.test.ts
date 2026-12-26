@@ -554,6 +554,108 @@ describe('symbolic links in local storage', () => {
   const file = (name: string) => ({ path: name, type: 'file' });
   const folder = (name: string) => ({ path: name, type: 'directory' });
 
+  describe('empty folders', () => {
+    const run_ = async (payload: object) => {
+      const response = await post('/transfer', payload);
+      expect(response.statusCode).toBe(200);
+      const files = await run(response.json().jobId);
+      expect(files.map((f) => f.error)).toEqual(files.map((): undefined => undefined));
+      return response.json().jobId as string;
+    };
+    const emptyFolders = () => {
+      write('data/src/model/weights.bin', 'w');
+      fs.mkdirSync(at('data/src/model/empty/deeper'), { recursive: true });
+      fs.mkdirSync(at('data/src/bare'));
+    };
+
+    it('are copied from local to local storage, and cleanup leaves them', async () => {
+      emptyFolders();
+
+      const jobId = await run_(between('src', 'copy', [folder('model'), folder('bare')]));
+
+      expect(fs.readdirSync(at('data/copy/model/empty/deeper'))).toEqual([]);
+      expect(fs.readdirSync(at('data/copy/bare'))).toEqual([]);
+      await app.inject({ method: 'DELETE', url: `/transfer/${jobId}` });
+      const cleanup = await app.inject({ method: 'POST', url: `/transfer/${jobId}/cleanup` });
+      expect(cleanup.json()).toMatchObject({ filesDeleted: 1 });
+      expect(fs.readdirSync(at('data/copy/bare'))).toEqual([]);
+    });
+
+    it('are not counted as conflicts when they exist', async () => {
+      emptyFolders();
+      await run_(between('src', 'copy', [folder('model')]));
+
+      const response = await post('/transfer/check-conflicts', between('src', 'copy', [folder('model')]));
+
+      expect(response.json()).toMatchObject({ conflicts: ['model/weights.bin'], nonConflicting: [] });
+    });
+
+    it('fail where a file has the name', async () => {
+      emptyFolders();
+      write('data/copy/bare', 'file');
+
+      const response = await post('/transfer', between('src', 'copy', [folder('bare')]));
+
+      const [marker] = await run(response.json().jobId);
+      expect(marker.status).toBe('error');
+      expect(fs.readFileSync(at('data/copy/bare'), 'utf8')).toBe('file');
+    });
+
+    // As some tools make folders: an object "name/" with nothing under it
+    const objects = () =>
+      s3Mock.on(ListObjectsV2Command).callsFake(async (input) => ({
+        Contents: ['tree/', 'tree/a.txt', 'tree/empty/', 'tree/full/', 'tree/full/b.txt']
+          .filter((key) => key.startsWith(input.Prefix ?? ''))
+          .map((Key) => ({ Key, Size: Key.endsWith('/') ? 0 : 6 })),
+      }));
+
+    it('that are only a folder object in a bucket are copied to local storage', async () => {
+      objects();
+
+      await run_({ ...between('', 'copy', [folder('tree')]), source: sources.s3 });
+
+      expect(fs.readdirSync(at('data/copy/tree')).sort()).toEqual(['a.txt', 'empty', 'full']);
+      expect(fs.readdirSync(at('data/copy/tree/empty'))).toEqual([]);
+    });
+
+    it('that are only a folder object in a bucket are copied to another bucket', async () => {
+      objects();
+      s3Mock.on(PutObjectCommand).resolves({ ETag: '"e"' });
+      s3Mock.on(HeadObjectCommand).rejects(new NotFound({ message: 'Not Found', $metadata: { httpStatusCode: 404 } }));
+
+      await run_({
+        source: sources.s3,
+        destination: { type: 's3', locationId: 'target', path: '' },
+        items: [folder('tree/empty')],
+        conflictResolution: 'overwrite',
+      });
+
+      const stored = s3Mock.commandCalls(PutObjectCommand).map((call) => call.args[0].input);
+      expect(stored).toEqual([expect.objectContaining({ Bucket: 'target', Key: 'tree/empty/.s3keep' })]);
+    });
+  });
+
+  it('says of an item that is gone that there is nothing left, but not of a location that is', async () => {
+    expect((await remove('nothing')).json()).toMatchObject({ gone: true });
+    expect((await remove('nowhere/nothing')).json()).toMatchObject({ gone: true });
+
+    fs.rmSync(data, { recursive: true });
+    const response = await remove('file.txt');
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json().gone).toBeUndefined();
+  });
+
+  it('does not say that an item is gone when the folder of the location has become a file', async () => {
+    fs.rmSync(data, { recursive: true });
+    fs.writeFileSync(data, 'not a folder');
+
+    const response = await remove('file.txt');
+
+    expect(response.statusCode).toBeGreaterThanOrEqual(400);
+    expect(response.json().gone).toBeUndefined();
+  });
+
   describe.each(['s3', 'local'] as const)('transfer from %s onto a link that stays inside', (from) => {
     // Two snapshots name the same blob, as in a Hugging Face cache
     const prepare = () => {

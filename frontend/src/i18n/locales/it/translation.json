@@ -1,4 +1,26 @@
 {
+  "storageStatus": {
+    "notConfigured": {
+      "title": "Nessuna archiviazione configurata",
+      "message": "Configura la connessione S3 e/o LOCAL_STORAGE_PATHS per usare l'archiviazione"
+    },
+    "s3Failed": {
+      "title": "Connessione S3 non riuscita",
+      "message": "Configura le impostazioni S3 per usare l'archiviazione"
+    },
+    "noBuckets": {
+      "title": "Nessun bucket disponibile",
+      "message": "Crea prima un bucket S3"
+    },
+    "allUnavailable": {
+      "title": "Nessuna posizione di archiviazione disponibile",
+      "message": "Controlla le impostazioni S3 e i percorsi di archiviazione locale"
+    },
+    "loadFailed": {
+      "title": "Errore nel caricamento delle posizioni",
+      "message": "Impossibile caricare le posizioni di archiviazione"
+    }
+  },
   "app_title": "S4",
   "app_header": {
     "powered_by": "Offerto da",

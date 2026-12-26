@@ -133,7 +133,7 @@ on the volume at the same moment can get around them, so give write access to th
 
 A folder is deleted with everything in it. A folder that is, or contains, another configured storage location is
 refused with `400 Bad Request`, as is a storage location itself. So is a symbolic link that such a location is
-reached through.
+reached through. A `404` for an item that is not there, while its location is reachable, also holds `"gone": true`.
 
 ---
 

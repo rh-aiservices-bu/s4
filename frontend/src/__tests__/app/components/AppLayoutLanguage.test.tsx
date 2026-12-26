@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { AppLayout } from '@app/components/AppLayout/AppLayout';
 import { Modal } from '@app/components/Modal/Modal';
+import { ModalHeader } from '@app/components/Modal/ModalHeader';
 import { Alert } from '@app/components/Alert/Alert';
 import Emitter from '@app/utils/emitter';
 import german from '../../../i18n/locales/de/translation.json';
@@ -63,6 +64,12 @@ it('names the "X" of a dialog, which still closes on it and on Escape', async ()
   await userEvent.click(x);
   await userEvent.keyboard('{Escape}');
   expect(onClose).toHaveBeenCalledTimes(2);
+});
+
+it('says what kind of dialog it is in the language of the page', async () => {
+  render(<ModalHeader title="Titel" titleIconVariant="warning" />);
+  await act(() => i18n.changeLanguage('de'));
+  expect(screen.getByRole('heading')).toHaveTextContent('Meldung (Warnung):Titel');
 });
 
 it('says what kind of alert it is in the language of the page', async () => {

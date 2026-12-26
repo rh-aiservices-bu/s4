@@ -225,7 +225,8 @@ helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --nam
 #### With Existing Secret
 
 ```bash
-# Create secret first (include auth credentials if auth is enabled)
+# Create secret first. With auth.enabled (the default) UI_USERNAME and UI_PASSWORD are required:
+# without them the web UI refuses every request
 kubectl create secret generic my-s4-credentials \
   --from-literal=AWS_ACCESS_KEY_ID=mykey \
   --from-literal=AWS_SECRET_ACCESS_KEY=mysecret \
@@ -235,9 +236,7 @@ kubectl create secret generic my-s4-credentials \
 
 # Deploy using existing secret
 helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --namespace s4 \
-  --set s3.existingSecret=my-s4-credentials \
-  --set auth.username=admin \
-  --set auth.password=your-secure-password
+  --set s3.existingSecret=my-s4-credentials
 ```
 
 #### With an Initial Bucket
@@ -280,6 +279,10 @@ Key configuration groups:
 | `route.s3Api.*`   | S3 API OpenShift Route configuration (optional) |
 
 ### Upgrading with Helm
+
+**Behind an OAuth proxy** or another login of its own, with `auth.enabled` left at `true` and an existing Secret
+without `UI_USERNAME`/`UI_PASSWORD`: set `auth.enabled=false` before upgrading, or the web UI refuses every request.
+With the raw manifests in `kubernetes/`, remove `DISABLE_AUTH` from the ConfigMap instead.
 
 ```bash
 # Upgrade with new values

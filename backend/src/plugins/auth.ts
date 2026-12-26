@@ -1,7 +1,7 @@
 import { FastifyReply, FastifyRequest } from 'fastify';
 import jwt from 'jsonwebtoken';
 
-import { isAuthEnabled, getJwtSecret, isPublicRoute } from '../utils/authConfig';
+import { isLoginRequired, getJwtSecret, isPublicRoute } from '../utils/authConfig';
 import { validateSseTicket } from '../utils/sseTickets';
 import { HttpStatus } from '../utils/httpStatus';
 import { NB_PREFIX } from '../utils/constants';
@@ -14,27 +14,6 @@ export interface User {
   username: string;
   roles: string[];
   allowedLocations: string[];
-}
-
-/**
- * Check if authentication is disabled
- *
- * Authentication is disabled when:
- * 1. Neither UI_USERNAME nor UI_PASSWORD are set (no simple auth)
- * 2. AND DISABLE_AUTH is not explicitly set to 'false' (OAuth proxy mode)
- *
- * Authentication is enabled when:
- * 1. Both UI_USERNAME and UI_PASSWORD are set (simple auth mode)
- * 2. OR DISABLE_AUTH is set to 'false' (standalone JWT mode)
- */
-function isAuthDisabled(): boolean {
-  // If simple auth is enabled via UI_USERNAME/UI_PASSWORD, auth is NOT disabled
-  if (isAuthEnabled()) {
-    return false;
-  }
-  // Otherwise, check the DISABLE_AUTH environment variable
-  // Default to disabled (true) unless explicitly set to 'false'
-  return process.env.DISABLE_AUTH !== 'false';
 }
 
 // Re-export isPublicRoute for use in app.ts
@@ -102,7 +81,7 @@ export async function authenticateUser(request: FastifyRequest, reply: FastifyRe
   }
 
   // If authentication is disabled (OAuth proxy mode), create a mock admin user
-  if (isAuthDisabled()) {
+  if (!isLoginRequired()) {
     request.log.debug('Authentication disabled - using mock admin user');
     request.user = createMockUser();
     return;

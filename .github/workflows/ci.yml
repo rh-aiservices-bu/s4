@@ -90,7 +90,11 @@ jobs:
       - name: Package and render chart
         run: |
           helm package charts/s4 --destination /tmp/chart-dist
-          helm template s4 charts/s4 --namespace s4 --set auth.enabled=false > /dev/null
+          helm template s4 charts/s4 --namespace s4 --set auth.enabled=false > /tmp/no-auth.yaml
+          if grep -q DISABLE_AUTH /tmp/no-auth.yaml; then exit 1; fi
+          # With an existing secret nothing checks its keys: the server has to be told to ask for a login
+          helm template s4 charts/s4 --namespace s4 --set s3.existingSecret=mine > /tmp/existing-secret.yaml
+          grep -q 'DISABLE_AUTH: "false"' /tmp/existing-secret.yaml
 
   # Dockerfile changes are otherwise only exercised by the publish workflow on
   # main, i.e. after the merge. Build both target platforms here (no push) when

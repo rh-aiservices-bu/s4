@@ -1,4 +1,26 @@
 {
+  "storageStatus": {
+    "notConfigured": {
+      "title": "Kein Speicher konfiguriert",
+      "message": "Richten Sie die S3-Verbindung und/oder LOCAL_STORAGE_PATHS ein, um den Speicher zu nutzen"
+    },
+    "s3Failed": {
+      "title": "S3-Verbindung fehlgeschlagen",
+      "message": "Bitte richten Sie die S3-Einstellungen ein, um den Speicher zu nutzen"
+    },
+    "noBuckets": {
+      "title": "Keine Buckets vorhanden",
+      "message": "Bitte legen Sie zuerst einen S3-Bucket an"
+    },
+    "allUnavailable": {
+      "title": "Alle Speicherorte nicht erreichbar",
+      "message": "Bitte prüfen Sie die S3-Einstellungen und die lokalen Speicherpfade"
+    },
+    "loadFailed": {
+      "title": "Fehler beim Laden der Speicherorte",
+      "message": "Die Speicherorte konnten nicht geladen werden"
+    }
+  },
   "app_title": "S4",
   "app_header": {
     "powered_by": "Bereitgestellt von",

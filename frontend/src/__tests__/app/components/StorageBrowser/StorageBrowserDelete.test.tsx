@@ -8,7 +8,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import StorageBrowser from '@app/components/StorageBrowser/StorageBrowser';
 import { storageService } from '@app/services/storageService';
-import { notifyWarning } from '@app/utils/notifications';
+import { notifySuccess, notifyWarning } from '@app/utils/notifications';
 
 jest.mock('@app/services/storageService', () => ({
   storageService: {
@@ -178,6 +178,18 @@ describe('StorageBrowser deletion', () => {
     );
 
     expect(within(screen.getByRole('dialog')).getByText('Delete link?')).toBeInTheDocument();
+  });
+
+  it('counts an item that was gone already as deleted', async () => {
+    service.deleteFile.mockImplementation(async (_location, name) => {
+      if (name === 'report') throw { response: { status: 404, data: { error: 'Not Found', gone: true } } };
+    });
+    await open();
+
+    await deleteSelected();
+
+    await waitFor(() => expect(notifySuccess).toHaveBeenCalled());
+    expect(notifyWarning).not.toHaveBeenCalled();
   });
 
   it('sends each selected name as it is listed', async () => {

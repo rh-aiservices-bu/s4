@@ -150,6 +150,7 @@
     "failed": "Folder Creation Failed",
     "exists": "\"{{folderName}}\" already exists.",
     "problems": {
+      "encoded": "Names that decode to a path starting with \"/\", or leaving the folder with \"..\", are refused by local storage.",
       "relative": "\".\" and \"..\" cannot be used as folder names.",
       "emptyPart": "A folder name cannot be empty: remove the extra \"/\".",
       "unsupported": "The name contains a character that cannot be stored.",
