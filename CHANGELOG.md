@@ -102,6 +102,9 @@ Upgrading from 0.4.x or 0.5.0: read
 - Cancelling a copy while the storage was not answering a part left the upload in parts, and its connection, until the
   request timed out.
 - A Hugging Face import whose download stops arriving now fails after 5 minutes of silence; before, it never ended.
+  Without an answer to the questions before the download, it fails after 15 seconds.
+- Importing a protected Hugging Face model without a valid token no longer logs you out: the API answers `403` instead
+  of `401`.
 - Cancelling a copy or an import that had just ended no longer reports it as cancelled, and its files can no longer be
   deleted by the cleanup that follows a cancellation.
 - In the file list, Space, the arrow keys and ranges act on the row that has the focus, also after rows were added.

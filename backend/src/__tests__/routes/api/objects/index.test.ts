@@ -995,6 +995,54 @@ describe('Object Routes', () => {
       expect(metadata.exclude).toBeUndefined();
       expect(metadata.userId).toBeUndefined();
     });
+
+    describe('when Hugging Face does not let the import start', () => {
+      const start = () =>
+        fastify.inject({
+          method: 'POST',
+          url: '/huggingface-import',
+          payload: { destinationType: 's3', modelId: 'org/model', bucketName: 'b', hfToken: 'hf_stand_in' },
+        });
+      const refused = Object.assign(new Error('refused'), { response: { status: 401, data: {} } });
+
+      afterEach(() => jest.restoreAllMocks());
+
+      // A 401 would say that the session with S4 has ended: the web UI logs out
+      it('answers 403 when the token is not accepted', async () => {
+        (axios.get as jest.Mock)
+          .mockResolvedValueOnce({ data: { gated: 'auto', siblings: [{ rfilename: 'f' }] } })
+          .mockRejectedValueOnce(refused);
+        const response = await start();
+        expect(response.statusCode).toBe(403);
+        expect(response.json().error).toBe('HuggingFaceAccessDenied');
+
+        (axios.get as jest.Mock).mockResolvedValueOnce({ data: { gated: 'auto', siblings: [{ rfilename: 'f' }] } });
+        (getHFConfig as jest.Mock).mockReturnValueOnce('');
+        const withoutToken = await fastify.inject({
+          method: 'POST',
+          url: '/huggingface-import',
+          payload: { destinationType: 's3', modelId: 'org/model', bucketName: 'b' },
+        });
+        expect(withoutToken.statusCode).toBe(403);
+      });
+
+      it.each(['model', 'token'])('answers 504 when the question about the %s gets no answer', async (question) => {
+        jest.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
+          const limit = new AbortController();
+          setTimeout(() => limit.abort(), 20);
+          return limit.signal;
+        });
+        const answer = { data: { gated: 'auto', siblings: [{ rfilename: 'f' }] } };
+        (axios.get as jest.Mock).mockImplementation((url: string, options: { signal?: AbortSignal }) =>
+          question === 'token' && !url.includes('whoami')
+            ? Promise.resolve(answer)
+            : new Promise((_, reject) => {
+                options.signal?.addEventListener('abort', () => reject(new Error('canceled')));
+              }),
+        );
+        expect((await start()).statusCode).toBe(504);
+      });
+    });
   });
 
   // Test suites for each route will be added here

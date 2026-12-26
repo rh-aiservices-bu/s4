@@ -10,7 +10,7 @@ import {
   PutObjectTaggingCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
-import { testFailureStatus } from '../../../utils/upstreamStatus';
+import { CONNECTION_TEST_TIMEOUT_MS, connectionTimedOut, testFailureStatus } from '../../../utils/upstreamStatus';
 import { Upload } from '@aws-sdk/lib-storage';
 import axios, { AxiosRequestConfig } from 'axios';
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -1374,11 +1374,13 @@ export default async (fastify: FastifyInstance): Promise<void> => {
 
       // Fetch model info from HuggingFace
       let modelInfo: any;
+      const modelInfoLimit = AbortSignal.timeout(CONNECTION_TEST_TIMEOUT_MS);
       try {
         const modelInfoUrl = 'https://huggingface.co/api/models/' + modelId;
         const { httpProxy, httpsProxy } = proxiesFor(modelInfoUrl, getProxyConfig());
         const axiosOptions: AxiosRequestConfig = {
           headers: hfToken ? { Authorization: `Bearer ${hfToken}` } : {},
+          signal: modelInfoLimit,
           // Without this, axios would apply the proxy variables with its own NO_PROXY rules
           ...(shouldBypassProxy(modelInfoUrl) && { proxy: false }),
         };
@@ -1396,6 +1398,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         logHfFailure(req, 'Error fetching model info from HuggingFace', error, hfToken);
         const refused = describeCertificateError(error);
         if (refused) return reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send(refused);
+        if (modelInfoLimit.aborted) return reply.code(504).send(connectionTimedOut);
         return reply.code(testFailureStatus(error.response?.status || 500)).send({
           error: error.response?.data?.error || 'HuggingFace API error',
           message: error.response?.data?.error || 'Error fetching model info from HuggingFace',
@@ -1405,11 +1408,13 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       // Check if model is gated and user is authorized
       const modelGated = modelInfo.data.gated;
       if (modelGated !== false && hfToken) {
+        const tokenCheckLimit = AbortSignal.timeout(CONNECTION_TEST_TIMEOUT_MS);
         try {
           const whoAmIUrl = 'https://huggingface.co/api/whoami-v2';
           const { httpProxy, httpsProxy } = proxiesFor(whoAmIUrl, getProxyConfig());
           const axiosOptions: AxiosRequestConfig = {
             headers: { Authorization: `Bearer ${hfToken}` },
+            signal: tokenCheckLimit,
             ...(shouldBypassProxy(whoAmIUrl) && { proxy: false }),
           };
 
@@ -1426,14 +1431,16 @@ export default async (fastify: FastifyInstance): Promise<void> => {
           logHfFailure(req, 'HuggingFace token check failed', error, hfToken);
           const refused = describeCertificateError(error);
           if (refused) return reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send(refused);
-          return reply.code(HttpStatus.UNAUTHORIZED).send({
-            error: 'Unauthorized',
+          if (tokenCheckLimit.aborted) return reply.code(504).send(connectionTimedOut);
+          // Not a 401, which would end the user's session with S4
+          return reply.code(HttpStatus.FORBIDDEN).send({
+            error: 'HuggingFaceAccessDenied',
             message: 'This model requires a valid HuggingFace token to be downloaded, or you are not authorized.',
           });
         }
       } else if (modelGated !== false && !hfToken) {
-        return reply.code(HttpStatus.UNAUTHORIZED).send({
-          error: 'Unauthorized',
+        return reply.code(HttpStatus.FORBIDDEN).send({
+          error: 'HuggingFaceAccessDenied',
           message: 'This model is gated and requires a HuggingFace token.',
         });
       }
