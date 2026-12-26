@@ -34,7 +34,7 @@ oc login https://api.your-cluster.com:6443
 oc new-project s4
 
 # Deploy using Helm with Route enabled (auth required by default)
-helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --namespace s4 \
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.6.0 --namespace s4 \
   --set route.enabled=true \
   --set auth.username=admin \
   --set auth.password=your-secure-password
@@ -70,7 +70,7 @@ oc get route s4
 ### Basic Deployment with Route
 
 ```bash
-helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --namespace s4 --create-namespace \
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.6.0 --namespace s4 --create-namespace \
   --set route.enabled=true \
   --set auth.username=admin \
   --set auth.password=your-secure-password
@@ -79,7 +79,7 @@ helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --nam
 ### Without Authentication
 
 ```bash
-helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --namespace s4 --create-namespace \
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.6.0 --namespace s4 --create-namespace \
   --set route.enabled=true \
   --set auth.enabled=false
 ```
@@ -87,7 +87,7 @@ helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --nam
 ### With Custom Route Hostname
 
 ```bash
-helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --namespace s4 --create-namespace \
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.6.0 --namespace s4 --create-namespace \
   --set route.enabled=true \
   --set auth.username=admin \
   --set auth.password=your-secure-password \
@@ -97,7 +97,7 @@ helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --nam
 ### With ODF Storage
 
 ```bash
-helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --namespace s4 --create-namespace \
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.6.0 --namespace s4 --create-namespace \
   --set route.enabled=true \
   --set auth.username=admin \
   --set auth.password=your-secure-password \
@@ -140,7 +140,7 @@ resources:
 ```
 
 ```bash
-helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --namespace s4 --create-namespace -f openshift-values.yaml
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.6.0 --namespace s4 --create-namespace -f openshift-values.yaml
 ```
 
 ---
@@ -237,7 +237,7 @@ To expose the S3 API externally for use with `aws s3`, `mc`, or other S3 clients
 With Helm:
 
 ```bash
-helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --namespace s4 --create-namespace \
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.6.0 --namespace s4 --create-namespace \
   --set auth.username=admin \
   --set auth.password=your-secure-password \
   --set route.enabled=true \

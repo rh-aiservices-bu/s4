@@ -140,7 +140,7 @@ podman pull quay.io/rh-aiservices-bu/s4:latest
 kubectl get secrets
 
 # Fix: Update deployment with correct image
-kubectl set image deployment/s4 s4=quay.io/rh-aiservices-bu/s4:v1.0.0
+kubectl set image deployment/s4 s4=quay.io/rh-aiservices-bu/s4:0.6.0
 ```
 
 2. **Insufficient Resources**:

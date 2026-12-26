@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-26
+
 ### Security
 
 - Helm: with `s3.existingSecret` set and `auth.enabled=true` (the default), a Secret without `UI_USERNAME` and
@@ -63,7 +65,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-Upgrading from 0.4.x or 0.5.0: read
+Upgrading from 0.4.x or 0.5.0: read [Upgrading to 0.6](docs/operations/migration-0.6.md) and, for notifications,
 [Upgrading to native notifications](docs/operations/migration-notifications.md).
 
 - **Breaking: delivery is synchronous.** Uploads and deletes wait for the webhook. A receiver
@@ -83,6 +85,9 @@ Upgrading from 0.4.x or 0.5.0: read
   `501`, `507`), `404` from `GET` and `PUT` for a bucket that does not exist, and read-only
   rules that `PUT` leaves alone. A bucket holds a limited number of rules (about 9 on ext4).
 - Notifications need the built-in storage engine.
+- S4's code is under Apache 2.0 throughout: `frontend/LICENSE`, a leftover MIT text, is gone. The notice for the
+  template that the frontend started from, and the licenses of the software in the container image, are in
+  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - **Automatic import**: existing notifications are imported at startup, and the old file
   is kept as `notifications.json.migrated`. To go back, first remove the rules from RGW,
   then rename that file back.
@@ -645,8 +650,10 @@ Upgrading from 0.4.x or 0.5.0: read
 - Add Helm quick start guide
 - Remove cloud-specific storage class references from deployment docs
 
-[Unreleased]: https://github.com/rh-aiservices-bu/s4/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/rh-aiservices-bu/s4/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/rh-aiservices-bu/s4/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/rh-aiservices-bu/s4/compare/v0.4.2...v0.5.0
+[0.4.2]: https://github.com/rh-aiservices-bu/s4/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/rh-aiservices-bu/s4/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/rh-aiservices-bu/s4/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/rh-aiservices-bu/s4/compare/v0.3.1...v0.3.2

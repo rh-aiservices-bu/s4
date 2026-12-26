@@ -421,7 +421,7 @@ ingress:
 ```
 
 ```bash
-helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 -n s4 --create-namespace -f production-values.yaml
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.6.0 -n s4 --create-namespace -f production-values.yaml
 ```
 
 ### Using Raw Manifests (Legacy)
@@ -456,7 +456,7 @@ spec:
     spec:
       containers:
         - name: s4
-          image: quay.io/rh-aiservices-bu/s4:v1.0.0 # Pin version
+          image: quay.io/rh-aiservices-bu/s4:0.6.0 # Pin version
           envFrom:
             - secretRef:
                 name: s4-credentials

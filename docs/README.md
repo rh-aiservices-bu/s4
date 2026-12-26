@@ -81,6 +81,7 @@ Monitoring, troubleshooting, and operational guides.
 - **[Troubleshooting](operations/troubleshooting.md)** - Common issues and solutions
 - **[Error Reference](operations/error-reference.md)** - Complete error message reference
 - **[Upgrading to 0.4](operations/migration-0.4.md)** - Breaking-change migration (base image, data reset)
+- **[Upgrading to 0.6](operations/migration-0.6.md)** - From 0.4.x or 0.5.0
 - **[Upgrading to native notifications](operations/migration-notifications.md)** - From 0.4.x or 0.5.0
 - **[FAQ](operations/faq.md)** - Frequently asked questions
 
@@ -113,7 +114,7 @@ Perfect for POCs, development environments, demos, and simple deployments where 
 
 ## 📝 License
 
-S4 is licensed under the Apache 2.0 License.
+S4 is licensed under the [Apache 2.0 License](../LICENSE.md). Software from others, in the code and in the container image, keeps its own license: see [Third-Party Notices](../THIRD_PARTY_NOTICES.md).
 
 ## 🤝 Support
 
