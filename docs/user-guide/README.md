@@ -89,30 +89,30 @@ S4 supports multiple upload methods:
 2. Drop them anywhere in the file listing area
 3. Uploads begin automatically
 
+Cancelling, removing a file or closing the multiple upload dialog stops the upload, but a file whose bytes have all been sent may still be stored: the page then says so and reloads the list. Changing folder stops the multiple upload queue, and leaving the page stops all uploads. A single upload goes on when you change folder, to the folder it was started in; the browser's Back button closes its dialog, which shows the upload again when opened. Back also closes the "Copy to" dialog, unless the copy has been started.
+
 > **Note**: Maximum file size is configurable (default: 20GB). Contact your administrator if you need to upload larger files.
 
 ### Downloading Files
 
-**Single File Download**:
-
-1. Select a file by clicking on it
-2. Click the **Download** button in the toolbar, or
-3. Click the download icon in the file's action column
-
-**Multiple File Download**:
-
-1. Select multiple files using checkboxes
-2. Click **Download** to download each selected file
+Click the download icon in the file's action column. Files are downloaded one at a time: there is no download of a
+whole selection.
 
 ### Creating Folders
 
 1. Click the **Create Folder** button in the toolbar
-2. Enter a folder name following these rules:
-   - Cannot be empty
-   - Cannot be `.` or `..`
-   - Cannot start with `../`
-   - Cannot contain null characters
+2. Enter a folder name. It can be in any language and hold spaces and special characters, and `a/b` makes a
+   folder inside a folder. These are refused:
+   - empty names, such as a leading or double `/`
+   - `.` and `..`
+   - backslashes, in local storage
+   - names that are too long (in the built-in S3 storage the whole path is limited to about 245 characters, and
+     spaces, most punctuation and non-Latin letters count several times)
 3. Click **Create** to create the folder
+
+On S3, the new folder holds an empty object named `.s3keep`, which keeps it in place while it has no files. The
+page does not show it, but other S3 clients and the API do. A `.s3keep` file with content is shown like any other
+file.
 
 ### Deleting Files and Folders
 
@@ -136,10 +136,18 @@ S4 provides powerful search capabilities:
 
 1. Enter your search term in the search box
 2. Select the search mode (Contains or Starts with)
-3. Click the search icon or press Enter
-4. Results are displayed in the file listing
+3. Results appear as you type
 
-> **Note**: Search is rate-limited to 5 searches per minute to prevent server overload.
+A search of fewer than three characters filters the files already loaded, and loads further pages while nothing
+matches. From three characters on, a search in a bucket is done by the server, one part of a large folder at a
+time: while the page says that not all files have been searched, use **Load more** to search on. Local storage
+has no search on the server, so only the loaded files are searched there, and **Load more** adds to them.
+
+Case is ignored, as is the way accents are encoded.
+
+> **Note**: "Contains" searches are limited to 5 requests a minute, and each "Load more" is one. When the limit is
+> reached the page says so and keeps what it has found. If a list cannot be loaded again after a change because of
+> the limit, the page says that it may be out of date and loads it once the limit allows.
 
 ### File Details and Preview
 
@@ -226,94 +234,41 @@ The storage management view shows:
 
 ## Bucket Notifications
 
-S4 supports webhook-based bucket notifications. When objects are created, modified, or deleted in a bucket, S4 can send HTTP POST requests to configured webhook endpoints with S3-compatible event payloads.
+S4 can call a webhook (HTTP POST) when objects in a bucket are created or removed, for example to start a processing pipeline. Notifications are stored and delivered by the storage engine and shared with standard S3 tools such as the AWS CLI.
 
-### Use Cases
+> **Uploads and deletes wait for the webhook.** Its response time is added to every matching write. Use a receiver that answers at once and does its work afterwards.
 
-- **CI/CD triggers** - Automatically start builds or deployments when new artifacts are uploaded
-- **Monitoring** - Track object changes for audit or compliance purposes
-- **Data processing pipelines** - Trigger downstream processing when new data arrives
+### Setting Up Notifications in the UI
 
-### Setting Up Notifications via the UI
+1. Open **Storage Tools** > **Storage Management**
+2. Click the bell icon of the bucket
+3. Click **Add Notification** to open the form, and fill it in:
 
-1. Navigate to **Storage Management**
-2. Click the **notification bell icon** on the bucket you want to configure
-3. The **Bucket Notifications** modal opens
-4. Click **Add Notification** and fill in the form:
+| Field                  | Description                                                                            |
+| ---------------------- | -------------------------------------------------------------------------------------- |
+| **Endpoint URL**       | HTTP or HTTPS URL, reachable from the S4 container. No user name or password.          |
+| **Verify certificate** | Shown for `https://`. On by default; turning it off is insecure.                       |
+| **Events**             | All creations and all removals (default), or single ones: put, copy, multipart, delete |
+| **Key prefix filter**  | (Optional) Only object keys starting with this text                                    |
+| **Key suffix filter**  | (Optional) Only object keys ending with this text                                      |
 
-| Field              | Description                                                                 |
-| ------------------ | --------------------------------------------------------------------------- |
-| **Endpoint URL**   | HTTP or HTTPS URL that will receive webhook POST requests                   |
-| **Event Types**    | Select which events trigger notifications (created, removed, or both)       |
-| **Prefix Filter**  | (Optional) Only trigger for object keys starting with this string           |
-| **Suffix Filter**  | (Optional) Only trigger for object keys ending with this string             |
+4. Click the **Add Notification** button below the form
 
-5. Click **Save** to apply the notification configuration
+Large files are uploaded in parts and raise the multipart event, not put.
 
 ### Testing a Webhook Endpoint
 
-Before saving, you can verify your endpoint is reachable:
-
-1. Enter the endpoint URL
-2. Click **Test Endpoint**
-3. S4 sends a sample `s3:TestEvent` to the URL
-4. A success or failure message is displayed with the HTTP status code
-
-### Webhook Payload Format
-
-When an event occurs, S4 sends a JSON payload matching the AWS S3 notification format:
-
-```json
-{
-  "Records": [
-    {
-      "eventVersion": "2.1",
-      "eventSource": "aws:s3",
-      "eventName": "s3:ObjectCreated:Put",
-      "eventTime": "2024-02-19T10:30:45.123Z",
-      "s3": {
-        "bucket": { "name": "my-bucket" },
-        "object": { "key": "path/to/file.txt", "size": 1024 }
-      }
-    }
-  ]
-}
-```
-
-### Event Types
-
-| Event Pattern           | Description                                        |
-| ----------------------- | -------------------------------------------------- |
-| `s3:ObjectCreated:*`    | Matches all object creation events                 |
-| `s3:ObjectCreated:Put`  | Object was created or overwritten                  |
-| `s3:ObjectRemoved:*`    | Matches all object removal events                  |
-| `s3:ObjectRemoved:Delete` | Object was deleted                               |
-| `s3:TestEvent`          | Sent when using the Test Endpoint feature          |
-
-### Prefix and Suffix Filtering
-
-Filters let you narrow which objects trigger notifications:
-
-- **Prefix**: `images/` - Only objects whose keys start with `images/`
-- **Suffix**: `.csv` - Only objects whose keys end with `.csv`
-- **Both**: Prefix `data/` and suffix `.json` - Only JSON files under the `data/` path
-
-When both filters are set, an object must match **both** to trigger a notification.
+Enter the URL and click **Test Endpoint**. S4 sends a sample event (`s3:TestEvent`) and shows the status and the response time, with a warning above one second. The test is sent by the S4 server, not the storage engine, so the two may trust different certificates. It goes through the same proxy as a delivery ([notification proxies](../api/notifications.md#proxies)).
 
 ### Managing Existing Notifications
 
-- **View**: Open the notification modal to see all configured notifications for a bucket
-- **Delete**: Click the delete icon next to a notification to remove it
+The list shows each rule's ID and topic ARN, to match it with the CLI. Use the pencil icon to edit and the trash icon to delete.
 
-### Important Notes
+A rule marked **Read-only** was made with another tool and uses something S4 cannot edit, such as a Kafka destination or a tag filter. Saving does not change it. Events that have no checkbox are kept when you edit a rule.
 
-- **Fire-and-forget delivery** - Webhooks are dispatched asynchronously; S4 does not wait for a response before continuing
-- **5-second timeout** - If an endpoint does not respond within 5 seconds, the request is abandoned
-- **No retries** - Failed webhook deliveries are not retried
-- **200ms debounce** - Rapid filesystem changes are debounced to avoid duplicate notifications
-- **Persistence** - Notification configurations are stored in a JSON file and survive restarts
-- **Auto-cleanup** - When a bucket is deleted, its notification configurations are automatically removed
-- **Dotfiles ignored** - Changes to files starting with `.` (hidden files, editor temp files) do not trigger notifications
+If someone else changes the rules while the window is open, saving reports it and reloads the list, so that nothing is overwritten unseen.
+
+See the [Notifications API](../api/notifications.md) for the payload, delivery, certificates, limits and CLI examples.
 
 ---
 
@@ -367,7 +322,7 @@ Configure HuggingFace Hub access for model imports:
 
 Controls how many file transfers can run simultaneously:
 
-- **Range**: 1-5 concurrent transfers
+- **Range**: 1-10 concurrent transfers
 - **Default**: 2
 - **Recommendation**: Lower values reduce memory usage; higher values improve throughput
 
@@ -375,7 +330,7 @@ Controls how many file transfers can run simultaneously:
 
 Controls pagination in the Storage Browser:
 
-- **Range**: 10-500 files per page
+- **Range**: 10, 25, 50, 100, 250, 500 or 1000 files per page
 - **Default**: 100
 - **Recommendation**: Lower values improve load time for slow connections
 
@@ -389,11 +344,21 @@ Configure HTTP/HTTPS proxy for enterprise environments:
 | **HTTPS Proxy** | Proxy URL for HTTPS connections |
 | **Test URL**    | URL to test proxy connectivity  |
 
+A saved proxy password is not shown again: the field reads
+`http://user:***REDACTED***@host:port`. Saving or testing it unchanged keeps the password. If
+you change the scheme, user name, host or port, type the password again. The same applies to
+the S3 secret key and the HuggingFace token: their fields stay empty once a value is saved.
+Type to replace it; **Remove saved token** removes the HuggingFace token.
+
 **Testing Proxy**:
 
 1. Enter proxy URLs
 2. Click **Test Proxy** to verify connectivity
 3. The test will attempt to reach the configured test URL through the proxy
+
+A test URL on a loopback address or listed in `NO_PROXY` is reached without the proxy, so the test says
+that the proxy was not tested. See
+[hosts reached without a proxy](../deployment/configuration.md#hosts-reached-without-a-proxy).
 
 ---
 
@@ -456,9 +421,11 @@ When transferring folders with many files:
 
 Open **Storage Tools → Transfers** (`/transfers`) to see transfers and HuggingFace imports that have already run:
 
-- one row per queue-backed job: type, source, destination, status, file counters, start time and duration
+- one row per queue-backed job: type, source, destination, status, file counters, start time and duration. Jobs
+  recorded by earlier versions may show `-` as source or destination
 - a failed job lists the files that failed and the error each one returned
-- **Watch** on a queued or running job reopens the live progress panel
+- **Watch** on a queued or running job reopens the live progress panel. If its connection to the server breaks, the
+  panel asks again until it knows what became of the job
 - a job that was still queued or running when the backend restarted is shown as failed with the message `Interrupted by a restart before completion`
 - history survives a backend restart; S4 keeps the 100 most recent jobs for 30 days
   (`TRANSFER_HISTORY_MAX_RECORDS`, `TRANSFER_HISTORY_MAX_AGE_DAYS`)
@@ -483,6 +450,9 @@ S4 can import models directly from HuggingFace Hub.
    `*.safetensors, *.json` (root files only) or `**/*.safetensors` (any depth)
 6. **Exclude patterns (optional)**: comma-separated globs dropped from the download,
    e.g. `*.bin, *.pth`; exclude patterns win over include patterns
+
+Closing the dialog does not stop the import. Open it again to see the progress or to cancel; the end of the import
+is reported either way, and the Transfers view lists it.
 
 > **Note**: When patterns are used, the import notification reports how many of the model's files were selected; the Transfers view shows the same counts per job.
 
@@ -521,12 +491,17 @@ When importing models:
 
 ## Keyboard Shortcuts
 
-| Shortcut           | Action                                    |
-| ------------------ | ----------------------------------------- |
-| `Enter`            | Open selected folder or file              |
-| `Delete`           | Delete selected items (with confirmation) |
-| `Escape`           | Close modal dialogs                       |
-| `Ctrl+A` / `Cmd+A` | Select all items                          |
+| Shortcut                  | Action                                                       |
+| ------------------------- | ------------------------------------------------------------ |
+| `Arrow up` / `Arrow down` | Move between the rows of the file list                       |
+| `Home` / `End`            | Go to the first or last row                                  |
+| `Space`                   | Select the focused row, or clear its selection               |
+| `Shift+Space`             | Select the range up to the focused row (as does Shift+click) |
+| `Enter`                   | Press the focused button, such as a folder name              |
+| `Escape`                  | Clear the selection, or close a dialog                       |
+| `Ctrl+A` / `Cmd+A`        | Select all rows that are shown                               |
+
+Rows that a filter or a search hides, and rows that are gone from the list, are no longer selected.
 
 ---
 
@@ -560,11 +535,10 @@ When importing models:
 
 **Notification webhooks not firing**:
 
-- Verify the webhook endpoint URL is reachable from S4 using the **Test Endpoint** button
-- Check that the correct event types are selected (created, removed, or both)
-- Review prefix/suffix filters to ensure they match your object keys
-- Confirm the bucket directory exists on disk (notifications use filesystem watching)
-- Check S4 logs for webhook dispatch errors
+- Use **Test Endpoint**: the URL must be reachable from the S4 container
+- Check the event types and the prefix and suffix filters
+- Look for `notification endpoint send failed` in the container log (there are no retries)
+- For `https://`, check that the certificate is [trusted](../api/notifications.md#certificates)
 
 For more detailed troubleshooting, see the [Troubleshooting Guide](../operations/troubleshooting.md).
 

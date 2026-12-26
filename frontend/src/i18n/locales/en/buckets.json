@@ -93,11 +93,23 @@
       "testButton": "Test Endpoint",
       "editTitle": "Edit Notification",
       "saveButton": "Save Changes",
-      "cancelButton": "Cancel Editing"
+      "cancelButton": "Cancel Editing",
+      "allCreated": "All object creations",
+      "allRemoved": "All object removals",
+      "put": "Put (single upload)",
+      "copy": "Copy",
+      "multipart": "Multipart upload completed",
+      "delete": "Delete",
+      "multipartHint": "Large files are uploaded in parts: they raise the multipart event, not Put.",
+      "otherEvents": "Other events, kept as they are:",
+      "verifyLabel": "Verify certificate",
+      "unverifiedTitle": "Certificate verification is off",
+      "unverifiedWarning": "Anyone who can intercept the connection can pose as the endpoint and read or change the events."
     },
     "deleteConfirm": {
       "title": "Remove notification?",
-      "message": "This will stop sending events to this endpoint."
+      "message": "This will stop sending events to this endpoint.",
+      "readOnly": "S4 cannot recreate this rule."
     },
     "success": {
       "created": "Notification added",
@@ -114,13 +126,102 @@
       "saveFailed": "Failed to save notification",
       "deleteFailed": "Failed to remove notification",
       "testFailed": "Endpoint unreachable",
-      "testFailedMessage": "Could not reach the endpoint: {{message}}",
-      "endpointRequired": "Endpoint URL is required",
       "endpointInvalid": "Endpoint must start with http:// or https://",
-      "eventsRequired": "At least one event type must be selected"
+      "eventsRequired": "At least one event type must be selected",
+      "inBucket": "Bucket {{bucket}}: {{message}}"
     },
     "actions": {
       "notifications": "Notifications"
+    },
+    "retry": "Try again",
+    "info": "Uploads and deletes in this bucket wait until the webhook has answered, so its response time is added to them. These rules are kept by the storage engine and shared with standard S3 tools such as the AWS CLI.",
+    "rule": {
+      "id": "Rule ID:",
+      "cannotDelete": "S4 cannot delete a rule with this ID. Use S3 tools.",
+      "topic": "Topic ARN:",
+      "readOnly": "Read-only",
+      "unverified": "Certificate not verified",
+      "endpointUnknown": "Endpoint unknown",
+      "mayDeliver": "The rule may still deliver events.",
+      "prefix": "Prefix: {{value}}",
+      "suffix": "Suffix: {{value}}",
+      "otherFilters": "Other filters that S4 cannot show",
+      "editLabel": "Edit notification {{id}}",
+      "deleteLabel": "Delete notification {{id}}",
+      "noEndpoint": "No endpoint set"
+    },
+    "readOnly": {
+      "filter": "It has a key, metadata or tag filter that S4 cannot edit. Change it with S3 tools.",
+      "endpoint": "Its destination is not HTTP or HTTPS.",
+      "topicSettings": "Its topic has settings that S4 would lose.",
+      "topicUnavailable": "Its topic cannot be read.",
+      "event": "It has an event that the storage engine cannot save again.",
+      "duplicateId": "Several rules share this ID, so S4 cannot change or delete it. Use S3 tools."
+    },
+    "eventNames": {
+      "allCreated": "Created: all",
+      "put": "Created: put",
+      "copy": "Created: copy",
+      "multipart": "Created: multipart upload",
+      "allRemoved": "Removed: all",
+      "delete": "Removed: delete"
+    },
+    "test": {
+      "note": "The test is sent by the S4 server, not the storage engine, so the two may trust different certificates.",
+      "responseTime": "Response time: {{ms}} ms.",
+      "slow": "This endpoint is slow. Every matching upload and delete will wait this long.",
+      "errorStatus": "Endpoint answered with an error status",
+      "refused": "The test was not sent",
+      "timedOut": "No answer in time",
+      "noResult": "The test could not be run",
+      "reasons": {
+        "timeout": "No complete answer came within 10 seconds. Uploads and deletes may wait at least that long.",
+        "notFound": "The host name was not found.",
+        "refused": "The connection was refused. Check the host, the port and that the receiver is running.",
+        "certificate": "The certificate of the endpoint was not accepted.",
+        "reset": "The connection was closed before an answer arrived.",
+        "other": "The request failed."
+      },
+      "detail": "Details: {{detail}}"
+    },
+    "external": {
+      "title": "Notifications are not available",
+      "description": "S4 is connected to an external S3 server. Notifications can only be managed with the built-in S4 storage engine (http://localhost:7480 in Settings). For other servers, use their own tools."
+    },
+    "conflict": {
+      "title": "The rules changed in the meantime",
+      "kept": "What you entered is still here, and the list shows what is stored now. Check it before saving again.",
+      "alreadyStored": "A rule with these settings is already listed. Saving again may add a second one.",
+      "changedTitle": "This rule was changed elsewhere",
+      "changed": "Saving again replaces the stored rule with everything in this form, including fields you did not change.",
+      "useCurrent": "Discard my input and load the current values",
+      "goneTitle": "The rule you were editing can no longer be changed here",
+      "gone": "It has been removed. Saving adds what you entered as a new rule.",
+      "nowReadOnly": "It is now read-only. Saving adds what you entered as a new rule and leaves the old one as it is.",
+      "keptStale": "What you entered is still here, but the list could not be reloaded and may be out of date."
+    },
+    "errors": {
+      "NotificationsNotSupported": "Notifications are not supported on external S3 servers.",
+      "NotificationsChanged": "Someone else, for example an S3 tool, changed the rules of this bucket.",
+      "ReadOnlyNotification": "One of the rules can now only be changed with S3 tools.",
+      "AmbiguousNotificationId": "Several rules share this ID, so S4 cannot tell which one to remove. Use S3 tools.",
+      "DuplicateNotificationId": "Two rules would get the same ID. Reload the window and try again.",
+      "NotificationLimitReached": "This bucket has no room for more: the storage engine keeps all its rules in a small space. Remove rules or use shorter URLs.",
+      "UnsupportedEvent": "The storage engine cannot store one of the events of these rules.",
+      "EndpointTooLong": "The endpoint URL is too long. At most 512 bytes are supported.",
+      "EndpointCredentialsNotSupported": "A user name or password in the URL is not supported. Put a secret token in the URL path instead.",
+      "NotFound": "The rule no longer exists.",
+      "NoSuchBucket": "The bucket no longer exists.",
+      "network": "The S4 server could not be reached.",
+      "rejected": "The request was not accepted: {{message}}",
+      "refused": "Refused by the storage engine ({{code}}). {{message}}",
+      "engineFailed": "The storage engine could not do this ({{code}}). If you were adding or lengthening rules, the bucket may have no room for more. {{message}}"
+    },
+    "discard": {
+      "title": "Discard unsaved changes?",
+      "message": "What you entered has not been saved.",
+      "confirm": "Discard",
+      "keep": "Keep editing"
     }
   },
   "tooltips": {
@@ -128,5 +229,12 @@
     "deleteBucket": "Delete this bucket.",
     "editNotification": "Edit this notification.",
     "deleteNotification": "Remove this notification."
+  },
+  "aria": {
+    "loadingLocations": "Loading storage locations",
+    "loadingLocationsTable": "Loading storage locations table",
+    "locationsList": "Storage locations list",
+    "locationsListTable": "Storage locations list table",
+    "namingRules": "Naming rules"
   }
 }

@@ -54,6 +54,43 @@ Initiate a file transfer between storage locations.
 - `items` - Array of files/directories to transfer
 - `conflictResolution` - How to handle conflicts: `overwrite`, `skip`, or `rename`
 
+**Symbolic links in local storage**:
+
+- In a selected folder, a link to a file inside the storage location is copied as a normal file under the name of the
+  link, so a Hugging Face snapshot folder copies as its files. Links to folders, broken links, links that lead back to
+  themselves, links that lead outside the location and links whose target cannot be read are not copied. The answer
+  then holds `skippedLinks`, for example `{ "folder": 1, "broken": 2 }` (also `loop`, `outside` and `unreadable`).
+- A link to a folder inside the location can be selected as a folder.
+- At the destination, a link takes its name like a file: `skip` leaves it, `rename` writes next to it, and `overwrite`
+  replaces the link itself with the new file, also a broken one. What the link pointed to, which other links may share,
+  stays as it is. `overwrite` does not replace a link to a folder, which counts as a folder, or a link that leads
+  outside the location, whether or not anything is at the other end: that file fails.
+- A file that is its own source, as when a folder is copied onto itself, is left as it is.
+- A subfolder that may not be read is left out of the copy with everything in it, and counted in `skippedLinks` as
+  `unreadableFolders`.
+
+**Empty folders** are copied between all storage types. S3 keeps an empty folder as an empty `.s3keep` object: copied to
+local storage it becomes the folder, not a file, and it never replaces an existing `.s3keep`. A `.s3keep` with content is
+copied like any other file. An object `name/` with nothing under it, as some tools make folders, is copied as an empty
+folder. A folder of local storage that holds only links that are not copied is not made in local storage.
+**Delete Added Files** removes the files and `.s3keep` objects that a job added, not the folders that it made in local
+storage.
+
+**What a copy between buckets keeps** besides the content:
+
+- Content type, `Cache-Control`, `Content-Disposition`, `Content-Encoding`, `Content-Language`, `Expires` (rewritten
+  in the HTTP date format) and user metadata. The content is stored as it is, not decoded.
+- Header and metadata values are sent byte for byte: ASCII, encoded words such as `=?UTF-8?B?...?=`, and raw UTF-8.
+  A value that is not valid UTF-8 (for example Latin-1 bytes), holds control characters or white space other than the
+  space, or an `Expires` that is no date, cannot be sent: the object is copied without that value, and the log says so
+  once for each transfer.
+- Tags, if the service and the credentials allow reading and setting them. Each request about tags is tried once,
+  for at most 5 seconds. After an answer that tags are not supported, or two that are late or `503`, the rest of the
+  transfer is copied without tags. A copy never fails for its tags; the log says once that some were not copied.
+
+**Errors**: a request about local storage that is refused is answered `400`, `403`, `404` or `409`, with the reason as
+`error`.
+
 **Request**:
 
 ```bash
@@ -233,6 +270,10 @@ Running jobs still in the queue are merged in with their current status; when a 
 }
 ```
 
+In the progress events, a file that was left as it was because the destination had it already has `"skipped": true`.
+`progress.skippedFiles` counts them (they are part of `completedFiles`); it is left out when there are none, and in
+records made by earlier versions.
+
 `total` is the number of matching records before pagination. `metadata`, `startedAt`, `completedAt` and `error` are omitted when absent. All timestamps are ISO 8601 strings.
 
 **Response** (400 Bad Request):
@@ -299,13 +340,13 @@ A job still in the queue is answered from the queue with its live status.
 
 ### History Storage and Retention
 
-Records are written to `/var/lib/ceph/radosgw/db/transfers.json` on the data volume, beside `notifications.json`. A job is written once when it is queued and once when it reaches a terminal status (`completed`, `failed`, `cancelled`); intermediate progress is not persisted. A job interrupted by a restart (still `queued` or `active` when the backend stopped) is recorded as `failed` with the error `Interrupted by a restart before completion`.
+Records are written to `/var/lib/ceph/radosgw/db/transfers.json` on the data volume. A job is written once when it is queued and once when it reaches a terminal status (`completed`, `failed`, `cancelled`); intermediate progress is not persisted. A job interrupted by a restart (still `queued` or `active` when the backend stopped) is recorded as `failed` with the error `Interrupted by a restart before completion`.
 
-| Variable                         | Default | Description                                    |
-| -------------------------------- | ------- | ---------------------------------------------- |
-| `TRANSFER_HISTORY_PATH`          | `/var/lib/ceph/radosgw/db/transfers.json` | Full path of the history file |
-| `TRANSFER_HISTORY_MAX_RECORDS`   | `100`   | Newest records kept; pruning runs on every write |
-| `TRANSFER_HISTORY_MAX_AGE_DAYS`  | `30`    | Records older than this are pruned on every write |
+| Variable                        | Default                                   | Description                                       |
+| ------------------------------- | ----------------------------------------- | ------------------------------------------------- |
+| `TRANSFER_HISTORY_PATH`         | `/var/lib/ceph/radosgw/db/transfers.json` | Full path of the history file                     |
+| `TRANSFER_HISTORY_MAX_RECORDS`  | `100`                                     | Newest records kept; pruning runs on every write  |
+| `TRANSFER_HISTORY_MAX_AGE_DAYS` | `30`                                      | Records older than this are pruned on every write |
 
 Only failed files are stored per record (at most 200), so one large failed import cannot bloat the file.
 
@@ -315,9 +356,9 @@ Degradations are deliberate: a missing, unreadable or corrupt history file yield
 
 ## Cancel Transfer
 
-Cancel an in-progress or pending transfer.
+Cancel a queued or running transfer.
 
-**Endpoint**: `POST /api/transfer/cancel/:jobId`
+**Endpoint**: `DELETE /api/transfer/:jobId`
 
 **Authentication**: Required (when enabled)
 
@@ -328,62 +369,93 @@ Cancel an in-progress or pending transfer.
 **Request**:
 
 ```bash
-curl -X POST http://localhost:5000/api/transfer/cancel/transfer-abc123 \
+curl -X DELETE http://localhost:5000/api/transfer/transfer-abc123 \
   -H "Authorization: Bearer $TOKEN"
 ```
 
 **Response** (200 OK):
 
 ```json
-{
-  "message": "Transfer cancelled",
-  "jobId": "transfer-abc123",
-  "filesCompleted": 5,
-  "totalFiles": 10
-}
+{ "cancelled": true, "stopped": true }
 ```
+
+`cancelled` is `false`, and `stopped` is left out, if there is no such job or it has already ended (completed, failed
+or cancelled). An ended job is not changed, and a completed or failed one cannot be cleaned up.
 
 **Notes**:
 
-- Gracefully stops transfer after current file completes
-- Does not rollback already transferred files
+- Files in progress are stopped and files not started are not transferred. A file in progress leaves no partial
+  object or file, and what had its name before stays. An S3 upload that had already received the whole content can
+  still complete.
+- The answer is sent once the running transfers have stopped, or after 10 seconds. `stopped: false` means that some
+  are still stopping and their files can still arrive. `GET /api/transfer/:jobId` shows `stopped` too.
+- Does not roll back files already transferred
 - Job status becomes `cancelled`
 
 ---
 
 ## Clean Up Transfer
 
-Remove transfer job from memory after completion.
+Delete the files that a cancelled job (a transfer or a Hugging Face import) **added**.
 
-**Endpoint**: `POST /api/transfer/cleanup/:jobId`
+**Endpoint**: `POST /api/transfer/:jobId/cleanup`
 
 **Authentication**: Required (when enabled)
 
 **URL Parameters**:
 
-- `jobId` - Transfer job ID
+- `jobId` - ID of a cancelled job
 
 **Request**:
 
 ```bash
-curl -X POST http://localhost:5000/api/transfer/cleanup/transfer-abc123 \
+curl -X POST http://localhost:5000/api/transfer/transfer-abc123/cleanup \
   -H "Authorization: Bearer $TOKEN"
 ```
 
 **Response** (200 OK):
 
 ```json
-{
-  "message": "Transfer job cleaned up",
-  "jobId": "transfer-abc123"
-}
+{ "message": "Cleanup completed", "filesDeleted": 3, "filesKept": 1 }
 ```
 
-**Notes**:
+What is deleted:
 
-- Removes job from active transfers
-- Frees memory
-- Cannot cleanup transfers still in progress
+| File of the job                                      | Cleanup                                   |
+| ---------------------------------------------------- | ----------------------------------------- |
+| Written under a name that was free                   | Deleted                                   |
+| Written under a new name (`rename`)                  | The new copy is deleted, not the original |
+| Skipped (`skip`), failed, stopped or not started     | Nothing to delete; existing files stay    |
+| Replaced an existing file (`overwrite`, and imports) | **Kept**, and counted in `filesKept`      |
+| Changed or replaced by someone else since the job    | **Kept**, and counted in `filesKept`      |
+
+A replaced file is kept because its old content cannot be restored: deleting it would leave nothing under that name.
+Delete it yourself if you do not want the new content.
+
+To see whether a file has changed, S4 compares the ETag and modification time of an object, or the size,
+modification time and inode of a local file. Someone writing the same content to an object within the same second
+cannot be told apart. For a bucket, whether a name was free is looked up when the job starts on that file: if
+someone else creates an object of that name while the job is uploading it, the job overwrites it and counts its own
+as added. If the S3 credentials may not read objects, S4 cannot tell which names were free: every object counts as
+replaced, and cleanup deletes none.
+
+**Local destinations**: a file is written to a hidden temporary file next to it and renamed when complete.
+Overwriting therefore needs free space for the whole new file; without it the file fails and the old one stays. A
+directory or a read-only file as destination is refused before the download. A restart of the server during a job can
+leave `.s4-upload-<uuid>.tmp` files, which listings hide ([as for uploads](local.md#upload-file)).
+
+Directories that the job created are left in place.
+
+`GET /api/transfer/:jobId` shows beforehand what was written: each such file has `writtenPath` and `cleanup`
+(`delete` or `keep`).
+
+**Errors**:
+
+- `400` - the job is not cancelled
+- `404` - no such job. What a job wrote is only held in memory, so after a restart of the server its files cannot be
+  cleaned up; nothing is deleted
+- `409` - transfers of the job are still stopping (after waiting 10 seconds), try again
+- `207` - some files could not be deleted (listed in `errors`); call again to retry them
 
 ---
 
@@ -449,6 +521,11 @@ curl -X POST http://localhost:5000/api/transfer/check-conflicts \
 - `conflicts` - Files that exist in both source and destination
 - `nonConflicting` - Files only in source (no conflicts)
 - `warning` - Optional warning for large transfers (>1000 files or >10GB)
+- `skippedLinks` - Optional: links in the selected folders that will not be copied, by reason, and the number of
+  `unreadableFolders`
+
+**Errors** about local storage are answered as by the local storage routes, with `error` and `message`: `400`
+`Bad Request`, `403` `Forbidden` (outside the location) or `Permission Denied`, `404` `Not Found`.
 
 ---
 
@@ -531,11 +608,11 @@ curl -X POST http://localhost:5000/api/transfer \
 
 ```bash
 # Cancel transfer
-curl -X POST http://localhost:5000/api/transfer/cancel/transfer-abc123 \
+curl -X DELETE http://localhost:5000/api/transfer/transfer-abc123 \
   -H "Authorization: Bearer $TOKEN"
 
 # Clean up after confirmation
-curl -X POST http://localhost:5000/api/transfer/cleanup/transfer-abc123 \
+curl -X POST http://localhost:5000/api/transfer/transfer-abc123/cleanup \
   -H "Authorization: Bearer $TOKEN"
 ```
 

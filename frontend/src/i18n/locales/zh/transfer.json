@@ -15,8 +15,7 @@
     "newFolder": {
       "title": "创建新文件夹",
       "label": "文件夹名称",
-      "placeholder": "至少输入 1 个字符",
-      "rulesTitle": "文件夹命名规则："
+      "placeholder": "至少输入 1 个字符"
     },
     "loadError": "无法加载目录",
     "notifications": {
@@ -44,7 +43,7 @@
       "overwrite": "覆盖",
       "overwriteDescription": "用源文件替换现有文件",
       "rename": "重命名",
-      "renameDescription": "使用新名称复制源文件（例如 file.txt -> file (1).txt）"
+      "renameDescription": "使用新名称复制源文件（例如 file.txt -> file-1.txt）"
     },
     "fileList": {
       "title": "冲突文件：",
@@ -53,8 +52,13 @@
     "summary": {
       "title": "摘要",
       "autoCopy": "{{count}} 个文件将被自动复制",
-      "willBe": "{{count}} 个冲突将被{{action}}",
-      "total": "总计：将复制 {{count}} 个文件"
+      "total": "总计：将复制 {{count}} 个文件",
+      "skip_one": "将跳过 {{count}} 个冲突文件",
+      "skip_other": "将跳过 {{count}} 个冲突文件",
+      "overwrite_one": "将覆盖 {{count}} 个现有文件",
+      "overwrite_other": "将覆盖 {{count}} 个现有文件",
+      "rename_one": "{{count}} 个冲突文件将以新名称复制",
+      "rename_other": "{{count}} 个冲突文件将以新名称复制"
     },
     "checkError": "无法检查冲突"
   },
@@ -63,11 +67,16 @@
     "titleWithSummary": "文件传输进度：{{summary}}",
     "fileCount": "{{completed}} / {{total}} 个文件",
     "failedCount": "{{count}} 个失败",
+    "totalFiles_one": "共 {{count}} 个文件",
+    "totalFiles_other": "共 {{count}} 个文件",
     "status": {
       "error": "错误",
       "complete": "已完成",
       "queued": "排队中",
-      "transferring": "传输中"
+      "transferring": "传输中",
+      "unknown": "未知",
+      "skipped": "已跳过",
+      "cancelled": "已取消"
     },
     "errorAlert": "传输错误",
     "noTransfers": {
@@ -77,11 +86,14 @@
     "notifications": {
       "completed": {
         "title": "传输完成",
-        "message": "已成功传输 {{count}} 个文件"
+        "message": "已成功传输 {{count}} 个文件",
+        "allSkipped": "未复制任何内容：{{count}} 个文件已存在",
+        "skipped": "{{count}} 个已存在，已跳过"
       },
       "failed": {
         "title": "传输失败",
-        "message": "{{count}} 个文件传输失败"
+        "message": "{{count}} 个文件传输失败",
+        "stopped": "传输在完成前已停止。"
       },
       "connectionError": {
         "title": "传输连接错误",
@@ -91,8 +103,30 @@
         "title": "传输已取消",
         "message": "文件传输已被取消"
       },
-      "cancelError": "无法取消传输"
+      "cancelError": "无法取消传输",
+      "notCancelled": {
+        "title": "未取消任何内容",
+        "message": "传输已不在运行"
+      }
+    },
+    "reconnecting": {
+      "title": "与传输的连接已断开",
+      "message": "对话框中显示的内容可能已过时。正在重新询问服务器\u2026"
+    },
+    "unknown": {
+      "title": "传输状态未知",
+      "message": "服务器上已没有此传输。请检查目标位置，确认哪些文件已到达。"
     }
+  },
+  "skippedLinks": {
+    "title": "{{count}} 个链接未复制",
+    "folder": "{{count}} 个指向文件夹或特殊文件",
+    "broken": "{{count}} 个已损坏",
+    "loop": "{{count}} 个循环指向自身",
+    "outside": "{{count}} 个指向存储位置之外",
+    "unreadable": "{{count}} 个指向无法读取的内容",
+    "unreadableFolders_one": "{{count}} 个文件夹因无法读取而未复制",
+    "unreadableFolders_other": "{{count}} 个文件夹因无法读取而未复制"
   },
   "actions": {
     "cancel": "取消",
@@ -129,6 +163,7 @@
     "totalSize": "总大小：{{size}}"
   },
   "errors": {
+    "unknown": "未知错误",
     "noDestination": "请选择目标位置",
     "sameLocation": "源位置和目标位置不能相同",
     "transferFailed": "传输失败",
@@ -140,46 +175,56 @@
     "downloadProgress": "下载进度"
   },
   "history": {
-    "title": "Transfer History",
-    "description": "Past and running transfers. Queue-backed imports and copies only.",
-    "refresh": "Refresh",
-    "loadError": "Failed to load transfer history",
+    "title": "传输历史",
+    "description": "过去和正在进行的传输。仅包括通过队列执行的导入和复制。",
+    "refresh": "刷新",
+    "loadError": "无法加载传输历史",
     "emptyState": {
-      "title": "No transfers yet",
-      "description": "Transfers you start from the Storage Browser will appear here."
+      "title": "暂无传输",
+      "description": "从存储浏览器启动的传输将显示在此处。"
     },
     "columns": {
-      "type": "Type",
-      "source": "Source",
-      "destination": "Destination",
-      "status": "Status",
-      "files": "Files",
-      "started": "Started",
-      "duration": "Duration",
-      "actions": "Actions"
+      "type": "类型",
+      "source": "源",
+      "destination": "目标",
+      "status": "状态",
+      "files": "文件",
+      "started": "开始时间",
+      "duration": "耗时",
+      "actions": "操作"
     },
     "status": {
-      "queued": "Queued",
-      "active": "Running",
-      "completed": "Completed",
-      "failed": "Failed",
-      "cancelled": "Cancelled"
+      "queued": "排队中",
+      "active": "进行中",
+      "completed": "已完成",
+      "failed": "失败",
+      "cancelled": "已取消"
     },
     "actions": {
-      "watch": "Watch",
-      "details": "Details"
+      "watch": "查看进度",
+      "details": "详情"
     },
     "detail": {
-      "title": "Transfer {{jobId}}",
-      "metadata": "Request",
-      "error": "Transfer error",
-      "errorsTitle": "File errors",
-      "noErrors": "No file errors were recorded.",
-      "loading": "Loading transfer details…"
+      "title": "传输 {{jobId}}",
+      "metadata": "请求",
+      "error": "传输错误",
+      "errorsTitle": "文件错误",
+      "noErrors": "没有记录到文件错误。",
+      "loading": "正在加载传输详情\u2026"
     },
     "files": {
       "progress": "{{completed}}/{{total}}",
-      "failed": "{{count}} failed"
+      "failed": "{{count}} 个失败",
+      "skipped_one": "已跳过 {{count}} 个",
+      "skipped_other": "已跳过 {{count}} 个"
+    },
+    "retry": "重试",
+    "type": {
+      "cross-storage": "复制",
+      "huggingface": "Hugging Face 导入",
+      "s3-upload": "S3 上传",
+      "s3-download": "S3 下载",
+      "local-upload": "本地上传"
     }
   }
 }

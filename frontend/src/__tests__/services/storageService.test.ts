@@ -11,6 +11,10 @@ jest.mock('@app/utils/apiClient', () => ({
   getAuthToken: jest.fn(() => null),
 }));
 
+// What the backend's routes are addressed with
+// eslint-disable-next-line no-restricted-syntax
+const urlSafe = (value: string) => Buffer.from(value).toString('base64url');
+
 // Import the mocked apiClient
 import apiClient from '@app/utils/apiClient';
 const mockedApiClient = apiClient as jest.Mocked<typeof apiClient>;
@@ -20,7 +24,7 @@ describe('StorageService', () => {
     jest.clearAllMocks();
     // Clear the locations cache to ensure tests are isolated
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (storageService as any).locationsCache = null;
+    (storageService as any).clearLocations();
   });
 
   describe('getLocations', () => {
@@ -195,7 +199,7 @@ describe('StorageService', () => {
       const result = await storageService.listFiles('bucket1', 'path/to/');
 
       // S3 uses base64-encoded path in URL
-      const encodedPath = btoa('path/to/');
+      const encodedPath = urlSafe('path/to/');
       expect(mockedApiClient.get).toHaveBeenCalledWith(`/objects/bucket1/${encodedPath}`, {
         params: { continuationToken: undefined, maxKeys: undefined, q: undefined, mode: undefined },
       });
@@ -217,6 +221,25 @@ describe('StorageService', () => {
         size: 0,
         modified: new Date('2024-01-02T00:00:00Z'),
       });
+    });
+
+    it('should not list the empty marker of a folder, but should list a .s3keep file with content', async () => {
+      mockedApiClient.get.mockResolvedValueOnce({
+        data: {
+          objects: [
+            { Key: 'new/.s3keep', Size: 0 },
+            { Key: 'new/a.s3keep', Size: 0 },
+          ],
+          prefixes: [],
+        },
+      });
+      const marked = await storageService.listFiles('bucket1', 'new/');
+      expect(marked.files.map((f) => f.name)).toEqual(['a.s3keep']);
+      expect(marked.totalCount).toBe(1);
+
+      mockedApiClient.get.mockResolvedValueOnce({ data: { objects: [{ Key: '.s3keep', Size: 12 }] } });
+      const written = await storageService.listFiles('bucket1', '');
+      expect(written.files.map((f) => f.name)).toEqual(['.s3keep']);
     });
 
     it('should list local files and normalize them with base64-encoded path', async () => {
@@ -247,7 +270,7 @@ describe('StorageService', () => {
       const result = await storageService.listFiles('local-0', 'path/to/');
 
       // Local storage requires base64-encoded paths
-      const encodedPath = btoa('path/to/');
+      const encodedPath = urlSafe('path/to/');
       expect(mockedApiClient.get).toHaveBeenCalledWith(`/local/files/local-0/${encodedPath}`, {
         params: { limit: undefined, offset: undefined, q: undefined, mode: undefined },
       });
@@ -274,6 +297,23 @@ describe('StorageService', () => {
       });
     });
 
+    it("leaves a folder's own marker object out of the folder", async () => {
+      mockedApiClient.get.mockResolvedValueOnce({
+        data: {
+          objects: [
+            { Key: 'm/', Size: 0 },
+            { Key: 'm/a.txt', Size: 1 },
+          ],
+          prefixes: [{ Prefix: 'm/sub/' }],
+        },
+      });
+
+      const result = await storageService.listFiles('bucket1', 'm/');
+
+      expect(result.files.map((f) => f.path)).toEqual(['m/sub/', 'm/a.txt']);
+      expect(result.totalCount).toBe(2);
+    });
+
     it('should throw error if location not found', async () => {
       await expect(storageService.listFiles('nonexistent', '')).rejects.toThrow('Location not found: nonexistent');
     });
@@ -297,13 +337,13 @@ describe('StorageService', () => {
     });
 
     it('should upload file to S3', async () => {
-      mockedApiClient.post.mockResolvedValueOnce({ data: { uploaded: true } });
+      mockedApiClient.post.mockResolvedValueOnce({ data: { message: 'Object uploaded successfully' } });
 
       const file = new File(['content'], 'test.txt', { type: 'text/plain' });
 
       await storageService.uploadFile('bucket1', 'path/to/test.txt', file);
 
-      const encodedPath = btoa('path/to/test.txt');
+      const encodedPath = urlSafe('path/to/test.txt');
       expect(mockedApiClient.post).toHaveBeenCalledWith(
         `/objects/upload/bucket1/${encodedPath}`,
         expect.any(FormData),
@@ -323,13 +363,26 @@ describe('StorageService', () => {
       await storageService.uploadFile('local-0', 'path/to/test.txt', file);
 
       // Local storage requires base64-encoded paths
-      const encodedPath = btoa('path/to/test.txt');
+      const encodedPath = urlSafe('path/to/test.txt');
       expect(mockedApiClient.post).toHaveBeenCalledWith(`/local/files/local-0/${encodedPath}`, expect.any(FormData), {
         headers: {
           'Content-Type': 'multipart/form-data',
         },
       });
     });
+
+    it.each(['bucket1', 'local-0'])(
+      'treats an answer that does not confirm the upload to %s as a failure',
+      async (id) => {
+        // What a request that reached no route used to get: the web page, with status 200
+        mockedApiClient.post.mockResolvedValueOnce({ status: 200, data: '<!doctype html><html></html>' });
+        jest.spyOn(console, 'error').mockImplementationOnce(() => {});
+
+        await expect(storageService.uploadFile(id, 'so?.txt', new File(['content'], 'so?.txt'))).rejects.toThrow(
+          'may not have been stored',
+        );
+      },
+    );
   });
 
   describe('deleteFile', () => {
@@ -354,7 +407,7 @@ describe('StorageService', () => {
 
       await storageService.deleteFile('bucket1', 'path/to/file.txt');
 
-      const encodedPath = btoa('path/to/file.txt');
+      const encodedPath = urlSafe('path/to/file.txt');
       expect(mockedApiClient.delete).toHaveBeenCalledWith(`/objects/bucket1/${encodedPath}`);
     });
 
@@ -364,7 +417,7 @@ describe('StorageService', () => {
       await storageService.deleteFile('local-0', 'path/to/file.txt');
 
       // Local storage requires base64-encoded paths
-      const encodedPath = btoa('path/to/file.txt');
+      const encodedPath = urlSafe('path/to/file.txt');
       expect(mockedApiClient.delete).toHaveBeenCalledWith(`/local/files/local-0/${encodedPath}`);
     });
   });
@@ -386,20 +439,12 @@ describe('StorageService', () => {
       mockedApiClient.get.mockResolvedValueOnce(s3Locations).mockResolvedValueOnce(localLocations);
     });
 
-    it('should create S3 directory marker', async () => {
-      mockedApiClient.post.mockResolvedValueOnce({ data: { created: true } });
+    it('asks the server to create an S3 folder, which never replaces an object', async () => {
+      mockedApiClient.post.mockResolvedValueOnce({ data: { message: 'Folder created' } });
 
       await storageService.createDirectory('bucket1', 'path/to/folder');
 
-      // S3 directories are created by uploading a .s3keep marker file
-      const encodedPath = btoa('path/to/folder/.s3keep');
-      expect(mockedApiClient.post).toHaveBeenCalledWith(
-        `/objects/upload/bucket1/${encodedPath}`,
-        expect.any(FormData),
-        expect.objectContaining({
-          headers: { 'Content-Type': 'multipart/form-data' },
-        }),
-      );
+      expect(mockedApiClient.post.mock.calls).toEqual([[`/objects/folder/bucket1/${urlSafe('path/to/folder')}`]]);
     });
 
     it('should create local directory with base64-encoded path', async () => {
@@ -408,8 +453,25 @@ describe('StorageService', () => {
       await storageService.createDirectory('local-0', 'path/to/folder');
 
       // Local storage requires base64-encoded paths
-      const encodedPath = btoa('path/to/folder');
-      expect(mockedApiClient.post).toHaveBeenCalledWith(`/local/directories/local-0/${encodedPath}`);
+      const encodedPath = urlSafe('path/to/folder');
+      expect(mockedApiClient.post).toHaveBeenCalledWith(`/local/directories/local-0/${encodedPath}?exclusive=true`);
+    });
+  });
+
+  describe('createDirectory below folders that do not exist yet', () => {
+    it('creates local folders one level at a time', async () => {
+      mockedApiClient.get.mockResolvedValueOnce({ data: { buckets: [] } }).mockResolvedValueOnce({
+        data: { locations: [{ id: 'local-0', name: 'data', type: 'local', available: true }] },
+      });
+      mockedApiClient.post.mockResolvedValue({ data: { created: true } });
+
+      await storageService.createDirectory('local-0', 'a/b/c');
+
+      expect(mockedApiClient.post.mock.calls.map(([url]) => url)).toEqual(
+        ['a', 'a/b', 'a/b/c'].map(
+          (path) => `/local/directories/local-0/${urlSafe(path)}${path === 'a/b/c' ? '?exclusive=true' : ''}`,
+        ),
+      );
     });
   });
 
@@ -495,6 +557,100 @@ describe('StorageService', () => {
       await storageService.cancelTransfer('job-123');
 
       expect(mockedApiClient.delete).toHaveBeenCalledWith(`/transfer/job-123`);
+    });
+  });
+
+  describe('local links', () => {
+    it('lists a link to a folder as a folder and leaves other links as links', async () => {
+      mockedApiClient.get.mockReset();
+      mockedApiClient.get.mockResolvedValueOnce({ data: { buckets: [] } });
+      mockedApiClient.get.mockResolvedValueOnce({
+        data: { locations: [{ id: 'local-0', name: 'Data', type: 'local', available: true }] },
+      });
+      mockedApiClient.get.mockResolvedValueOnce({
+        data: {
+          files: [
+            { name: 'to-dir', path: 'to-dir', type: 'symlink', targetType: 'directory' },
+            { name: 'to-file', path: 'to-file', type: 'symlink', targetType: 'file' },
+            { name: 'broken', path: 'broken', type: 'symlink' },
+          ],
+        },
+      });
+
+      const { files } = await storageService.listFiles('local-0', '');
+
+      expect(files.map((f) => f.type)).toEqual(['directory', 'symlink', 'symlink']);
+      expect(files.map((f) => f.isLink)).toEqual([true, undefined, undefined]);
+    });
+  });
+
+  it('does not wait a second time limit right after one has run out, but asks again on request', async () => {
+    storageService.clearLocations();
+    mockedApiClient.get.mockReset();
+    mockedApiClient.get.mockImplementation((url: string) =>
+      url === '/buckets'
+        ? Promise.reject(Object.assign(new Error('timeout of 20000ms exceeded'), { code: 'ECONNABORTED' }))
+        : Promise.resolve({ data: { locations: [] } }),
+    );
+    const asked = () => mockedApiClient.get.mock.calls.filter(([url]) => url === '/buckets').length;
+
+    await storageService.getLocations();
+    expect((await storageService.getLocations()).s3Status.success).toBe(false);
+    expect(asked()).toBe(1);
+    await storageService.refreshLocations();
+    expect(asked()).toBe(2);
+  });
+
+  describe('an answer to a question asked before the cache was cleared', () => {
+    const buckets = (name: string) => ({ data: { buckets: [{ Name: name }] } });
+    let settle!: { resolve: (value: unknown) => void; reject: (reason: unknown) => void };
+
+    const ask = () => {
+      storageService.clearLocations();
+      mockedApiClient.get.mockReset();
+      let first = true;
+      mockedApiClient.get.mockImplementation((url: string) => {
+        if (url !== '/buckets') return Promise.resolve({ data: { locations: [] } });
+        if (!first) return Promise.resolve(buckets('new'));
+        first = false;
+        return new Promise((resolve, reject) => (settle = { resolve, reject }));
+      });
+      return storageService.getLocations();
+    };
+    const names = async () => (await storageService.getLocations()).locations.map((location) => location.name);
+
+    it('is not used, and does not replace the newer list', async () => {
+      const old = ask();
+      storageService.clearLocations();
+      expect(await names()).toEqual(['new']);
+      settle.resolve(buckets('old'));
+      expect((await old).locations.map((location) => location.name)).toEqual(['new']);
+      expect(await names()).toEqual(['new']);
+    });
+
+    it('is not remembered when it ran out of time', async () => {
+      const old = ask();
+      storageService.clearLocations();
+      settle.reject(Object.assign(new Error('timeout'), { code: 'ECONNABORTED' }));
+      expect((await old).s3Status.success).toBe(true);
+      expect(await names()).toEqual(['new']);
+    });
+
+    it('is not asked again when the session has expired, which clears the cache itself', async () => {
+      storageService.clearLocations();
+      mockedApiClient.get.mockReset();
+      mockedApiClient.get.mockImplementation((url: string) => {
+        // Ends the test instead of running on for good
+        if (mockedApiClient.get.mock.calls.length > 20)
+          return Promise.resolve({ data: { buckets: [], locations: [] } });
+        storageService.clearLocations();
+        return Promise.reject(Object.assign(new Error(url), { response: { status: 401 } }));
+      });
+
+      const { s3Status, localStatus } = await storageService.getLocations();
+
+      expect([s3Status.success, localStatus.success]).toEqual([false, false]);
+      expect(mockedApiClient.get).toHaveBeenCalledTimes(2);
     });
   });
 });

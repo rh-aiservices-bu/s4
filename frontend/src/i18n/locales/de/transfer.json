@@ -15,8 +15,7 @@
     "newFolder": {
       "title": "Neuen Ordner erstellen",
       "label": "Ordnername",
-      "placeholder": "Mindestens 1 Zeichen eingeben",
-      "rulesTitle": "Regeln für Ordnernamen:"
+      "placeholder": "Mindestens 1 Zeichen eingeben"
     },
     "loadError": "Verzeichnisse konnten nicht geladen werden",
     "notifications": {
@@ -44,7 +43,7 @@
       "overwrite": "Überschreiben",
       "overwriteDescription": "Bestehende Dateien durch Quelldateien ersetzen",
       "rename": "Umbenennen",
-      "renameDescription": "Quelldateien mit neuen Namen kopieren (z. B. datei.txt -> datei (1).txt)"
+      "renameDescription": "Quelldateien mit neuen Namen kopieren (z.\u00a0B. datei.txt -> datei-1.txt)"
     },
     "fileList": {
       "title": "Konfligierende Dateien:",
@@ -53,8 +52,13 @@
     "summary": {
       "title": "Zusammenfassung",
       "autoCopy": "{{count}} Datei(en) werden automatisch kopiert",
-      "willBe": "{{count}} Konflikt(e) werden {{action}}",
-      "total": "Gesamt: {{count}} Dateien werden kopiert"
+      "total": "Gesamt: {{count}} Dateien werden kopiert",
+      "skip_one": "{{count}} Datei mit Konflikt wird übersprungen",
+      "skip_other": "{{count}} Dateien mit Konflikt werden übersprungen",
+      "overwrite_one": "{{count}} vorhandene Datei wird überschrieben",
+      "overwrite_other": "{{count}} vorhandene Dateien werden überschrieben",
+      "rename_one": "{{count}} Datei mit Konflikt wird unter neuem Namen kopiert",
+      "rename_other": "{{count}} Dateien mit Konflikt werden unter neuen Namen kopiert"
     },
     "checkError": "Konflikte konnten nicht überprüft werden"
   },
@@ -63,11 +67,16 @@
     "titleWithSummary": "Dateiübertragungsfortschritt: {{summary}}",
     "fileCount": "{{completed}} / {{total}} Dateien",
     "failedCount": "{{count}} fehlgeschlagen",
+    "totalFiles_one": "{{count}} Datei insgesamt",
+    "totalFiles_other": "{{count}} Dateien insgesamt",
     "status": {
       "error": "Fehler",
       "complete": "Abgeschlossen",
       "queued": "In Warteschlange",
-      "transferring": "Wird übertragen"
+      "transferring": "Wird übertragen",
+      "unknown": "Unbekannt",
+      "skipped": "Übersprungen",
+      "cancelled": "Abgebrochen"
     },
     "errorAlert": "Übertragungsfehler",
     "noTransfers": {
@@ -77,11 +86,14 @@
     "notifications": {
       "completed": {
         "title": "Übertragung abgeschlossen",
-        "message": "{{count}} Datei(en) erfolgreich übertragen"
+        "message": "{{count}} Datei(en) erfolgreich übertragen",
+        "allSkipped": "Nichts wurde kopiert: {{count}} Datei(en) waren bereits vorhanden",
+        "skipped": "{{count}} waren bereits vorhanden und wurden übersprungen"
       },
       "failed": {
         "title": "Übertragung fehlgeschlagen",
-        "message": "{{count}} Datei(en) konnten nicht übertragen werden"
+        "message": "{{count}} Datei(en) konnten nicht übertragen werden",
+        "stopped": "Die Übertragung wurde vor dem Abschluss abgebrochen."
       },
       "connectionError": {
         "title": "Verbindungsfehler bei Übertragung",
@@ -91,8 +103,30 @@
         "title": "Übertragung abgebrochen",
         "message": "Die Dateiübertragung wurde abgebrochen"
       },
-      "cancelError": "Übertragung konnte nicht abgebrochen werden"
+      "cancelError": "Übertragung konnte nicht abgebrochen werden",
+      "notCancelled": {
+        "title": "Nichts wurde abgebrochen",
+        "message": "Die Übertragung lief nicht mehr"
+      }
+    },
+    "reconnecting": {
+      "title": "Verbindung zur Übertragung verloren",
+      "message": "Die Anzeige ist möglicherweise veraltet. Der Server wird erneut gefragt\u2026"
+    },
+    "unknown": {
+      "title": "Status der Übertragung unbekannt",
+      "message": "Der Server kennt diese Übertragung nicht mehr. Prüfen Sie am Ziel, welche Dateien angekommen sind."
     }
+  },
+  "skippedLinks": {
+    "title": "{{count}} Verknüpfung(en) nicht kopiert",
+    "folder": "{{count}} auf einen Ordner oder eine Spezialdatei",
+    "broken": "{{count}} defekt",
+    "loop": "{{count}} auf sich selbst verweisend",
+    "outside": "{{count}} aus dem Speicherort hinausführend",
+    "unreadable": "{{count}} mit nicht lesbarem Ziel",
+    "unreadableFolders_one": "{{count}} Ordner nicht kopiert, weil er nicht gelesen werden kann",
+    "unreadableFolders_other": "{{count}} Ordner nicht kopiert, weil sie nicht gelesen werden können"
   },
   "actions": {
     "cancel": "Abbrechen",
@@ -129,6 +163,7 @@
     "totalSize": "Gesamtgröße: {{size}}"
   },
   "errors": {
+    "unknown": "Unbekannter Fehler",
     "noDestination": "Bitte wählen Sie ein Ziel aus",
     "sameLocation": "Quelle und Ziel dürfen nicht identisch sein",
     "transferFailed": "Übertragung fehlgeschlagen",
@@ -140,46 +175,56 @@
     "downloadProgress": "Fortschritt des Downloads"
   },
   "history": {
-    "title": "Transfer History",
-    "description": "Past and running transfers. Queue-backed imports and copies only.",
-    "refresh": "Refresh",
-    "loadError": "Failed to load transfer history",
+    "title": "Übertragungsverlauf",
+    "description": "Frühere und laufende Übertragungen. Nur Importe und Kopien aus der Warteschlange.",
+    "refresh": "Aktualisieren",
+    "loadError": "Der Übertragungsverlauf konnte nicht geladen werden",
     "emptyState": {
-      "title": "No transfers yet",
-      "description": "Transfers you start from the Storage Browser will appear here."
+      "title": "Noch keine Übertragungen",
+      "description": "Im Speicherbrowser gestartete Übertragungen erscheinen hier."
     },
     "columns": {
-      "type": "Type",
-      "source": "Source",
-      "destination": "Destination",
+      "type": "Typ",
+      "source": "Quelle",
+      "destination": "Ziel",
       "status": "Status",
-      "files": "Files",
-      "started": "Started",
-      "duration": "Duration",
-      "actions": "Actions"
+      "files": "Dateien",
+      "started": "Gestartet",
+      "duration": "Dauer",
+      "actions": "Aktionen"
     },
     "status": {
-      "queued": "Queued",
-      "active": "Running",
-      "completed": "Completed",
-      "failed": "Failed",
-      "cancelled": "Cancelled"
+      "queued": "In Warteschlange",
+      "active": "Läuft",
+      "completed": "Abgeschlossen",
+      "failed": "Fehlgeschlagen",
+      "cancelled": "Abgebrochen"
     },
     "actions": {
-      "watch": "Watch",
+      "watch": "Verfolgen",
       "details": "Details"
     },
     "detail": {
-      "title": "Transfer {{jobId}}",
-      "metadata": "Request",
-      "error": "Transfer error",
-      "errorsTitle": "File errors",
-      "noErrors": "No file errors were recorded.",
-      "loading": "Loading transfer details…"
+      "title": "Übertragung {{jobId}}",
+      "metadata": "Auftrag",
+      "error": "Übertragungsfehler",
+      "errorsTitle": "Dateifehler",
+      "noErrors": "Es wurden keine Dateifehler aufgezeichnet.",
+      "loading": "Details der Übertragung werden geladen\u2026"
     },
     "files": {
       "progress": "{{completed}}/{{total}}",
-      "failed": "{{count}} failed"
+      "failed": "{{count}} fehlgeschlagen",
+      "skipped_one": "{{count}} übersprungen",
+      "skipped_other": "{{count}} übersprungen"
+    },
+    "retry": "Erneut versuchen",
+    "type": {
+      "cross-storage": "Kopie",
+      "huggingface": "Hugging-Face-Import",
+      "s3-upload": "S3-Upload",
+      "s3-download": "S3-Download",
+      "local-upload": "Lokaler Upload"
     }
   }
 }

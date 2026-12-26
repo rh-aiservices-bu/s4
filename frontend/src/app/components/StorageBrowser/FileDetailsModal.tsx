@@ -1,7 +1,6 @@
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Alert,
   Button,
   DescriptionList,
   DescriptionListDescription,
@@ -11,7 +10,6 @@ import {
   FlexItem,
   Form,
   FormGroup,
-  Modal,
   ModalBody,
   ModalFooter,
   ModalHeader,
@@ -22,6 +20,8 @@ import {
   Tabs,
   TextInput,
 } from '@patternfly/react-core';
+import { Alert } from '@app/components/Alert/Alert';
+import { Modal } from '@app/components/Modal/Modal';
 import { PlusCircleIcon, TimesIcon } from '@patternfly/react-icons';
 import apiClient from '@app/utils/apiClient';
 import { base64Encode } from '@app/utils/encoding';
@@ -37,15 +37,16 @@ interface FileDetailsModalProps {
   storageType: 's3' | 'local';
 }
 
-const FileDetailsModal: React.FC<FileDetailsModalProps> = ({ isOpen, onClose, bucketName, filePath, storageType }) => {
+const FileDetails: React.FC<FileDetailsModalProps> = ({ isOpen, onClose, bucketName, filePath, storageType }) => {
   const { t } = useTranslation('storage-browser');
   const { t: tCommon } = useTranslation('translation');
   const [activeTab, setActiveTab] = React.useState<string | number>('metadata');
   const [metadata, setMetadata] = React.useState<ObjectMetadata | null>(null);
   const [tags, setTags] = React.useState<ObjectTag[]>([]);
   const [originalTags, setOriginalTags] = React.useState<ObjectTag[]>([]);
-  const [isLoadingMetadata, setIsLoadingMetadata] = React.useState(false);
-  const [isLoadingTags, setIsLoadingTags] = React.useState(false);
+  // Loading from the start: until the tags are here, there is nothing to edit or to save
+  const [isLoadingMetadata, setIsLoadingMetadata] = React.useState(true);
+  const [isLoadingTags, setIsLoadingTags] = React.useState(true);
   const [isSavingTags, setIsSavingTags] = React.useState(false);
   const [metadataError, setMetadataError] = React.useState<string | null>(null);
   const [tagsError, setTagsError] = React.useState<string | null>(null);
@@ -60,6 +61,15 @@ const FileDetailsModal: React.FC<FileDetailsModalProps> = ({ isOpen, onClose, bu
   const isS3Storage = storageType === 's3';
   const MAX_TAGS = 10;
 
+  // A dialog that was closed, or replaced by another file's, has nothing to report
+  const isShown = React.useRef(true);
+  React.useEffect(() => {
+    isShown.current = true;
+    return () => {
+      isShown.current = false;
+    };
+  }, []);
+
   const fetchMetadata = React.useCallback(async () => {
     setIsLoadingMetadata(true);
     setMetadataError(null);
@@ -68,6 +78,7 @@ const FileDetailsModal: React.FC<FileDetailsModalProps> = ({ isOpen, onClose, bu
       const response = await apiClient.get(`/objects/metadata/${bucketName}/${encodedKey}`);
       setMetadata(response.data);
     } catch (error) {
+      if (!isShown.current) return;
       console.error('Failed to fetch metadata:', error);
       setMetadataError(tCommon('common.status.error'));
       notifyApiError('Fetch metadata', error);
@@ -86,6 +97,7 @@ const FileDetailsModal: React.FC<FileDetailsModalProps> = ({ isOpen, onClose, bu
       setTags(fetchedTags);
       setOriginalTags(fetchedTags);
     } catch (error) {
+      if (!isShown.current) return;
       console.error('Failed to fetch tags:', error);
       setTagsError(tCommon('common.status.error'));
       notifyApiError('Fetch tags', error);
@@ -99,17 +111,6 @@ const FileDetailsModal: React.FC<FileDetailsModalProps> = ({ isOpen, onClose, bu
     if (isOpen && isS3Storage) {
       fetchMetadata();
       fetchTags();
-    }
-    // Reset state when closing
-    if (!isOpen) {
-      setMetadata(null);
-      setTags([]);
-      setOriginalTags([]);
-      setMetadataError(null);
-      setTagsError(null);
-      setNewTagKey('');
-      setNewTagValue('');
-      setActiveTab('metadata');
     }
   }, [isOpen, isS3Storage, fetchMetadata, fetchTags]);
 
@@ -141,7 +142,7 @@ const FileDetailsModal: React.FC<FileDetailsModalProps> = ({ isOpen, onClose, bu
       return;
     }
     if (tags.some((tag) => tag.Key === newTagKey.trim())) {
-      notifyWarning(tCommon('common.status.warning'), tCommon('common.validation.required'));
+      notifyWarning(tCommon('common.status.warning'), t('fileDetails.tags.duplicateKey'));
       return;
     }
     setTags([...tags, { Key: newTagKey.trim(), Value: newTagValue.trim() }]);
@@ -385,6 +386,7 @@ const FileDetailsModal: React.FC<FileDetailsModalProps> = ({ isOpen, onClose, bu
             onClick={handleSaveTags}
             isDisabled={!hasTagChanges || isSavingTags}
             isLoading={isSavingTags}
+            spinnerAriaValueText={t('translation:common.actions.loading')}
           >
             {isSavingTags ? t('fileDetails.tags.saving') : t('fileDetails.tags.saveTags')}
           </Button>
@@ -396,5 +398,13 @@ const FileDetailsModal: React.FC<FileDetailsModalProps> = ({ isOpen, onClose, bu
     </Modal>
   );
 };
+
+/**
+ * Every file gets a dialog of its own, with its own state: an answer that comes late reaches the
+ * dialog that asked, never the one that is shown now.
+ */
+const FileDetailsModal: React.FC<FileDetailsModalProps> = (props) => (
+  <FileDetails key={JSON.stringify([props.isOpen, props.bucketName, props.filePath, props.storageType])} {...props} />
+);
 
 export default FileDetailsModal;

@@ -1,4 +1,6 @@
 import { S3Client } from '@aws-sdk/client-s3';
+import { sendHeadersAsBytes } from './headerBytes';
+import { SNSClient } from '@aws-sdk/client-sns';
 import { NodeJsClient } from '@smithy/types';
 import { NodeHttpHandler } from '@aws-sdk/node-http-handler';
 import { HttpProxyAgent } from 'http-proxy-agent';
@@ -7,7 +9,12 @@ import { getApplyMd5BodyChecksumPlugin } from '@aws-sdk/middleware-apply-body-ch
 import http from 'http';
 import https from 'https';
 import { createLogger } from './logger';
+import { objectNameGuard } from './objectNames';
+import { listenToBody } from './s3Bodies';
 import { PAGE_SIZE_PRESETS, snapToNearestPreset } from './paginationPresets';
+import { proxiesFor } from './proxy';
+import { S3RequestHandler } from './requestHandler';
+import { TunnelAgent } from './httpsProxyAgent';
 
 // Module-level logger for config utilities
 const logger = createLogger(undefined, '[Config]');
@@ -19,7 +26,14 @@ let region = process.env.AWS_DEFAULT_REGION || 'us-east-1';
 let endpoint = process.env.AWS_S3_ENDPOINT || 'http://localhost:7480';
 let defaultBucket = process.env.AWS_S3_BUCKET || '';
 let hfToken = process.env.HF_TOKEN || '';
-let maxConcurrentTransfers = parseInt(process.env.MAX_CONCURRENT_TRANSFERS || '2', 10);
+let maxConcurrentTransfers = Number(process.env.MAX_CONCURRENT_TRANSFERS || '2');
+if (!Number.isInteger(maxConcurrentTransfers) || maxConcurrentTransfers < 1) {
+  logger.warn(
+    { value: process.env.MAX_CONCURRENT_TRANSFERS, default: 2 },
+    'Invalid MAX_CONCURRENT_TRANSFERS, using default',
+  );
+  maxConcurrentTransfers = 2;
+}
 let maxFilesPerPage = parseInt(process.env.MAX_FILES_PER_PAGE || '100', 10);
 if (!PAGE_SIZE_PRESETS.includes(maxFilesPerPage as (typeof PAGE_SIZE_PRESETS)[number])) {
   const snapped = snapToNearestPreset(maxFilesPerPage);
@@ -42,10 +56,12 @@ let localStoragePaths: string[] = process.env.LOCAL_STORAGE_PATHS
 
 // Parse MAX_FILE_SIZE_GB from environment
 // Default: 20GB
-let maxFileSizeGB: number = parseInt(process.env.MAX_FILE_SIZE_GB || '20', 10);
+// A plain number only: "20GB" or "Infinity" would not say what they seem to
+const fileSizeValue = (process.env.MAX_FILE_SIZE_GB || '20').trim();
+let maxFileSizeGB: number = /^(\d+(\.\d*)?|\.\d+)$/.test(fileSizeValue) ? Number(fileSizeValue) : NaN;
 
 // Validate maxFileSizeGB
-if (isNaN(maxFileSizeGB) || maxFileSizeGB <= 0) {
+if (!Number.isFinite(maxFileSizeGB) || maxFileSizeGB <= 0) {
   logger.warn({ value: process.env.MAX_FILE_SIZE_GB, default: 20 }, 'Invalid MAX_FILE_SIZE_GB, using default');
   maxFileSizeGB = 20;
 }
@@ -85,7 +101,7 @@ let md5WarningLogged = false;
  * Creates a new S3Client instance with:
  * - Connection pooling and keep-alive for performance
  * - Retry logic with exponential backoff (5 attempts, adaptive mode)
- * - HTTP/HTTPS proxy support (if configured)
+ * - HTTP/HTTPS proxy support (if configured, unless the endpoint must be reached directly)
  * - MD5 checksum middleware for Minio compatibility
  * - Custom timeouts (5s connection, 5min request)
  *
@@ -99,6 +115,7 @@ let md5WarningLogged = false;
  * - Applies MD5 body checksum plugin for DELETE operations
  * - Minio requires Content-MD5 header for bulk delete operations
  *
+ * @param requestHandler - HTTP handler to use; the SNS client shares it
  * @returns Configured S3Client instance ready for use
  *
  * @example
@@ -109,65 +126,24 @@ let md5WarningLogged = false;
  * const response = await client.send(new ListBucketsCommand({}));
  * ```
  */
-export const initializeS3Client = (): S3Client => {
+export const initializeS3Client = (
+  requestHandler: NodeHttpHandler = createRequestHandler(),
+  overrides: object = {},
+): S3Client => {
   const s3ClientOptions: any = {
-    region: region,
-    endpoint: endpoint,
+    ...getClientOptions(),
     forcePathStyle: true,
-    credentials: {
-      accessKeyId: accessKeyId,
-      secretAccessKey: secretAccessKey,
-    },
-    // AWS SDK retry configuration
-    maxAttempts: 5, // Retry up to 5 times
-    retryMode: 'adaptive', // Adaptive retry mode with exponential backoff
+    requestHandler,
   };
 
-  // HTTP agent configuration for connection pooling and keep-alive
-  const agentOptions: http.AgentOptions = {
-    keepAlive: true, // Reuse TCP connections
-    keepAliveMsecs: 1000, // Send keep-alive probes every 1 second
-    maxSockets: 10, // Allow up to 10 concurrent connections
-    maxFreeSockets: 5, // Keep up to 5 idle connections
-    timeout: 30000, // 30 second socket timeout
-  };
+  const client = new S3Client({ ...s3ClientOptions, ...overrides }) as NodeJsClient<S3Client>;
 
-  const agentConfig: {
-    httpAgent?: HttpProxyAgent<string> | http.Agent;
-    httpsAgent?: HttpsProxyAgent<string> | https.Agent;
-  } = {};
+  // Ahead of the SDK's own bucket name check, whose error would be answered with 500
+  client.middlewareStack.add(objectNameGuard, { step: 'initialize', priority: 'high', name: 'objectNameGuard' });
+  client.middlewareStack.add(listenToBody, { step: 'initialize', name: 'listenToBody' });
 
-  // Configure HTTP agent (proxy or regular)
-  if (httpProxy) {
-    try {
-      agentConfig.httpAgent = new HttpProxyAgent<string>(httpProxy);
-    } catch (e) {
-      logger.error({ error: e }, 'Failed to create HttpProxyAgent');
-    }
-  } else {
-    agentConfig.httpAgent = new http.Agent(agentOptions);
-  }
-
-  // Configure HTTPS agent (proxy or regular)
-  if (httpsProxy) {
-    try {
-      agentConfig.httpsAgent = new HttpsProxyAgent<string>(httpsProxy);
-    } catch (e) {
-      logger.error({ error: e }, 'Failed to create HttpsProxyAgent');
-    }
-  } else {
-    agentConfig.httpsAgent = new https.Agent(agentOptions);
-  }
-
-  // Always configure request handler with connection pooling and timeouts
-  s3ClientOptions.requestHandler = new NodeHttpHandler({
-    connectionTimeout: 5000, // 5 second connection timeout
-    requestTimeout: 300000, // 5 minute request timeout (for large files)
-    httpAgent: agentConfig.httpAgent,
-    httpsAgent: agentConfig.httpsAgent,
-  });
-
-  const client = new S3Client(s3ClientOptions) as NodeJsClient<S3Client>;
+  // Metadata and other headers outside ASCII, as copies between buckets take them along
+  client.middlewareStack.add(sendHeadersAsBytes, { step: 'deserialize', name: 'sendHeadersAsBytes' });
 
   // Apply MD5 checksum middleware for Minio compatibility
   // Minio requires Content-MD5 header for DELETE operations (both single and bulk)
@@ -182,7 +158,120 @@ export const initializeS3Client = (): S3Client => {
   return client;
 };
 
-let s3Client = initializeS3Client();
+/**
+ * Settings shared by the S3 and SNS clients, read from the current configuration
+ */
+const getClientOptions = () => ({
+  region: region,
+  endpoint: endpoint,
+  credentials: {
+    accessKeyId: accessKeyId,
+    secretAccessKey: secretAccessKey,
+  },
+  // AWS SDK retry configuration
+  maxAttempts: 5, // Retry up to 5 times
+  retryMode: 'adaptive', // Adaptive retry mode with exponential backoff
+});
+
+/**
+ * Create the HTTP handler (connection pooling, timeouts, proxy support)
+ */
+const createRequestHandler = (): NodeHttpHandler => {
+  // HTTP agent configuration for connection pooling and keep-alive
+  const agentOptions: http.AgentOptions = {
+    keepAlive: true, // Reuse TCP connections
+    keepAliveMsecs: 1000, // Send keep-alive probes every 1 second
+    maxSockets: 10, // Allow up to 10 concurrent connections
+    maxFreeSockets: 5, // Keep up to 5 idle connections
+    timeout: 30000, // 30 second socket timeout
+  };
+
+  const agentConfig: {
+    httpAgent?: HttpProxyAgent<string> | http.Agent;
+    httpsAgent?: HttpsProxyAgent<string> | https.Agent;
+  } = {};
+
+  // Loopback and NO_PROXY endpoints are reached directly
+  const proxy = proxiesFor(endpoint, { httpProxy, httpsProxy });
+
+  // Configure HTTP agent (proxy or regular)
+  if (proxy.httpProxy) {
+    try {
+      agentConfig.httpAgent = new HttpProxyAgent<string>(proxy.httpProxy);
+    } catch (e) {
+      // Message only: the error object of an invalid URL carries the URL, password included
+      logger.error({ error: e instanceof Error ? e.message : String(e) }, 'Failed to create HttpProxyAgent');
+    }
+  } else {
+    agentConfig.httpAgent = new http.Agent(agentOptions);
+  }
+
+  // Configure HTTPS agent (proxy or regular)
+  if (proxy.httpsProxy) {
+    try {
+      agentConfig.httpsAgent = new TunnelAgent(proxy.httpsProxy);
+    } catch (e) {
+      // Message only: the error object of an invalid URL carries the URL, password included
+      logger.error({ error: e instanceof Error ? e.message : String(e) }, 'Failed to create HttpsProxyAgent');
+    }
+  } else {
+    agentConfig.httpsAgent = new https.Agent(agentOptions);
+  }
+
+  // Always configure request handler with connection pooling and timeouts
+  return new S3RequestHandler({
+    connectionTimeout: 5000, // 5 second connection timeout
+    requestTimeout: 300000, // 5 minute request timeout (for large files)
+    httpAgent: agentConfig.httpAgent,
+    httpsAgent: agentConfig.httpsAgent,
+  });
+};
+
+let s3Client: S3Client;
+let snsClient: SNSClient;
+
+/**
+ * (Re)create the S3 and SNS clients from the current configuration.
+ * The SNS client manages the topics used by bucket notifications and always
+ * points at the same server, with the same credentials, as the S3 client.
+ */
+const initializeClients = (): void => {
+  const requestHandler = createRequestHandler();
+  s3Client = initializeS3Client(requestHandler);
+  snsClient = new SNSClient({ ...getClientOptions(), requestHandler });
+};
+
+initializeClients();
+
+/**
+ * Tell whether an S3 endpoint is S4's own built-in RGW.
+ *
+ * Only plain HTTP on port 7480 of a loopback host counts. Anything else,
+ * including the same server reached by service name or a remapped port, is
+ * treated as an external S3 server.
+ *
+ * @param url - S3 endpoint URL
+ * @returns true for the built-in engine, false otherwise or if unparsable
+ */
+export const isLocalRgwEndpoint = (url: string): boolean => {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  const { protocol, port, hostname, pathname, search, hash, username, password } = parsed;
+  return (
+    protocol === 'http:' &&
+    port === '7480' &&
+    (hostname === 'localhost' || hostname === '[::1]' || /^127\.\d+\.\d+\.\d+$/.test(hostname)) &&
+    pathname === '/' &&
+    !search &&
+    !hash &&
+    !username &&
+    !password
+  );
+};
 
 /**
  * Update S3 configuration at runtime
@@ -229,8 +318,19 @@ export const updateS3Config = (
   endpoint = newEndpoint;
   defaultBucket = newDefaultBucket;
 
-  // Reinitialize the S3 client
-  s3Client = initializeS3Client();
+  // Reinitialize the clients
+  initializeClients();
+};
+
+// For requests about tags: one attempt, and no retry state or connections shared with the transfers
+let tagging: { of: S3Client; client: S3Client } | undefined;
+
+const getTaggingClient = (): S3Client => {
+  if (tagging?.of !== s3Client) {
+    const client = initializeS3Client(createRequestHandler(), { maxAttempts: 1, retryMode: 'standard' });
+    tagging = { of: s3Client, client };
+  }
+  return tagging.client;
 };
 
 /**
@@ -247,6 +347,7 @@ export const updateS3Config = (
  *   - endpoint: S3 endpoint URL
  *   - defaultBucket: Default bucket name (may be empty)
  *   - s3Client: Configured S3Client instance
+ *   - snsClient: SNSClient for the same server and credentials
  *
  * @example
  * ```typescript
@@ -265,6 +366,10 @@ export const getS3Config = (): any => {
     endpoint,
     defaultBucket,
     s3Client,
+    get taggingClient() {
+      return getTaggingClient();
+    },
+    snsClient,
   };
 };
 
@@ -362,7 +467,7 @@ export const updateProxyConfig = (newHttpProxy: string, newHttpsProxy: string): 
   httpProxy = newHttpProxy;
   httpsProxy = newHttpsProxy;
   // Reinitialize clients that depend on proxy settings
-  s3Client = initializeS3Client();
+  initializeClients();
 };
 
 /**
@@ -478,7 +583,8 @@ export const getMaxFileSizeGB = (): number => {
  * @returns Maximum file size in bytes
  */
 export const getMaxFileSizeBytes = (): number => {
-  return maxFileSizeGB * 1024 * 1024 * 1024;
+  // Whole bytes, also for a fraction of a GB
+  return Math.floor(maxFileSizeGB * 1024 * 1024 * 1024);
 };
 
 /**

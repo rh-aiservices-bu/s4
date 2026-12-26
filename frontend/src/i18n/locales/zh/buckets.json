@@ -93,11 +93,23 @@
       "testButton": "测试端点",
       "editTitle": "编辑通知",
       "saveButton": "保存更改",
-      "cancelButton": "取消编辑"
+      "cancelButton": "取消编辑",
+      "allCreated": "所有对象创建",
+      "allRemoved": "所有对象删除",
+      "put": "Put（单次上传）",
+      "copy": "复制",
+      "multipart": "分段上传完成",
+      "delete": "Delete（删除）",
+      "multipartHint": "大文件分段上传：触发的是分段上传事件，而不是 Put。",
+      "otherEvents": "其他事件（保持原样）：",
+      "verifyLabel": "验证证书",
+      "unverifiedTitle": "证书验证已关闭",
+      "unverifiedWarning": "任何能够拦截连接的人都可以冒充端点，读取或篡改事件。"
     },
     "deleteConfirm": {
       "title": "删除通知？",
-      "message": "这将停止向此端点发送事件。"
+      "message": "这将停止向此端点发送事件。",
+      "readOnly": "S4 无法重新创建此规则。"
     },
     "success": {
       "created": "通知已添加",
@@ -114,13 +126,102 @@
       "saveFailed": "保存通知失败",
       "deleteFailed": "删除通知失败",
       "testFailed": "端点不可达",
-      "testFailedMessage": "无法到达端点：{{message}}",
-      "endpointRequired": "端点 URL 为必填项",
       "endpointInvalid": "端点必须以 http:// 或 https:// 开头",
-      "eventsRequired": "至少需要选择一个事件类型"
+      "eventsRequired": "至少需要选择一个事件类型",
+      "inBucket": "Bucket {{bucket}}：{{message}}"
     },
     "actions": {
       "notifications": "通知"
+    },
+    "retry": "重试",
+    "info": "此 bucket 中的上传和删除会等到 Webhook 响应后才完成，因此其响应时间会计入这些操作。这些规则由存储引擎保存，并与 AWS CLI 等标准 S3 工具共享。",
+    "rule": {
+      "id": "规则 ID：",
+      "cannotDelete": "S4 无法删除使用此 ID 的规则。请使用 S3 工具。",
+      "topic": "主题 ARN：",
+      "readOnly": "只读",
+      "unverified": "不验证证书",
+      "endpointUnknown": "端点未知",
+      "mayDeliver": "该规则可能仍在投递事件。",
+      "prefix": "前缀：{{value}}",
+      "suffix": "后缀：{{value}}",
+      "otherFilters": "S4 无法显示的其他过滤器",
+      "editLabel": "编辑通知 {{id}}",
+      "deleteLabel": "删除通知 {{id}}",
+      "noEndpoint": "未设置端点"
+    },
+    "readOnly": {
+      "filter": "该规则带有 S4 无法编辑的键、元数据或标签过滤器。请使用 S3 工具修改。",
+      "endpoint": "其目标不是 HTTP 或 HTTPS。",
+      "topicSettings": "其主题带有经 S4 修改后会丢失的设置。",
+      "topicUnavailable": "无法读取其主题。",
+      "event": "包含存储引擎无法再次保存的事件。",
+      "duplicateId": "多个规则共用此 ID，因此 S4 无法修改或删除它。请使用 S3 工具。"
+    },
+    "eventNames": {
+      "allCreated": "创建：全部",
+      "put": "创建：Put",
+      "copy": "创建：复制",
+      "multipart": "创建：分段上传",
+      "allRemoved": "删除：全部",
+      "delete": "删除：Delete"
+    },
+    "test": {
+      "note": "测试请求由 S4 服务器而非存储引擎发送，两者信任的证书可能不同。",
+      "responseTime": "响应时间：{{ms}} 毫秒。",
+      "slow": "此端点响应较慢。每个匹配的上传和删除操作都要等待这么久。",
+      "errorStatus": "端点返回了错误状态",
+      "refused": "测试未发送",
+      "timedOut": "未及时响应",
+      "noResult": "无法运行测试",
+      "reasons": {
+        "timeout": "10 秒内未收到完整的响应。上传和删除操作可能至少要等待这么久。",
+        "notFound": "找不到主机名。",
+        "refused": "连接被拒绝。请检查主机、端口以及接收端是否正在运行。",
+        "certificate": "端点的证书未被接受。",
+        "reset": "在收到响应之前连接已关闭。",
+        "other": "请求失败。"
+      },
+      "detail": "详细信息：{{detail}}"
+    },
+    "external": {
+      "title": "通知功能不可用",
+      "description": "S4 当前连接到外部 S3 服务器。只有使用 S4 内置存储引擎（在设置中为 http://localhost:7480）时才能管理通知。其他服务器请使用其自带工具。"
+    },
+    "conflict": {
+      "title": "规则在此期间已发生变化",
+      "kept": "您输入的内容仍然保留，列表显示的是当前已保存的内容。请核对后再保存。",
+      "alreadyStored": "列表中已有相同设置的规则。再次保存可能会添加第二条。",
+      "changedTitle": "此规则已在别处被修改",
+      "changed": "再次保存会用此表单中的全部内容替换已存储的规则，包括您未修改过的字段。",
+      "useCurrent": "放弃我的输入并载入当前值",
+      "goneTitle": "您正在编辑的规则已无法在此修改",
+      "gone": "该规则已被删除。保存后，您输入的内容将作为新规则添加。",
+      "nowReadOnly": "该规则现在为只读。保存后，您输入的内容将作为新规则添加，原规则保持不变。",
+      "keptStale": "您输入的内容仍然保留，但列表无法重新加载，可能已过时。"
+    },
+    "errors": {
+      "NotificationsNotSupported": "外部 S3 服务器不支持通知。",
+      "NotificationsChanged": "他人（例如某个 S3 工具）修改了此 bucket 的规则。",
+      "ReadOnlyNotification": "其中一条规则现在只能通过 S3 工具修改。",
+      "AmbiguousNotificationId": "多个规则共用此 ID，S4 无法确定要删除哪一条。请使用 S3 工具。",
+      "DuplicateNotificationId": "两条规则将使用相同的 ID。请重新打开窗口后再试。",
+      "NotificationLimitReached": "此 bucket 已无法容纳更多规则：存储引擎将所有规则保存在很小的空间中。请删除规则或使用更短的 URL。",
+      "UnsupportedEvent": "存储引擎无法保存这些规则中的某个事件。",
+      "EndpointTooLong": "端点 URL 过长。最多支持 512 字节。",
+      "EndpointCredentialsNotSupported": "不支持在 URL 中包含用户名或密码。请改为在 URL 路径中放置密钥令牌。",
+      "NotFound": "该规则已不存在。",
+      "NoSuchBucket": "该 bucket 已不存在。",
+      "network": "无法连接到 S4 服务器。",
+      "rejected": "请求未被接受：{{message}}",
+      "refused": "被存储引擎拒绝（{{code}}）。{{message}}",
+      "engineFailed": "存储引擎无法完成此操作（{{code}}）。如果您正在添加或加长规则，可能是该 bucket 已没有空间。{{message}}"
+    },
+    "discard": {
+      "title": "放弃未保存的更改？",
+      "message": "您输入的内容尚未保存。",
+      "confirm": "放弃",
+      "keep": "继续编辑"
     }
   },
   "tooltips": {
@@ -128,5 +229,12 @@
     "deleteBucket": "删除此存储桶。",
     "editNotification": "编辑此通知。",
     "deleteNotification": "删除此通知。"
+  },
+  "aria": {
+    "loadingLocations": "正在加载存储位置",
+    "loadingLocationsTable": "正在加载存储位置表",
+    "locationsList": "存储位置列表",
+    "locationsListTable": "存储位置表",
+    "namingRules": "命名规则"
   }
 }

@@ -28,7 +28,7 @@
   },
   "search": {
     "placeholder": "Buscar archivos y carpetas",
-    "filterPlaceholder": "Filtrar archivos (mín. 3 caracteres para búsqueda en servidor)…",
+    "filterPlaceholder": "Filtrar archivos (mín. 3 caracteres para búsqueda en servidor)\u2026",
     "mode": {
       "contains": "Contiene",
       "startsWith": "Comienza con"
@@ -39,9 +39,20 @@
     "clear": "Borrar búsqueda",
     "deepSearchActive": "Búsqueda profunda activa... {{count}} página(s) adicional(es) escaneada(s)...",
     "cancel": "Cancelar",
-    "partialResults": "Mostrando resultados parciales.",
-    "moreResultsAvailable": "Puede haber más resultados disponibles.",
-    "clientFiltering": "Filtrado del lado del cliente activo. Los resultados pueden estar incompletos. La búsqueda profunda se activará automáticamente si no se encuentran coincidencias."
+    "outdated": {
+      "manualMessage": "No se pudo volver a cargar por el límite de búsquedas. Al recargar, posible en {{seconds}} segundos, se muestra solo la primera página.",
+      "reload": "Recargar",
+      "title": "Esta lista puede estar desactualizada",
+      "message": "No se pudo volver a cargar por el límite de búsquedas. Se hará automáticamente en {{seconds}} segundos."
+    },
+    "moreToSearch": "Aún no se han buscado todos los archivos. Puede haber más resultados.",
+    "loadedOnly": "Solo se busca en los archivos cargados hasta ahora. Seleccione \"Cargar más\" para seguir buscando.",
+    "limit": {
+      "title": "Se alcanzó el límite de búsquedas",
+      "nextPage": "Se muestran los archivos encontrados hasta ahora. Vuelva a probar \"Cargar más\" en {{seconds}} segundos.",
+      "firstPage": "La búsqueda no se ha ejecutado: solo se muestran coincidencias entre los archivos ya cargados. Inténtelo de nuevo en {{seconds}} segundos.",
+      "retry": "Buscar de nuevo"
+    }
   },
   "actions": {
     "upload": "Subir",
@@ -66,8 +77,8 @@
   "fileDetails": {
     "title": "Detalles del archivo: {{fileName}}",
     "tabs": {
-      "metadata": "Metadata",
-      "tags": "Tags"
+      "metadata": "Metadatos",
+      "tags": "Etiquetas"
     },
     "metadata": {
       "key": "Clave",
@@ -75,7 +86,7 @@
       "lastModified": "Última modificación",
       "contentType": "Tipo de contenido",
       "etag": "ETag",
-      "storageClass": "Storage Class",
+      "storageClass": "Clase de almacenamiento",
       "customMetadata": "Metadata personalizada"
     },
     "tags": {
@@ -87,7 +98,8 @@
       "saveTags": "Guardar tags",
       "saving": "Guardando...",
       "saved": "Tags guardados",
-      "savedMessage": "Los tags del objeto se han actualizado correctamente."
+      "savedMessage": "Los tags del objeto se han actualizado correctamente.",
+      "duplicateKey": "Ya existe una etiqueta con esta clave"
     },
     "notAvailable": "Los metadata y tags del objeto solo están disponibles para ubicaciones de almacenamiento S3."
   },
@@ -96,10 +108,10 @@
       "title": "Subir archivo",
       "dragDropText": "Arrastra y suelta un archivo o sube uno",
       "browseFiles": "Examinar",
+      "clear": "Borrar",
       "uploading": "Subiendo...",
       "progress": {
-        "toBackend": "Progreso de subida al servidor",
-        "toS3": "Progreso de subida al almacenamiento"
+        "toBackend": "Progreso de subida al servidor"
       }
     },
     "multiple": {
@@ -107,13 +119,29 @@
       "dragDropText": "Arrastre y suelte archivos aquí o haga clic para explorar",
       "filesSelected": "{{count}} archivos seleccionados",
       "startUpload": "Iniciar subida",
-      "statusText": "{{uploaded}} de {{total}} archivos subidos"
+      "statusText": "{{uploaded}} de {{total}} archivos subidos",
+      "browseButton": "Examinar"
     },
     "success": "Archivo subido",
     "successMessage": "El archivo \"{{fileName}}\" se ha subido correctamente.",
     "failed": "Error al subir el archivo",
-    "abortError": "Error al cancelar la subida",
-    "abortErrorMessage": "No se pudo cancelar el proceso de subida."
+    "cancelledLate": {
+      "title": "Subida cancelada tarde",
+      "message": "«{{fileName}}» ya se había enviado, así que puede haberse guardado. Compruebe la lista de archivos."
+    },
+    "waiting": "En espera",
+    "stopped": {
+      "title": "Subidas detenidas",
+      "message": "Ha salido de la carpeta o de la página. Subidas sin terminar detenidas: {{count}}. Un archivo ya enviado puede haberse guardado de todos modos."
+    },
+    "status": {
+      "queued": "en cola",
+      "transferring": "transfiriendo",
+      "uploading": "subiendo",
+      "completed": "completado",
+      "failed": "error"
+    },
+    "unreachable": "No se pudo conectar con el servidor. Compruebe la conexión e inténtelo de nuevo."
   },
   "createFolder": {
     "title": "Crear una nueva carpeta",
@@ -123,11 +151,14 @@
     "success": "Carpeta creada",
     "successMessage": "La carpeta \"{{folderName}}\" se ha creado correctamente.",
     "failed": "Error al crear la carpeta",
-    "rules": {
-      "header": "Los nombres de carpeta deben:",
-      "unique": "ser únicos",
-      "s3Chars": "contener solo letras (a-z, A-Z), números (0-9) y estos caracteres especiales: ! . - _ * ' ( ). Los espacios no están permitidos",
-      "localChars": "contener solo letras (a-z, A-Z), números (0-9), puntos (.), guiones bajos (_) y guiones (-). Los espacios y caracteres especiales no están permitidos"
+    "exists": "«{{folderName}}» ya existe.",
+    "problems": {
+      "encoded": "El almacenamiento local rechaza nombres que, decodificados, empiezan por \"/\" o salen de la carpeta con \"..\".",
+      "relative": "\".\" y \"..\" no se pueden usar como nombres de carpeta.",
+      "emptyPart": "El nombre de una carpeta no puede estar vacío: quite la \"/\" sobrante.",
+      "unsupported": "El nombre contiene un carácter que no se puede almacenar.",
+      "backslash": "El almacenamiento local no permite \"\\\" en los nombres.",
+      "tooLong": "El nombre es demasiado largo."
     }
   },
   "delete": {
@@ -150,6 +181,13 @@
       "success": "Carpeta eliminada",
       "successMessage": "La carpeta \"{{folderName}}\" y todo su contenido se han eliminado correctamente.",
       "failed": "Error al eliminar la carpeta"
+    },
+    "link": {
+      "title": "¿Eliminar el enlace?",
+      "message": "Solo se elimina el enlace. Aquello a lo que apunta se conserva. Esta acción no se puede deshacer.",
+      "confirm": "Eliminar enlace",
+      "success": "Enlace eliminado",
+      "successMessage": "El enlace \"{{folderName}}\" se ha eliminado."
     },
     "selected": {
       "title": "¿Eliminar elementos seleccionados?",
@@ -178,27 +216,41 @@
       "helperText": "Ingrese el ID del repositorio del modelo de HuggingFace. El modelo se importará a la ubicación actual.",
       "importButton": "Importar",
       "cancelImport": "Cancelar importación",
-      "includePatterns": "Include patterns (optional)",
-      "excludePatterns": "Exclude patterns (optional)",
-      "patternsPlaceholder": "e.g., *.safetensors, *.json",
-      "patternsHelper": "Comma-separated glob patterns matched against each file's repository path. '*.safetensors' matches root files only; '**/*.safetensors' matches files at any depth. Exclude patterns win over include patterns."
+      "includePatterns": "Patrones de inclusión (opcional)",
+      "excludePatterns": "Patrones de exclusión (opcional)",
+      "patternsPlaceholder": "p. ej., *.safetensors, *.json",
+      "patternsHelper": "Patrones glob separados por comas que se comparan con la ruta de cada archivo en el repositorio. '*.safetensors' solo coincide con archivos de la raíz; '**/*.safetensors' coincide con archivos a cualquier profundidad. La exclusión prevalece sobre la inclusión."
     },
     "cleanup": {
       "title": "Importación cancelada – ¿Limpiar archivos?",
-      "message": "La importación ha sido cancelada. Se descargaron los siguientes archivos:",
+      "message_one": "La importación se ha cancelado. Añadió {{count}} archivo:",
+      "message_many": "La importación se ha cancelado. Añadió {{count}} archivos:",
+      "message_other": "La importación se ha cancelado. Añadió {{count}} archivos:",
+      "nothingToDelete": "La importación se ha cancelado. No añadió ningún archivo, así que no hay nada que eliminar.",
+      "replaced_one": "{{count}} archivo que ya existía ha sido reemplazado por la descarga. Se conserva, porque el contenido anterior no se puede restaurar.",
+      "replaced_many": "{{count}} archivos que ya existían han sido reemplazados por descargas. Se conservan, porque el contenido anterior no se puede restaurar.",
+      "replaced_other": "{{count}} archivos que ya existían han sido reemplazados por descargas. Se conservan, porque el contenido anterior no se puede restaurar.",
       "keepOrDelete": "¿Desea conservar o eliminar estos archivos?",
-      "deleteAll": "Eliminar todos los archivos descargados",
+      "stillStopping": "Aún se están deteniendo transferencias, por lo que todavía pueden llegar archivos. Vuelva a comprobarlo antes de eliminar.",
+      "checkAgain": "Comprobar de nuevo",
+      "deleteAll": "Eliminar los archivos añadidos",
       "keepFiles": "Conservar archivos"
     }
   },
   "selection": {
     "count": "{{count}} elementos seleccionados",
-    "filesAndFolders": "{{files}} archivos, {{folders}} carpetas seleccionados",
+    "filesAndFolders": "Selección: {{files}}, {{folders}}",
+    "filesFoldersAndLinks": "Selección: {{files}}, {{folders}}, {{links}}",
     "files_one": "{{count}} archivo",
+    "files_many": "{{count}} archivos",
     "files_other": "{{count}} archivos",
     "folders_one": "{{count}} carpeta",
+    "folders_many": "{{count}} carpetas",
     "folders_other": "{{count}} carpetas",
-    "selected": "seleccionado(s)"
+    "selected": "seleccionado(s)",
+    "links_one": "{{count}} enlace a una carpeta",
+    "links_many": "{{count}} enlaces a carpetas",
+    "links_other": "{{count}} enlaces a carpetas"
   },
   "alerts": {
     "locationUnavailable": {
@@ -219,10 +271,16 @@
     "errorObjectMessage": "No se pudo obtener el contenido del objeto."
   },
   "emptyState": {
+    "loadFailed": "No se pudo cargar esta lista",
+    "loadFailedDescription": "Es posible que los archivos estén ahí. Consulte la notificación e inténtelo de nuevo.",
+    "retry": "Reintentar",
     "folderEmpty": "Esta carpeta está vacía",
     "folderEmptyDescription": "Suba archivos o cree carpetas para comenzar.",
     "noSearchResults": "Ningún archivo coincide con su búsqueda",
-    "noSearchResultsDescription": "No se encontraron archivos o carpetas que coincidan con \"{{searchText}}\"."
+    "noSearchResultsDescription": "No se encontraron archivos o carpetas que coincidan con \"{{searchText}}\".",
+    "noResultsSoFar": "Sin coincidencias por ahora",
+    "folderMissing": "Carpeta no encontrada",
+    "folderMissingDescription": "No hay ninguna carpeta en esta dirección. Al subir un archivo aquí se crea."
   },
   "tooltips": {
     "viewFile": "Ver este archivo.",
@@ -233,14 +291,36 @@
   },
   "pagination": {
     "loadMore": "Cargar más",
-    "loading": "Cargando…",
-    "moreAvailable": "más disponibles",
-    "lastPage": "última página"
+    "loading": "Cargando\u2026",
+    "moreAvailable": "más disponibles"
   },
   "notes": {
     "fileViewerLimit": "El visor de archivos solo está habilitado para archivos menores de 1 MB y tipos compatibles.",
-    "lastItemDeletesFolder": "Eliminar el último elemento de una carpeta eliminará la carpeta.",
+    "lastItemDeletesFolder": "En S3, una carpeta creada con «Crear carpeta» permanece al eliminar su último archivo. Las demás carpetas desaparecen con él.",
     "largeDownloadWarning": "La descarga de archivos grandes puede fallar."
+  },
+  "aria": {
+    "link": "Enlace",
+    "breadcrumb": "Ruta de navegación",
+    "selectFile": "Seleccionar el archivo {{name}}",
+    "selectFolder": "Seleccionar la carpeta {{name}}",
+    "selectAllRows": "Seleccionar todas las filas",
+    "folder": "Carpeta",
+    "deleteFolder": "Eliminar la carpeta {{name}}",
+    "viewFile": "Ver el archivo {{name}}",
+    "downloadFile": "Descargar el archivo {{name}}",
+    "viewDetails": "Ver los detalles de {{name}}",
+    "deleteFile": "Eliminar el archivo {{name}}",
+    "loadingLocations": "Cargando ubicaciones de almacenamiento",
+    "searchMode": "Modo de búsqueda",
+    "filesPerPage": "Archivos por página",
+    "loadingFiles": "Cargando archivos",
+    "select": "Seleccionar",
+    "actions": "Acciones",
+    "filesList": "Lista de archivos",
+    "typeToConfirm": "Escriba el nombre para confirmar la eliminación",
+    "currentUploads": "Cargas actuales",
+    "removeFromList": "Quitar de la lista"
   },
   "accessibility": {
     "loadingFilePreview": "Cargando vista previa del archivo",
@@ -315,20 +395,26 @@
       "cancelledMessage": "La importación del modelo \"{{modelName}}\" fue cancelada.",
       "started": "Importación del modelo iniciada",
       "startedMessage": "La importación del modelo \"{{modelName}}\" se ha iniciado correctamente.",
-      "startedMessageFiltered": "Model \"{{modelName}}\" import started: {{selectedFiles}} of {{totalFiles}} files selected.",
+      "startedMessageFiltered": "Importación del modelo \"{{modelName}}\" iniciada: {{selectedFiles}} de {{totalFiles}} archivos seleccionados.",
       "startFailed": "No se pudo iniciar la importación del modelo.",
       "cancelFailed": "Error al cancelar",
       "cancelFailedMessage": "No se pudo cancelar la importación.",
-      "noLocations": "No se puede importar el modelo: no hay destinos de almacenamiento disponibles."
+      "noLocations": "No se puede importar el modelo: no hay destinos de almacenamiento disponibles.",
+      "notCancelled": "No se canceló nada",
+      "notCancelledMessage": "La importación ya había terminado."
     },
     "connectionError": {
       "title": "Error de conexión",
-      "message": "No se pudo establecer la conexión de progreso de importación",
       "lost": "Se perdió la conexión con el flujo de progreso de importación. Verifique la cola de transferencias para conocer el estado."
     },
     "filesDeleted": {
       "title": "Archivos eliminados",
-      "message": "Todos los archivos descargados se han eliminado."
+      "message_one": "{{count}} archivo eliminado.",
+      "message_many": "{{count}} archivos eliminados.",
+      "message_other": "{{count}} archivos eliminados.",
+      "kept_one": "Se ha conservado {{count}} archivo porque reemplazó un archivo o ha cambiado desde entonces.",
+      "kept_many": "Se han conservado {{count}} archivos porque reemplazaron archivos o han cambiado desde entonces.",
+      "kept_other": "Se han conservado {{count}} archivos porque reemplazaron archivos o han cambiado desde entonces."
     },
     "cleanupFailed": {
       "title": "Error en la limpieza",

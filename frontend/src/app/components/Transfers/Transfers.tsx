@@ -1,7 +1,6 @@
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Alert,
   Button,
   Card,
   Content,
@@ -15,7 +14,6 @@ import {
   Flex,
   FlexItem,
   Label,
-  Modal,
   ModalBody,
   ModalFooter,
   ModalHeader,
@@ -23,11 +21,14 @@ import {
   Skeleton,
   Spinner,
 } from '@patternfly/react-core';
+import { Alert } from '@app/components/Alert/Alert';
+import { Modal } from '@app/components/Modal/Modal';
 import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 import { SyncIcon } from '@patternfly/react-icons';
 import { storageService } from '@app/services/storageService';
 import type { TransferHistoryJob, TransferHistoryStatus } from '@app/services/storageService';
 import { ResponsiveTableWrapper } from '@app/components/ResponsiveTable';
+import { useStorageLocations } from '@app/hooks';
 import { TransferProgress } from '@app/components/Transfer/TransferProgress';
 
 const STATUS_COLORS: Record<TransferHistoryStatus, 'green' | 'red' | 'grey' | 'blue'> = {
@@ -70,20 +71,6 @@ const formatDuration = (job: TransferHistoryJob): string => {
   return totalSeconds < 60 ? `${totalSeconds}s` : `${Math.floor(totalSeconds / 60)}m ${totalSeconds % 60}s`;
 };
 
-const sourceLabel = (job: TransferHistoryJob): string => {
-  const modelId = metaString(job, 'modelId');
-  if (modelId) return modelId;
-  const destination = metaString(job, 'destination');
-  return destination ? `${job.type}: ${destination}` : job.type;
-};
-
-const destinationLabel = (job: TransferHistoryJob): string => {
-  const destination = metaString(job, 'destination');
-  if (!destination) return '-';
-  const targetPath = metaString(job, 'path');
-  return targetPath ? `${destination}/${targetPath}` : destination;
-};
-
 const Transfers: React.FunctionComponent = () => {
   const { t } = useTranslation(['transfer', 'translation']);
 
@@ -98,6 +85,24 @@ const Transfers: React.FunctionComponent = () => {
   const [detailError, setDetailError] = React.useState<string | null>(null);
 
   const [watchJobId, setWatchJobId] = React.useState<string | null>(null);
+
+  // Local locations are shown by their names, as everywhere
+  const { locations } = useStorageLocations({ suppressNotifications: true });
+
+  /** `location/folder` out of the three metadata fields of one side of a job; `-` for a record without them */
+  const sideLabel = (job: TransferHistoryJob, typeKey: string, idKey: string, pathKey: string): string => {
+    const id = metaString(job, idKey);
+    if (!id) return '-';
+    const type = metaString(job, typeKey);
+    const name = locations.find((location) => location.id === id && location.type === type)?.name ?? id;
+    const path = metaString(job, pathKey)?.replace(/^\/+|\/+$/g, '');
+    return path ? `${name}/${path}` : name;
+  };
+  const sourceLabel = (job: TransferHistoryJob): string =>
+    metaString(job, 'modelId') ?? sideLabel(job, 'sourceType', 'source', 'sourcePath');
+  const destinationLabel = (job: TransferHistoryJob): string =>
+    sideLabel(job, 'destinationType', 'destination', 'path');
+  const typeLabel = (job: TransferHistoryJob): string => t(`history.type.${job.type}`, { defaultValue: job.type });
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -144,14 +149,15 @@ const Transfers: React.FunctionComponent = () => {
   const closeWatch = React.useCallback(() => setWatchJobId(null), []);
 
   const renderFilesCell = (job: TransferHistoryJob) => (
-    <Flex
-      alignItems={{ default: 'alignItemsCenter' }}
-      spaceItems={{ default: 'spaceItemsSm' }}
-      flexWrap={{ default: 'nowrap' }}
-    >
+    <Flex alignItems={{ default: 'alignItemsCenter' }} spaceItems={{ default: 'spaceItemsSm' }}>
       <FlexItem>
         {t('history.files.progress', { completed: job.progress.completedFiles, total: job.progress.totalFiles })}
       </FlexItem>
+      {!!job.progress.skippedFiles && (
+        <FlexItem>
+          <Label color="grey">{t('history.files.skipped', { count: job.progress.skippedFiles })}</Label>
+        </FlexItem>
+      )}
       {job.progress.failedFiles > 0 && (
         <FlexItem>
           <Label color="red">{t('history.files.failed', { count: job.progress.failedFiles })}</Label>
@@ -164,33 +170,34 @@ const Transfers: React.FunctionComponent = () => {
     <Tr key={job.jobId} className="transfer-row">
       <Td dataLabel={t('history.columns.type')} className="transfer-column">
         <Button variant="link" onClick={() => void openDetail(job.jobId)}>
-          {job.type}
+          {typeLabel(job)}
         </Button>
       </Td>
-      <Td dataLabel={t('history.columns.source')} className="transfer-column">
+      <Td dataLabel={t('history.columns.source')} className="transfer-column s4-wrap-anywhere">
         {sourceLabel(job)}
       </Td>
-      <Td dataLabel={t('history.columns.destination')} className="transfer-column">
+      <Td dataLabel={t('history.columns.destination')} className="transfer-column s4-wrap-anywhere">
         {destinationLabel(job)}
       </Td>
       <Td dataLabel={t('history.columns.status')} className="transfer-column">
         <Label color={STATUS_COLORS[job.status]}>{t(`history.status.${job.status}`)}</Label>
+        {/* Here and not in a last column, which a wide table scrolls out of view */}
+        {(job.status === 'queued' || job.status === 'active') && (
+          <div className="pf-v6-u-mt-sm">
+            <Button variant="secondary" size="sm" onClick={() => setWatchJobId(job.jobId)}>
+              {t('history.actions.watch')}
+            </Button>
+          </div>
+        )}
       </Td>
       <Td dataLabel={t('history.columns.files')} className="transfer-column">
         {renderFilesCell(job)}
       </Td>
-      <Td dataLabel={t('history.columns.started')} className="transfer-column s4-hide-below-sm">
+      <Td dataLabel={t('history.columns.started')} className="transfer-column">
         {formatTimestamp(job.startedAt ?? job.createdAt)}
       </Td>
-      <Td dataLabel={t('history.columns.duration')} className="transfer-column s4-hide-below-md">
+      <Td dataLabel={t('history.columns.duration')} className="transfer-column">
         {formatDuration(job)}
-      </Td>
-      <Td isActionCell className="transfer-column align-right">
-        {(job.status === 'queued' || job.status === 'active') && (
-          <Button variant="secondary" onClick={() => setWatchJobId(job.jobId)}>
-            {t('history.actions.watch')}
-          </Button>
-        )}
       </Td>
     </Tr>
   );
@@ -220,7 +227,7 @@ const Transfers: React.FunctionComponent = () => {
           <DescriptionListGroup>
             <DescriptionListTerm>{t('history.detail.metadata')}</DescriptionListTerm>
             <DescriptionListDescription>
-              {`${detail.type} · ${t(`history.status.${detail.status}`)}`}
+              {`${typeLabel(detail)} · ${t(`history.status.${detail.status}`)}`}
             </DescriptionListDescription>
           </DescriptionListGroup>
           <DescriptionListGroup>
@@ -237,7 +244,9 @@ const Transfers: React.FunctionComponent = () => {
           </DescriptionListGroup>
           <DescriptionListGroup>
             <DescriptionListTerm>{t('history.columns.started')}</DescriptionListTerm>
-            <DescriptionListDescription>{formatTimestamp(detail.startedAt ?? detail.createdAt)}</DescriptionListDescription>
+            <DescriptionListDescription>
+              {formatTimestamp(detail.startedAt ?? detail.createdAt)}
+            </DescriptionListDescription>
           </DescriptionListGroup>
           <DescriptionListGroup>
             <DescriptionListTerm>{t('history.columns.duration')}</DescriptionListTerm>
@@ -271,19 +280,22 @@ const Transfers: React.FunctionComponent = () => {
       <PageSection hasBodyWrapper={false}>
         <Flex>
           <FlexItem flex={{ default: 'flex_1' }}>
-            <Content component={ContentVariants.small}>
-              {t('translation:common.pagination.showing', {
-                start: jobs.length === 0 ? 0 : 1,
-                end: jobs.length,
-                total,
-              })}
-            </Content>
+            {!(loadError && jobs.length === 0) && (
+              <Content component={ContentVariants.small}>
+                {t('translation:common.pagination.showing', {
+                  start: jobs.length === 0 ? 0 : 1,
+                  end: jobs.length,
+                  total,
+                })}
+              </Content>
+            )}
           </FlexItem>
           <FlexItem>
             <Button
               variant="secondary"
               onClick={() => void load()}
               isLoading={loading}
+              spinnerAriaValueText={t('translation:common.actions.loading')}
               isDisabled={loading}
               icon={<SyncIcon />}
               aria-label={t('history.refresh')}
@@ -295,31 +307,36 @@ const Transfers: React.FunctionComponent = () => {
       </PageSection>
       <PageSection hasBodyWrapper={false}>
         <Card component="div">
-          {loadError && !loading && <Alert variant="danger" isInline title={loadError} className="pf-v6-u-m-md" />}
+          {loadError && !loading && (
+            <Alert variant="danger" isInline title={loadError} className="pf-v6-u-m-md">
+              <Button variant="link" isInline onClick={() => void load()}>
+                {t('history.retry')}
+              </Button>
+            </Alert>
+          )}
           {loading ? (
-            <div className="s4-table-view">
+            <div className="transfers-table">
               <ResponsiveTableWrapper ariaLabel={t('history.title')}>
-                <Table aria-label={t('history.title')} isStickyHeader>
+                <Table aria-label={t('history.title')} isStickyHeader variant="compact">
                   <Thead>
                     <Tr>
                       <Th width={15}>{t('history.columns.type')}</Th>
-                      <Th width={20}>{t('history.columns.source')}</Th>
-                      <Th width={20}>{t('history.columns.destination')}</Th>
+                      <Th width={20} className="s4-name-column">
+                        {t('history.columns.source')}
+                      </Th>
+                      <Th width={20} className="s4-name-column">
+                        {t('history.columns.destination')}
+                      </Th>
                       <Th width={10}>{t('history.columns.status')}</Th>
                       <Th width={10}>{t('history.columns.files')}</Th>
-                      <Th width={15} className="s4-hide-below-sm">
-                        {t('history.columns.started')}
-                      </Th>
-                      <Th width={10} className="s4-hide-below-md">
-                        {t('history.columns.duration')}
-                      </Th>
-                      <Th width={10} screenReaderText={t('translation:common.labels.actions')} />
+                      <Th width={15}>{t('history.columns.started')}</Th>
+                      <Th width={10}>{t('history.columns.duration')}</Th>
                     </Tr>
                   </Thead>
                   <Tbody>
                     {[1, 2, 3].map((i) => (
                       <Tr key={i}>
-                        {Array.from({ length: 8 }).map((_unused, columnIndex) => (
+                        {Array.from({ length: 7 }).map((_unused, columnIndex) => (
                           <Td key={columnIndex}>
                             <Skeleton width="60%" screenreaderText={t('translation:common.actions.loading')} />
                           </Td>
@@ -330,28 +347,27 @@ const Transfers: React.FunctionComponent = () => {
                 </Table>
               </ResponsiveTableWrapper>
             </div>
-          ) : jobs.length === 0 ? (
+          ) : loadError && jobs.length === 0 ? null : jobs.length === 0 ? (
             <EmptyState headingLevel="h4" titleText={t('history.emptyState.title')}>
               <EmptyStateBody>{t('history.emptyState.description')}</EmptyStateBody>
             </EmptyState>
           ) : (
-            <div className="s4-table-view">
+            <div className="transfers-table">
               <ResponsiveTableWrapper ariaLabel={t('history.title')}>
-                <Table aria-label={t('history.title')} isStickyHeader>
+                <Table aria-label={t('history.title')} isStickyHeader variant="compact">
                   <Thead>
                     <Tr>
                       <Th width={15}>{t('history.columns.type')}</Th>
-                      <Th width={20}>{t('history.columns.source')}</Th>
-                      <Th width={20}>{t('history.columns.destination')}</Th>
+                      <Th width={20} className="s4-name-column">
+                        {t('history.columns.source')}
+                      </Th>
+                      <Th width={20} className="s4-name-column">
+                        {t('history.columns.destination')}
+                      </Th>
                       <Th width={10}>{t('history.columns.status')}</Th>
                       <Th width={10}>{t('history.columns.files')}</Th>
-                      <Th width={15} className="s4-hide-below-sm">
-                        {t('history.columns.started')}
-                      </Th>
-                      <Th width={10} className="s4-hide-below-md">
-                        {t('history.columns.duration')}
-                      </Th>
-                      <Th width={10} screenReaderText={t('translation:common.labels.actions')} />
+                      <Th width={15}>{t('history.columns.started')}</Th>
+                      <Th width={10}>{t('history.columns.duration')}</Th>
                     </Tr>
                   </Thead>
                   <Tbody>{jobs.map(renderRow)}</Tbody>

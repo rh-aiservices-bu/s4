@@ -1,4 +1,32 @@
 {
+  "storageStatus": {
+    "notConfigured": {
+      "title": "ストレージが設定されていません",
+      "message": "ストレージを使うには、S3 接続設定または LOCAL_STORAGE_PATHS を設定してください"
+    },
+    "s3Failed": {
+      "title": "S3 への接続に失敗しました",
+      "message": "ストレージを使うには S3 を設定してください"
+    },
+    "noBuckets": {
+      "title": "バケットがありません",
+      "message": "まず S3 バケットを作成してください"
+    },
+    "allUnavailable": {
+      "title": "利用できるストレージがありません",
+      "message": "S3 の接続設定とローカルストレージのパスを確認してください"
+    },
+    "loadFailed": {
+      "title": "ストレージの読み込みエラー",
+      "message": "ストレージの一覧を読み込めませんでした"
+    },
+    "incomplete": {
+      "title": "ストレージの場所を読み込めませんでした",
+      "s3": "S3 バケット: {{reason}}",
+      "local": "ローカルストレージ: {{reason}}",
+      "retry": "再試行"
+    }
+  },
   "app_title": "S4",
   "app_header": {
     "powered_by": "Powered by",
@@ -25,7 +53,7 @@
     "storageBrowser": "ストレージブラウザ",
     "storageManagement": "ストレージ管理",
     "storageTools": "ストレージツール",
-    "transfers": "Transfers"
+    "transfers": "転送"
   },
   "common": {
     "actions": {
@@ -117,7 +145,7 @@
   },
   "disclaimer": {
     "title": "免責事項",
-    "message": "このアプリケーションは MIT ライセンスのもと、いかなる保証もなく「現状のまま」提供されます。",
+    "message": "このアプリケーションは Apache 2.0 ライセンスのもと、いかなる保証もなく「現状のまま」提供されます。",
     "licenseLink": "ライセンスファイル",
     "moreDetails": "詳細は {link} をご参照ください",
     "accept": "同意する"
@@ -129,5 +157,26 @@
   "auth": {
     "logOut": "ログアウト",
     "logIn": "ログイン"
+  },
+  "appFrame": {
+    "read": "既読",
+    "mainNavigation": "メインナビゲーション",
+    "loggedOut": "ログアウトしました",
+    "loggedOutMessage": "正常にログアウトしました。",
+    "noStorage": "利用できるストレージがありません",
+    "noStorageMessage": "開始するにはバケットを作成してください",
+    "notifications": "通知",
+    "unread": "件の未読",
+    "closeNotifications": "通知を閉じる",
+    "notificationActions": "通知 {{number}} の操作",
+    "help": "ヘルプ",
+    "masthead": "ページヘッダー",
+    "alertLabel": "{{variant}}アラート:",
+    "closeAlert": "アラートを閉じる: {{title}}"
+  },
+  "serverUnreachable": {
+    "title": "サーバーに接続できません",
+    "message": "ログインが必要かどうかを確認できませんでした。接続を確認してください。S4 がまだ起動中の可能性があります。",
+    "retry": "再試行"
   }
 }

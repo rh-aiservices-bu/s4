@@ -63,6 +63,8 @@ export interface TransferHistoryRecord {
 
 let cache: TransferHistoryStoreData | null = null;
 let warned = false;
+// The load in flight, shared by every caller that arrives before the cache is filled
+let loading: Promise<TransferHistoryStoreData> | null = null;
 
 // Promise-based mutex to serialize write operations
 let writeLock: Promise<void> = Promise.resolve();
@@ -93,15 +95,24 @@ function warnOnce(message: string, err: unknown): void {
   logger.warn({ error: err instanceof Error ? err.message : String(err) }, message);
 }
 
-async function readStore(): Promise<TransferHistoryStoreData> {
-  if (cache) {
-    return cache;
-  }
+/**
+ * Records of earlier versions count the files that a cancel left out as failed
+ */
+function dropCancelledFiles(record: TransferHistoryRecord): TransferHistoryRecord {
+  if (record.status !== 'cancelled' || !record.progress?.failedFiles) return record;
+  const files = (record.files ?? []).filter((f) => f.error !== 'Cancelled by user' && f.error !== 'Job cancelled');
+  return {
+    ...record,
+    progress: { ...record.progress, failedFiles: files.length },
+    files: files.length > 0 ? files : undefined,
+  };
+}
 
+async function loadStoreFile(): Promise<TransferHistoryStoreData> {
   try {
     const data = await fs.readFile(STORE_PATH, 'utf-8');
     const parsed = JSON.parse(data) as TransferHistoryStoreData;
-    cache = Array.isArray(parsed.jobs) ? parsed : { jobs: [] };
+    cache = { jobs: Array.isArray(parsed.jobs) ? parsed.jobs.map(dropCancelledFiles) : [] };
   } catch (err: unknown) {
     if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
       warnOnce('Failed to read transfer history store', err);
@@ -110,6 +121,22 @@ async function readStore(): Promise<TransferHistoryStoreData> {
   }
 
   return cache;
+}
+
+/**
+ * Return the cached store, loading it on first use. Readers do not take the
+ * write lock, so overlapping callers must share one load: a second one
+ * finishing late would replace a newer cache with the old file contents.
+ */
+async function readStore(): Promise<TransferHistoryStoreData> {
+  if (cache) {
+    return cache;
+  }
+
+  loading ??= loadStoreFile().finally(() => {
+    loading = null;
+  });
+  return loading;
 }
 
 /**
@@ -136,7 +163,7 @@ async function writeStore(data: TransferHistoryStoreData): Promise<void> {
  */
 export function toHistoryRecord(job: TransferJob): TransferHistoryRecord {
   const errorFiles = job.files
-    .filter((f) => f.status === 'error')
+    .filter((f) => f.status === 'error' && !f.cancelled)
     .slice(0, MAX_ERROR_FILES)
     .map((f) => ({ sourcePath: f.sourcePath, destinationPath: f.destinationPath, size: f.size, error: f.error }));
 

@@ -1,4 +1,32 @@
 {
+  "storageStatus": {
+    "notConfigured": {
+      "title": "Aucun stockage configuré",
+      "message": "Configurez la connexion S3 et/ou LOCAL_STORAGE_PATHS pour utiliser le stockage"
+    },
+    "s3Failed": {
+      "title": "Échec de la connexion S3",
+      "message": "Configurez les paramètres S3 pour utiliser le stockage"
+    },
+    "noBuckets": {
+      "title": "Aucun bucket disponible",
+      "message": "Créez d'abord un bucket S3"
+    },
+    "allUnavailable": {
+      "title": "Aucun emplacement de stockage disponible",
+      "message": "Vérifiez les paramètres S3 et les chemins de stockage local"
+    },
+    "loadFailed": {
+      "title": "Erreur de chargement des emplacements",
+      "message": "Impossible de charger les emplacements de stockage"
+    },
+    "incomplete": {
+      "title": "Impossible de charger des emplacements de stockage",
+      "s3": "Compartiments S3 : {{reason}}",
+      "local": "Stockage local : {{reason}}",
+      "retry": "Réessayer"
+    }
+  },
   "app_title": "S4",
   "app_header": {
     "powered_by": "Propulsé par",
@@ -25,7 +53,7 @@
     "storageBrowser": "Explorateur de stockage",
     "storageManagement": "Gestion du stockage",
     "storageTools": "Outils de stockage",
-    "transfers": "Transfers"
+    "transfers": "Transferts"
   },
   "common": {
     "actions": {
@@ -117,7 +145,7 @@
   },
   "disclaimer": {
     "title": "Avertissement",
-    "message": "Cette application est fournie « en l'état » sous licence MIT, sans aucune garantie d'aucune sorte.",
+    "message": "Cette application est fournie « en l'état » sous licence Apache 2.0, sans aucune garantie d'aucune sorte.",
     "licenseLink": "fichier de licence",
     "moreDetails": "Veuillez consulter le {link} pour plus de détails",
     "accept": "Accepter"
@@ -129,5 +157,26 @@
   "auth": {
     "logOut": "Se déconnecter",
     "logIn": "Se connecter"
+  },
+  "appFrame": {
+    "read": "lue",
+    "mainNavigation": "Navigation principale",
+    "loggedOut": "Déconnecté",
+    "loggedOutMessage": "Vous avez été déconnecté.",
+    "noStorage": "Aucun stockage disponible",
+    "noStorageMessage": "Créez un bucket pour commencer",
+    "notifications": "Notifications",
+    "unread": "non lues",
+    "closeNotifications": "Fermer les notifications",
+    "notificationActions": "Actions pour la notification {{number}}",
+    "help": "Aide",
+    "masthead": "En-tête de la page",
+    "alertLabel": "Alerte ({{variant}}) :",
+    "closeAlert": "Fermer l'alerte : {{title}}"
+  },
+  "serverUnreachable": {
+    "title": "Le serveur est injoignable",
+    "message": "Impossible de déterminer si une connexion est requise. Vérifiez votre réseau ; S4 est peut-être encore en cours de démarrage.",
+    "retry": "Réessayer"
   }
 }

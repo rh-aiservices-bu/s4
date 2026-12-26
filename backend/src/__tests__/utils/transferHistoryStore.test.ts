@@ -20,8 +20,6 @@ jest.mock('../../utils/logger', () => ({
 type FsWriteMocks = {
   writeFile: jest.Mock;
   rename: jest.Mock;
-  /** Promises of every write the store started, so tests can await real I/O */
-  pending: Promise<unknown>[];
 };
 
 // The store is re-required per test through jest.isolateModules(), which gives it a
@@ -31,14 +29,9 @@ jest.mock('fs/promises', () => {
   const actual = jest.requireActual('fs/promises') as typeof FsPromises;
   const holder = globalThis as unknown as { __s4HistoryFsMocks?: FsWriteMocks };
   if (!holder.__s4HistoryFsMocks) {
-    const track = <T>(promise: Promise<T>): Promise<T> => {
-      holder.__s4HistoryFsMocks?.pending.push(promise);
-      return promise;
-    };
     holder.__s4HistoryFsMocks = {
-      writeFile: jest.fn((...args: Parameters<typeof actual.writeFile>) => track(actual.writeFile(...args))),
-      rename: jest.fn((...args: Parameters<typeof actual.rename>) => track(actual.rename(...args))),
-      pending: [],
+      writeFile: jest.fn(actual.writeFile),
+      rename: jest.fn(actual.rename),
     };
   }
   return { ...actual, ...holder.__s4HistoryFsMocks };
@@ -63,9 +56,9 @@ let storePath: string;
 function loadStore(): StoreModule {
   let loaded: StoreModule | undefined;
   jest.isolateModules(() => {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     loaded = require('../../utils/transferHistoryStore') as StoreModule;
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     isolatedFs = require('fs/promises') as FsWriteMocks;
   });
   return loaded!;
@@ -75,6 +68,9 @@ function makeFile(status: TransferFileStatus, name: string, error?: string): Tra
   return { sourcePath: `src/${name}`, destinationPath: `dst/${name}`, size: 10, loaded: 10, status, error };
 }
 
+// Recent, so that the store's age limit (30 days by default) never prunes these jobs
+const CREATED_AT = Date.now() - 60 * 60 * 1000;
+
 function makeJob(overrides: Partial<TransferJob> = {}): TransferJob {
   return {
     id: 'transfer-1-1',
@@ -82,9 +78,9 @@ function makeJob(overrides: Partial<TransferJob> = {}): TransferJob {
     status: 'completed',
     files: [],
     progress: { totalFiles: 0, completedFiles: 0, failedFiles: 0, totalBytes: 0, loadedBytes: 0, percentage: 0 },
-    createdAt: new Date('2026-12-15T10:00:00.000Z'),
-    startedAt: new Date('2026-12-15T10:00:01.000Z'),
-    completedAt: new Date('2026-12-15T10:01:00.000Z'),
+    createdAt: new Date(CREATED_AT),
+    startedAt: new Date(CREATED_AT + 1_000),
+    completedAt: new Date(CREATED_AT + 60_000),
     abortController: new AbortController(),
     ...overrides,
   };
@@ -92,16 +88,6 @@ function makeJob(overrides: Partial<TransferJob> = {}): TransferJob {
 
 async function drain(): Promise<void> {
   for (let i = 0; i < 10; i++) {
-    await new Promise<void>((resolve) => setImmediate(resolve));
-  }
-}
-
-// Advances past real fs I/O the store started, without a wall-clock sleep: the mock
-// hands back the promises it created, so awaiting them is exactly as long as the write.
-async function waitFor(check: () => boolean, iterations = 500): Promise<void> {
-  const mocks = fsMocks();
-  for (let i = 0; i < iterations && !check(); i++) {
-    await Promise.all(mocks.pending.splice(0));
     await new Promise<void>((resolve) => setImmediate(resolve));
   }
 }
@@ -143,6 +129,68 @@ describe('transferHistoryStore', () => {
 
     await expect(store.listTransferJobs({ limit: 10, offset: 0 })).resolves.toEqual({ records: [], total: 0 });
     expect(mockWarn).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the reconciled history when a read overlaps the startup load', async () => {
+    fsSync.writeFileSync(
+      storePath,
+      JSON.stringify({
+        jobs: [{ ...makeJob({ id: 'transfer-interrupted', status: 'active' }), createdAt: new Date().toISOString() }],
+      }),
+      'utf-8',
+    );
+    const store = loadStore();
+
+    // Hold back a second read of the file, if there is one, until the locked work is done
+    const { readFile } = jest.requireActual('fs/promises') as typeof FsPromises;
+    let reads = 0;
+    let firstReadStarted!: () => void;
+    let releaseSecondRead!: () => void;
+    const firstRead = new Promise<void>((resolve) => (firstReadStarted = resolve));
+    const secondReadGate = new Promise<void>((resolve) => (releaseSecondRead = resolve));
+    jest.spyOn(isolatedFs as unknown as typeof FsPromises, 'readFile').mockImplementation(async (file) => {
+      const read = ++reads;
+      if (read === 1) firstReadStarted();
+      const data = await readFile(file, 'utf-8');
+      if (read === 2) await secondReadGate;
+      return data;
+    });
+
+    const reconciled = store.reconcileInterruptedJobs();
+    await firstRead;
+    const overlapping = store.listTransferJobs({ limit: 10, offset: 0 });
+    await reconciled;
+    await store.recordTransferJob(makeJob({ id: 'transfer-during', createdAt: new Date() }));
+    releaseSecondRead();
+    await overlapping;
+    await store.recordTransferJob(makeJob({ id: 'transfer-after', createdAt: new Date() }));
+
+    const persisted = JSON.parse(fsSync.readFileSync(storePath, 'utf-8')) as {
+      jobs: Array<{ id: string; status: string }>;
+    };
+    expect(Object.fromEntries(persisted.jobs.map((job) => [job.id, job.status]))).toEqual({
+      'transfer-interrupted': 'failed',
+      'transfer-during': 'completed',
+      'transfer-after': 'completed',
+    });
+  });
+
+  it('does not count the files of an old cancelled record as failed', async () => {
+    const lost = (sourcePath: string, error: string) => ({ sourcePath, destinationPath: sourcePath, size: 1, error });
+    const record = {
+      id: 'transfer-old',
+      type: 's3-download',
+      status: 'cancelled',
+      createdAt: new Date().toISOString(),
+      progress: { totalFiles: 4, completedFiles: 1, failedFiles: 3, totalBytes: 4, loadedBytes: 1, percentage: 25 },
+      files: [lost('a', 'Cancelled by user'), lost('b', 'Job cancelled'), lost('c', 'Access denied')],
+    };
+    fsSync.writeFileSync(storePath, JSON.stringify({ jobs: [record] }), 'utf-8');
+
+    const stored = await loadStore().getTransferJob('transfer-old');
+
+    expect(stored?.progress.failedFiles).toBe(1);
+    expect(stored?.files?.map((file) => file.sourcePath)).toEqual(['c']);
   });
 
   it('upserts by job id so a second write replaces the first record', async () => {
@@ -286,7 +334,14 @@ describe('transferHistoryStore', () => {
     const createdAt = new Date(Date.now() - 60_000).toISOString();
     const startedAt = new Date(Date.now() - 59_000).toISOString();
     const completedAt = new Date(Date.now() - 58_000).toISOString();
-    const progress = { totalFiles: 3, completedFiles: 3, failedFiles: 0, totalBytes: 30, loadedBytes: 30, percentage: 100 };
+    const progress = {
+      totalFiles: 3,
+      completedFiles: 3,
+      failedFiles: 0,
+      totalBytes: 30,
+      loadedBytes: 30,
+      percentage: 100,
+    };
     fsSync.writeFileSync(
       storePath,
       JSON.stringify({
@@ -298,7 +353,15 @@ describe('transferHistoryStore', () => {
             progress: { ...progress, completedFiles: 0, loadedBytes: 0, percentage: 0 },
             createdAt,
           },
-          { id: 'transfer-terminal', type: 'huggingface', status: 'completed', progress, createdAt, startedAt, completedAt },
+          {
+            id: 'transfer-terminal',
+            type: 'huggingface',
+            status: 'completed',
+            progress,
+            createdAt,
+            startedAt,
+            completedAt,
+          },
         ],
       }),
       'utf-8',
@@ -359,16 +422,15 @@ describe('transferHistoryStore', () => {
 
     await completed;
 
-    // recordTransferJob is fire-and-forget, so wait for the terminal write to land
-    await waitFor(() => fsMocks().rename.mock.calls.length >= 2);
-    const writesAfterTerminal = fsMocks().rename.mock.calls.length;
+    // recordTransferJob is fire-and-forget. Let trailing queue events fire, then
+    // queue behind the store's write lock: it is FIFO, so every write has finished.
     await drain();
+    await store.reconcileInterruptedJobs();
 
     const record = await store.getTransferJob(jobId);
 
     // Exactly two writes: on creation and on the terminal status. The intermediate
     // 'active' updates of a progress callback must never reach the store.
-    expect(writesAfterTerminal).toBe(2);
     expect(fsMocks().rename).toHaveBeenCalledTimes(2);
     expect(record?.id).toBe(jobId);
     expect(record?.status).toBe('completed');

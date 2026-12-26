@@ -19,3 +19,6 @@ data:
   IP: '0.0.0.0'
   # Authentication Settings (credentials in s4-credentials Secret)
   # JWT_EXPIRATION_HOURS: "8"
+  # The web UI refuses every request while the Secret has no UI_USERNAME/UI_PASSWORD. To run without a login
+  # on purpose, remove this line and those two entries
+  DISABLE_AUTH: 'false'

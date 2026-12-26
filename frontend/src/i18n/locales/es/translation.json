@@ -1,4 +1,32 @@
 {
+  "storageStatus": {
+    "notConfigured": {
+      "title": "No hay almacenamiento configurado",
+      "message": "Configure la conexión S3 y/o LOCAL_STORAGE_PATHS para usar el almacenamiento"
+    },
+    "s3Failed": {
+      "title": "Error de conexión S3",
+      "message": "Configure los ajustes de S3 para usar el almacenamiento"
+    },
+    "noBuckets": {
+      "title": "No hay buckets",
+      "message": "Cree primero un bucket S3"
+    },
+    "allUnavailable": {
+      "title": "Ninguna ubicación de almacenamiento disponible",
+      "message": "Compruebe los ajustes de S3 y las rutas de almacenamiento local"
+    },
+    "loadFailed": {
+      "title": "Error al cargar las ubicaciones",
+      "message": "No se pudieron cargar las ubicaciones de almacenamiento"
+    },
+    "incomplete": {
+      "title": "No se pudieron cargar ubicaciones de almacenamiento",
+      "s3": "Buckets S3: {{reason}}",
+      "local": "Almacenamiento local: {{reason}}",
+      "retry": "Reintentar"
+    }
+  },
   "app_title": "S4",
   "app_header": {
     "powered_by": "Desarrollado por",
@@ -25,7 +53,7 @@
     "storageBrowser": "Explorador de almacenamiento",
     "storageManagement": "Gestión de almacenamiento",
     "storageTools": "Herramientas de almacenamiento",
-    "transfers": "Transfers"
+    "transfers": "Transferencias"
   },
   "common": {
     "actions": {
@@ -117,7 +145,7 @@
   },
   "disclaimer": {
     "title": "Aviso legal",
-    "message": "Esta aplicación se proporciona \"tal cual\" bajo una licencia MIT, sin garantía de ningún tipo.",
+    "message": "Esta aplicación se proporciona \"tal cual\" bajo la licencia Apache 2.0, sin garantía de ningún tipo.",
     "licenseLink": "archivo de licencia",
     "moreDetails": "Consulte el {link} para más detalles",
     "accept": "Aceptar"
@@ -129,5 +157,26 @@
   "auth": {
     "logOut": "Cerrar sesión",
     "logIn": "Iniciar sesión"
+  },
+  "appFrame": {
+    "read": "leída",
+    "mainNavigation": "Navegación principal",
+    "loggedOut": "Sesión cerrada",
+    "loggedOutMessage": "Ha cerrado la sesión correctamente.",
+    "noStorage": "No hay almacenamiento disponible",
+    "noStorageMessage": "Cree un bucket para empezar",
+    "notifications": "Notificaciones",
+    "unread": "sin leer",
+    "closeNotifications": "Cerrar las notificaciones",
+    "notificationActions": "Acciones de la notificación {{number}}",
+    "help": "Ayuda",
+    "masthead": "Cabecera de la página",
+    "alertLabel": "Alerta ({{variant}}):",
+    "closeAlert": "Cerrar la alerta: {{title}}"
+  },
+  "serverUnreachable": {
+    "title": "No se puede conectar con el servidor",
+    "message": "No se pudo determinar si es necesario iniciar sesión. Compruebe su conexión; es posible que S4 aún se esté iniciando.",
+    "retry": "Reintentar"
   }
 }

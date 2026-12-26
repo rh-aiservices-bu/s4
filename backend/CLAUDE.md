@@ -23,7 +23,7 @@
 - Frontend built as static files served by Fastify from `frontend/dist/`
 - S3 API always on port 7480 (Ceph RGW, both dev and production)
 
-**Code default** (no env var): Port 8080 (from `constants.ts`)
+**Code default** (no env var): Port 5000 (from `constants.ts`)
 
 **Why this matters**: When developing, connect to 8888 for backend, 9000 for frontend. When running the container, always use port 5000.
 
@@ -128,7 +128,7 @@ fastify.get('/:bucketName/:encodedKey', async (req: TypedRequest<ObjectParams, O
 - **Local filesystem storage** - `/api/local/*` routes provide file operations on configured local paths (`LOCAL_STORAGE_PATHS`)
 - **File type validation** - Configurable allowed/blocked extensions (`utils/fileValidation.ts`)
 - **Audit logging** - Structured audit events for auth, storage, transfer, and notification operations (`utils/auditLog.ts`)
-- **Bucket notifications** - Webhook-based event notifications via filesystem watching (`routes/api/notifications/`, `utils/notificationStore.ts`, `utils/bucketWatcher.ts`, `utils/webhookDispatcher.ts`)
+- **Bucket notifications** - Native RGW notifications (`routes/api/notifications/`, `utils/rgwNotifications.ts`, `utils/notificationMigration.ts`). RGW is the only source of truth. Traps: PUT merges by (ID, topic), an empty configuration or an empty DELETE ID clears every rule, rules hold a copy of their topic's settings, concurrent writes to a bucket are lost, the SDK drops metadata and tag filters. See [docs/architecture/backend.md](../docs/architecture/backend.md#bucket-notifications)
 - **Transfer queue** - Managed concurrent cross-storage transfers with progress tracking (`utils/transferQueue.ts`)
 - **Path prefix routing** - `NB_PREFIX` support for gateway/ingress deployments
 
@@ -136,7 +136,7 @@ fastify.get('/:bucketName/:encodedKey', async (req: TypedRequest<ObjectParams, O
 
 - Runtime S3 configuration via `getS3Config()` and `updateS3Config()`
 - Environment variables loaded from `.env` or ODH/RHOAI Data Connection
-- Proxy support via HTTP_PROXY and HTTPS_PROXY
+- Proxy support via HTTP_PROXY and HTTPS_PROXY. Every outgoing request that may use a proxy goes through `utils/proxy.ts` (`proxiesFor`, `shouldBypassProxy`) so that loopback and NO_PROXY hosts are reached directly. The exception is the webhook endpoint test, which uses `engineProxyFor` to take the route RGW (libcurl) takes
 - Configuration updates require S3 client reinitialization
 
 ### 7. Authentication Architecture
@@ -146,8 +146,11 @@ S4 supports optional JWT-based authentication (see root [CLAUDE.md](../CLAUDE.md
 **Global Auth Hook** (`src/app.ts`):
 
 - Runs on `onRequest` lifecycle for all `/api` routes
-- **Skips OPTIONS requests** - Lets CORS plugin handle preflight requests
-- **Skips public routes** - `/api/auth/info`, `/api/auth/login`, `GET /api` (health check)
+- **Decides from the matched route** (`request.routeOptions.url`), never from the raw `request.url`: the router
+  percent-decodes before matching, so the two can disagree. Apply the same rule to any new security decision
+- **CORS preflight** - Matches the CORS plugin's `*` route, which is not an API route
+- **Skips public routes** - `/api/auth/info`, `/api/auth/login`, `/api` (health check), `/api/github/repo-info`.
+  Making another route public also requires updating `src/__tests__/security/apiAuth.test.ts`
 - Calls `authenticateUser()` from `src/plugins/auth.ts` for protected routes
 
 **JWT Flow**:
@@ -159,7 +162,7 @@ S4 supports optional JWT-based authentication (see root [CLAUDE.md](../CLAUDE.md
 
 **CORS Configuration** (`src/config/cors.ts`):
 
-- Uses `origin: true` (reflects request origin) with `credentials: true`
+- Reflects the request origin unless `ALLOWED_ORIGINS` lists the allowed ones; `credentials: true`
 - Allows `Authorization` and `Cookie` headers
 
 **Rate Limiting**:
@@ -288,11 +291,11 @@ fastify.post('/', { schema: createBucketSchema }, async (req, reply) => {
 **Pattern**: Sanitize user input before using in headers or logs.
 
 ```typescript
-import { sanitizeFileName } from '../../../utils/sanitization';
+import { attachmentDisposition } from '../../../utils/sanitization';
 import { sanitizeErrorForLogging } from '../../../utils/errorLogging';
 
 // Prevent header injection
-reply.header('Content-Disposition', `attachment; filename="${sanitizeFileName(fileName)}"`);
+reply.header('Content-Disposition', attachmentDisposition(fileName));
 
 // Prevent credential leakage in logs
 req.log.error(sanitizeErrorForLogging(error));
@@ -300,7 +303,8 @@ req.log.error(sanitizeErrorForLogging(error));
 
 **Functions**:
 
-- `sanitizeFileName(fileName)` - Removes CRLF, quotes, backslashes; prevents header injection
+- `attachmentDisposition(fileName)` - `Content-Disposition` value for a download under any name (RFC 6266)
+- `sanitizeFileName(fileName)` - Removes CRLF, quotes, semicolons, backslashes; the ASCII fallback of the above
 - `sanitizeErrorForLogging(error)` - Masks credentials in error messages
 
 **Locations**:
@@ -354,6 +358,7 @@ npm run build          # Clean + TypeScript production build
 npm test               # Lint + type-check + jest
 npm run test:lint      # ESLint check
 npm run test:jest      # Jest tests with coverage
+npm run test:integration  # Notifications and listings against the real RGW image (port 7480 free)
 
 # Code quality
 npm run format         # Prettier format
@@ -373,7 +378,7 @@ API routes are organized under `/api/*` and auto-loaded from `src/routes/api/`:
 - `/api/objects` - S3 object operations (upload, download, list, delete, tags, metadata)
 - `/api/settings` - Configuration management (S3, HuggingFace, proxy, concurrency, pagination)
 - `/api/disclaimer` - Application metadata
-- `/api/notifications` - Bucket notification management (webhooks via filesystem watching)
+- `/api/notifications` - Bucket notification rules (RGW's native notifications)
 - `/api/transfer` - Cross-storage transfer operations and SSE progress
 - `/api/local/*` - Local filesystem storage operations (list, upload, download, mkdir, delete)
 
@@ -417,7 +422,7 @@ Static files served from `frontend/dist/` via `@fastify/static` in production.
 - ✅ Use `logAccess(req)` specifically for HTTP access logs
 - ✅ Use HTTP status constants from `httpStatus.ts` instead of magic numbers
 - ✅ Apply validation schemas from `schemas/index.ts` to all POST/PUT endpoints
-- ✅ Sanitize filenames with `sanitizeFileName()` before using in headers
+- ✅ Build `Content-Disposition` headers with `attachmentDisposition()`
 - ✅ Use `TypedRequest<TParams, TQuery, TBody>` instead of type casting
 - ✅ Control concurrency with `p-limit(getMaxConcurrentTransfers())`
 - ✅ Support proxy configuration for enterprise environments
@@ -504,8 +509,7 @@ Key configuration for backend development (see [Configuration Reference](../docs
 
 **Notifications**:
 
-- `NOTIFICATION_STORE_PATH` (default: `/var/lib/ceph/radosgw/db/notifications.json`) - Path to JSON file storing notification configs
-- `BUCKET_DATA_PATH` (default: `/var/lib/ceph/radosgw/buckets`) - Path to Ceph POSIX backend bucket data directory
+- `NOTIFICATION_STORE_PATH` (default: `/var/lib/ceph/radosgw/db/notifications.json`) - Former notification file, only read to import it into RGW at startup
 
 **Routing**:
 
@@ -513,7 +517,7 @@ Key configuration for backend development (see [Configuration Reference](../docs
 
 **Proxy**: `HTTP_PROXY`, `HTTPS_PROXY` - Corporate proxy support
 
-**Development**: `PORT` (default: 8080 from code, 8888 in dev script, 5000 in container), `NODE_ENV` (default: production)
+**Development**: `PORT` (default: 5000 from code, 8888 in dev script, 5000 in container), `NODE_ENV` (default: production)
 
 ## Known Limitations
 

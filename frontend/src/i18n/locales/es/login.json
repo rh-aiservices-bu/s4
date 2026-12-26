@@ -14,10 +14,12 @@
     "passwordRequired": "La contraseña es obligatoria"
   },
   "errors": {
+    "notConfigured": "Este servidor no tiene configurado ningún inicio de sesión, así que nadie puede entrar. Su administrador debe definir UI_USERNAME y UI_PASSWORD, o desactivar la autenticación (Helm: auth.enabled=false).",
     "invalidCredentials": "Nombre de usuario o contraseña inválidos",
     "sessionExpired": "Su sesión ha expirado. Inicie sesión de nuevo.",
     "connectionError": "No se puede conectar al servidor",
-    "loginFailed": "Error de inicio de sesión. Inténtelo de nuevo."
+    "loginFailed": "Error de inicio de sesión. Inténtelo de nuevo.",
+    "tooManyAttempts": "Demasiados intentos de inicio de sesión. Espere un minuto y vuelva a intentarlo."
   },
   "brandAlt": "S4 - Super Simple Storage Service"
 }

@@ -1,5 +1,4 @@
-import apiClient, { getAuthToken } from '@app/utils/apiClient';
-import config from '@app/config';
+import apiClient from '@app/utils/apiClient';
 import { base64Encode } from '@app/utils/encoding';
 import { AxiosProgressEvent, AxiosRequestConfig } from 'axios';
 
@@ -43,6 +42,7 @@ interface LocalFile {
   size?: number;
   modified?: string;
   target?: string;
+  targetType?: 'file' | 'directory'; // What a link leads to, if that is within the location
 }
 
 /**
@@ -79,6 +79,7 @@ export interface FileEntry {
   size?: number;
   modified?: Date;
   target?: string; // Symlink target
+  isLink?: boolean; // A link to a folder, which has type 'directory'
 }
 
 /**
@@ -98,10 +99,16 @@ export interface TransferItem {
   type: 'file' | 'directory';
 }
 
+/** Links in the selected folders that are not copied, by reason */
+export type SkippedLinks = Partial<
+  Record<'folder' | 'broken' | 'loop' | 'outside' | 'unreadable' | 'unreadableFolders', number>
+>;
+
 /**
  * Conflict check response with new fields
  */
 export interface ConflictCheckResponse {
+  skippedLinks?: SkippedLinks;
   conflicts: string[];
   nonConflicting: string[]; // Changed to required
   warning?: {
@@ -168,6 +175,7 @@ export interface TransferHistoryJob {
     totalBytes: number;
     loadedBytes: number;
     percentage: number;
+    skippedFiles?: number;
   };
   createdAt: string;
   startedAt?: string;
@@ -211,6 +219,24 @@ export interface LocationsWithStatus {
 }
 
 /**
+ * A success status alone does not show that a file was stored: a request that reaches no
+ * API route can be answered with a web page, by S4 or by a proxy in front of it.
+ */
+function assertUploaded(confirmed: boolean): void {
+  if (!confirmed) {
+    throw new Error('Unexpected response from the server: the file may not have been stored');
+  }
+}
+
+/** The empty object that keeps an empty S3 folder in place */
+const FOLDER_MARKER = '.s3keep';
+
+const isFolderMarker = (object: { Key: string; Size?: number }) =>
+  object.Size === 0 && object.Key.split('/').pop() === FOLDER_MARKER;
+
+const isUnauthorized = (error: unknown) => (error as { response?: { status?: number } }).response?.status === 401;
+
+/**
  * Unified Storage Service
  *
  * Provides a consistent API for both S3 and local storage operations,
@@ -218,107 +244,115 @@ export interface LocationsWithStatus {
  */
 class StorageService {
   /**
-   * Cache for storage locations
-   * Indefinite cache since locations can't change without container restart
+   * Cache for storage locations, per source
+   * Indefinite cache since locations can't change without container restart. A failed load is not cached:
+   * the next call asks again
    */
-  private locationsCache: StorageLocation[] | null = null;
+  private s3Locations: StorageLocation[] | null = null;
+  private localLocations: StorageLocation[] | null = null;
+  // A request for the buckets that has just run out of time
+  private bucketsTimeout: Promise<never> | null = null;
+  // Counts the clearings of the cache
+  private generation = 0;
 
   /**
    * Get all storage locations (S3 + local)
    * Uses indefinite cache - locations only fetched once until manual refresh
-   * Gracefully handles failures - if one storage type fails, returns the other
-   * Returns status information to enable contextual error messages
+   * If one storage type fails, returns the other, with the reason in the status of the failed one.
+   * A list with a failed status is incomplete: a location that it lacks may well exist
    */
   async getLocations(): Promise<LocationsWithStatus> {
-    // Return cached locations if available
-    // When returning from cache, we don't have fresh status information
-    // but the presence of cache implies previous successful fetches
-    if (this.locationsCache !== null) {
-      return {
-        locations: this.locationsCache,
-        s3Status: { success: true },
-        localStatus: { success: true },
-      };
-    }
+    const [s3Result, localResult] = await Promise.allSettled([this.loadS3Locations(), this.loadLocalLocations()]);
 
-    // Fetch and cache locations
-    // Use allSettled to handle failures independently
-    const results = await Promise.allSettled([apiClient.get(`/buckets`), apiClient.get(`/local/locations`)]);
-
-    const [s3Result, localResult] = results;
-
-    // Process S3 locations (gracefully handle failure)
-    const s3Locations: StorageLocation[] =
-      s3Result.status === 'fulfilled'
-        ? s3Result.value.data.buckets.map((bucket: S3Bucket) => ({
-            id: bucket.Name,
-            name: bucket.Name,
-            type: 's3' as const,
-            available: true,
-            region: bucket.Region,
-          }))
-        : [];
-
-    // Log S3 errors but don't fail
     if (s3Result.status === 'rejected') {
       console.warn('S3 storage unavailable:', s3Result.reason?.message || s3Result.reason);
     }
-
-    // Process local locations (gracefully handle failure)
-    const localLocations: StorageLocation[] =
-      localResult.status === 'fulfilled'
-        ? localResult.value.data.locations.map((loc: LocalStorageLocationResponse) => ({
-            id: loc.id,
-            name: loc.name,
-            type: 'local' as const,
-            available: loc.available,
-            path: loc.path,
-          }))
-        : [];
-
-    // Log local storage errors but don't fail
     if (localResult.status === 'rejected') {
-      const error = localResult.reason;
-      console.warn('Local storage unavailable:', {
-        message: error?.message || 'Unknown error',
-        status: error?.response?.status,
-        statusText: error?.response?.statusText,
-        errorDetails: error?.response?.data,
-        url: error?.config?.url,
-      });
-
-      // Provide specific guidance based on error type
-      if (error?.response?.status === 404) {
-        console.warn('Local storage API endpoint not found. The backend may not have local storage enabled.');
-      } else if (error?.response?.status === 403 || error?.response?.status === 401) {
-        console.warn('Local storage API access denied. Check authentication/authorization configuration.');
-      } else if (error?.code === 'ERR_NETWORK' || error?.code === 'ECONNREFUSED') {
-        console.warn('Cannot connect to backend server. Check if backend is running.');
-      }
+      console.warn('Local storage unavailable:', localResult.reason?.message || localResult.reason);
     }
 
-    // If both failed, warn user
-    if (s3Locations.length === 0 && localLocations.length === 0) {
+    const statusOf = (result: PromiseSettledResult<StorageLocation[]>) =>
+      result.status === 'fulfilled'
+        ? { success: true }
+        : {
+            success: false,
+            error: result.reason?.response?.data?.message || result.reason?.message || String(result.reason),
+          };
+
+    if (s3Result.status === 'rejected' && localResult.status === 'rejected') {
       console.error('All storage sources failed to load');
-      // Return empty array instead of throwing - components will handle empty state
     }
 
-    // Cache the locations (but not status - status may change)
-    this.locationsCache = [...s3Locations, ...localLocations];
-
-    // Return locations with status information
     return {
-      locations: this.locationsCache,
-      s3Status: {
-        success: s3Result.status === 'fulfilled',
-        error: s3Result.status === 'rejected' ? s3Result.reason?.message || 'S3 connection failed' : undefined,
-      },
-      localStatus: {
-        success: localResult.status === 'fulfilled',
-        error:
-          localResult.status === 'rejected' ? localResult.reason?.message || 'Local storage unavailable' : undefined,
-      },
+      locations: [
+        ...(s3Result.status === 'fulfilled' ? s3Result.value : []),
+        ...(localResult.status === 'fulfilled' ? localResult.value : []),
+      ],
+      s3Status: statusOf(s3Result),
+      localStatus: statusOf(localResult),
     };
+  }
+
+  private async loadS3Locations(): Promise<StorageLocation[]> {
+    if (this.s3Locations) return this.s3Locations;
+    // The page asks again right after the route has: it must not wait the whole time limit a second time
+    if (this.bucketsTimeout) return this.bucketsTimeout;
+    const generation = this.generation;
+    let response;
+    try {
+      response = await apiClient.get(`/buckets`);
+    } catch (error) {
+      // An answer to a question asked before the cache was cleared says nothing about now: ask again.
+      // Not after a 401: it ends the session, which clears the cache, and asking again would never stop
+      if (generation !== this.generation && !isUnauthorized(error)) return this.loadS3Locations();
+      if ((error as { code?: string }).code === 'ECONNABORTED') {
+        const failed = Promise.reject(error);
+        failed.catch(() => undefined);
+        this.bucketsTimeout = failed;
+        window.setTimeout(() => {
+          if (this.bucketsTimeout === failed) this.bucketsTimeout = null;
+        }, 1000);
+      }
+      throw error;
+    }
+    if (generation !== this.generation) return this.loadS3Locations();
+    this.s3Locations = response.data.buckets.map((bucket: S3Bucket) => ({
+      id: bucket.Name,
+      name: bucket.Name,
+      type: 's3' as const,
+      available: true,
+      region: bucket.Region,
+    }));
+    return this.s3Locations!;
+  }
+
+  private async loadLocalLocations(): Promise<StorageLocation[]> {
+    if (this.localLocations) return this.localLocations;
+    const generation = this.generation;
+    let response;
+    try {
+      response = await apiClient.get(`/local/locations`);
+    } catch (error) {
+      if (generation !== this.generation && !isUnauthorized(error)) return this.loadLocalLocations();
+      throw error;
+    }
+    if (generation !== this.generation) return this.loadLocalLocations();
+    this.localLocations = response.data.locations.map((loc: LocalStorageLocationResponse) => ({
+      id: loc.id,
+      name: loc.name,
+      type: 'local' as const,
+      available: loc.available,
+      path: loc.path,
+    }));
+    return this.localLocations!;
+  }
+
+  /** Forget the cached locations, so that the next call asks the server */
+  clearLocations(): void {
+    this.generation += 1;
+    this.bucketsTimeout = null;
+    this.s3Locations = null;
+    this.localLocations = null;
   }
 
   /**
@@ -327,7 +361,7 @@ class StorageService {
    * Use this after bucket create/delete or when user manually refreshes
    */
   async refreshLocations(): Promise<StorageLocation[]> {
-    this.locationsCache = null;
+    this.clearLocations();
     const { locations } = await this.getLocations();
     return locations;
   }
@@ -364,6 +398,8 @@ class StorageService {
     // S3-specific pagination fields
     nextContinuationToken?: string | null;
     isTruncated?: boolean;
+    // S3 only: there is nothing under this path, so there is no such folder
+    isMissingFolder?: boolean;
   }> {
     const location = await this.getLocation(locationId);
 
@@ -383,7 +419,14 @@ class StorageService {
         });
 
         // Normalize both objects (files) and prefixes (folders)
-        const objectFiles = response.data.objects?.map(this.normalizeS3Object) || [];
+        // A folder's marker object (key "name/") is listed inside the folder. It is the folder itself:
+        // shown as a subfolder, its delete button would delete the folder the user is in
+        // The empty ".s3keep" that keeps an empty folder in place is not shown either. One with content is a
+        // file like any other
+        const objects = response.data.objects?.filter(
+          (o: S3Object) => !(path.endsWith('/') && o.Key === path) && !isFolderMarker(o),
+        );
+        const objectFiles = objects?.map(this.normalizeS3Object) || [];
         const prefixDirs = response.data.prefixes?.map(this.normalizeS3Prefix) || [];
 
         return {
@@ -391,6 +434,14 @@ class StorageService {
           totalCount: prefixDirs.length + objectFiles.length,
           nextContinuationToken: response.data.nextContinuationToken || null,
           isTruncated: response.data.isTruncated || false,
+          // An empty folder holds at least its marker, which the raw answer still has
+          isMissingFolder:
+            !!path &&
+            !options?.q &&
+            !options?.continuationToken &&
+            !response.data.isTruncated &&
+            !response.data.objects?.length &&
+            !response.data.prefixes?.length,
         };
       } else {
         // Local storage uses limit + offset pagination
@@ -425,6 +476,7 @@ class StorageService {
     file: File,
     options?: {
       onProgress?: (percentCompleted: number) => void;
+      signal?: AbortSignal;
     },
   ): Promise<void> {
     const location = await this.getLocation(locationId);
@@ -436,6 +488,7 @@ class StorageService {
         headers: {
           'Content-Type': 'multipart/form-data',
         },
+        signal: options?.signal,
       };
 
       // Add progress tracking if callback provided
@@ -451,38 +504,18 @@ class StorageService {
       if (location.type === 's3') {
         // S3 requires encoded path to match backend route: /objects/upload/:bucketName/:encodedKey
         const encodedPath = base64Encode(path);
-        await apiClient.post(`/objects/upload/${locationId}/${encodedPath}`, formData, axiosConfig);
+        const response = await apiClient.post(`/objects/upload/${locationId}/${encodedPath}`, formData, axiosConfig);
+        assertUploaded(typeof response.data?.message === 'string');
       } else {
         // Local storage requires base64-encoded paths
         const encodedPath = base64Encode(path);
-        await apiClient.post(`/local/files/${locationId}/${encodedPath}`, formData, axiosConfig);
+        const response = await apiClient.post(`/local/files/${locationId}/${encodedPath}`, formData, axiosConfig);
+        assertUploaded(response.data?.uploaded === true);
       }
     } catch (error) {
       console.error(`Failed to upload file to ${locationId}/${path}:`, error);
       throw error;
     }
-  }
-
-  /**
-   * Download file
-   * Uses full URL and includes auth token as query parameter for browser redirect
-   */
-  async downloadFile(locationId: string, path: string): Promise<void> {
-    const location = await this.getLocation(locationId);
-
-    const relativePath =
-      location.type === 's3'
-        ? `/objects/download/${locationId}/${base64Encode(path)}`
-        : `/local/download/${locationId}/${base64Encode(path)}`;
-
-    // Build full URL with optional auth token for direct browser download
-    const token = getAuthToken();
-    const url = token
-      ? `${config.backend_api_url}${relativePath}?token=${encodeURIComponent(token)}`
-      : `${config.backend_api_url}${relativePath}`;
-
-    // Trigger browser download
-    window.location.href = url;
   }
 
   /**
@@ -514,19 +547,18 @@ class StorageService {
 
     try {
       if (location.type === 's3') {
-        // S3 folders are virtual - create a .s3keep marker file
-        // This approach works reliably across all S3-compatible systems
-        const formData = new FormData();
-        const emptyFile = new File([''], '.s3keep');
-        formData.append('file', emptyFile);
-        const encodedKey = base64Encode(`${path}/.s3keep`);
-        await apiClient.post(`/objects/upload/${locationId}/${encodedKey}`, formData, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-        });
+        // S3 folders are virtual: the server creates a marker object in it, and refuses when the
+        // folder exists
+        const response = await apiClient.post(`/objects/folder/${locationId}/${base64Encode(path)}`);
+        assertUploaded(typeof response.data?.message === 'string');
       } else {
-        // Local storage requires base64-encoded paths
-        const encodedPath = base64Encode(path);
-        await apiClient.post(`/local/directories/${locationId}/${encodedPath}`);
+        // The server creates one level at a time: it refuses a folder whose parent is missing
+        const parts = path.split('/').filter(Boolean);
+        for (let depth = 1; depth <= parts.length; depth++) {
+          const url = `/local/directories/${locationId}/${base64Encode(parts.slice(0, depth).join('/'))}`;
+          // The parents exist: only the folder itself must be new
+          await apiClient.post(depth === parts.length ? `${url}?exclusive=true` : url);
+        }
       }
     } catch (error) {
       console.error(`Failed to create directory ${locationId}/${path}:`, error);
@@ -590,9 +622,11 @@ class StorageService {
   /**
    * Cancel transfer
    */
-  async cancelTransfer(jobId: string): Promise<void> {
+  async cancelTransfer(jobId: string): Promise<{ cancelled: boolean }> {
     try {
-      await apiClient.delete(`/transfer/${jobId}`);
+      const response = await apiClient.delete(`/transfer/${jobId}`);
+      // false for a job that had ended already, or that the server does not have
+      return { cancelled: response?.data?.cancelled !== false };
     } catch (error) {
       console.error(`Failed to cancel transfer ${jobId}:`, error);
       throw error;
@@ -629,11 +663,13 @@ class StorageService {
    * Helper: Get single location by ID
    */
   private async getLocation(locationId: string): Promise<StorageLocation> {
-    const { locations } = await this.getLocations();
+    const { locations, s3Status, localStatus } = await this.getLocations();
     const location = locations.find((loc) => loc.id === locationId);
 
     if (!location) {
-      throw new Error(`Location not found: ${locationId}`);
+      // With a source that failed, it cannot be said that there is no such location
+      const failure = s3Status.error ?? localStatus.error;
+      throw new Error(failure ?? `Location not found: ${locationId}`);
     }
 
     return location;
@@ -680,10 +716,12 @@ class StorageService {
     return {
       name: file.name,
       path: file.path,
-      type: file.type,
+      // A link to a folder is opened, transferred and deleted like a folder
+      type: file.targetType === 'directory' ? 'directory' : file.type,
       size: file.size,
       modified: file.modified ? new Date(file.modified) : undefined,
       target: file.target,
+      ...(file.type === 'symlink' && file.targetType === 'directory' && { isLink: true }),
     };
   }
 }

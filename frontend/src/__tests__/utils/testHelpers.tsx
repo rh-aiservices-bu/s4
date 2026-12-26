@@ -103,7 +103,6 @@ export function createMockStorageService() {
     getLocations: jest.fn(),
     listFiles: jest.fn(),
     uploadFile: jest.fn(),
-    downloadFile: jest.fn(),
     deleteFile: jest.fn(),
     createDirectory: jest.fn(),
     checkConflicts: jest.fn(),

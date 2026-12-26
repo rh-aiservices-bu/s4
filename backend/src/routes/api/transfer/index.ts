@@ -1,4 +1,5 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { setStreamCorsHeaders } from '../../../config/cors';
 import { pipeline } from 'stream/promises';
 import { Transform, Readable } from 'stream';
 import { promises as fs } from 'fs';
@@ -6,14 +7,22 @@ import path from 'path';
 import {
   GetObjectCommand,
   HeadObjectCommand,
-  DeleteObjectCommand,
   PutObjectCommand,
   ListObjectsV2Command,
   S3ServiceException,
 } from '@aws-sdk/client-s3';
 import { Upload } from '@aws-sdk/lib-storage';
 import { getS3Config } from '../../../utils/config';
-import { validatePath } from '../../../utils/localStorage';
+import { CopyNotes, keptHeaders, newCopyNotes, readTags, writeTags } from '../../../utils/s3Copy';
+import {
+  assertNoParentOfLink,
+  assertNotBrokenLink,
+  createParentDirectories,
+  entryAsWritten,
+  validateDestinationPath,
+  validateEntryPath,
+  validatePath,
+} from '../../../utils/localStorage';
 import {
   transferQueue,
   TransferFileJob,
@@ -27,7 +36,15 @@ import {
   toHistoryRecord,
   TransferHistoryRecord,
 } from '../../../utils/transferHistoryStore';
-import { uploadWithCleanup } from '../../../utils/streamHelpers';
+import { uploadWithCleanup, multipartSettings } from '../../../utils/streamHelpers';
+import { abortableParts } from '../../../utils/cancellableUpload';
+import {
+  invalidBucketNameError,
+  isInvalidBucketSegment,
+  isInvalidNameError,
+  isInvalidObjectName,
+  relativeNameError,
+} from '../../../utils/objectNames';
 import { authenticateUser, authorizeLocation } from '../../../plugins/auth';
 import { auditLog } from '../../../utils/auditLog';
 import { checkRateLimit, getRateLimitResetTime } from '../../../utils/rateLimit';
@@ -37,12 +54,24 @@ import {
   listLocalDirectoryRecursive,
   FileInfo,
   DirectoryListing,
+  SkippedLinkReason,
 } from '../../../utils/directoryListing';
+import {
+  destroyOnAbort,
+  recordS3Write,
+  removeWritten,
+  assertReplaceable,
+  s3ObjectExists,
+  s3ObjectState,
+  writeLocalFile,
+} from '../../../utils/transferWrites';
 import { sanitizeError, sanitizeErrorForLogging } from '../../../utils/errorLogging';
 import { formatBytes } from '../../../utils/formatting';
 import { transferRequestSchema, conflictCheckRequestSchema } from '../../../schemas';
 import { HttpStatus } from '../../../utils/httpStatus';
 import { createLogger } from '../../../utils/logger';
+import { explainLongName } from '../../../utils/longName';
+import { asConfigured } from '../../../utils/locationPaths';
 
 // Module-level logger for helper functions outside route context
 const logger = createLogger(undefined, '[Transfer]');
@@ -119,6 +148,8 @@ interface ConflictCheckResponse {
     totalSize: number;
     message: string;
   };
+  /** Links and unreadable subfolders in the selected folders that will not be copied */
+  skippedLinks?: SkippedLinks;
 }
 
 /**
@@ -127,6 +158,23 @@ interface ConflictCheckResponse {
  */
 const LARGE_FOLDER_FILE_THRESHOLD = 1000; // Number of files
 const LARGE_FOLDER_SIZE_THRESHOLD = 10 * 1024 * 1024 * 1024; // 10GB in bytes
+
+/** How many links of the selected folders are not copied, by reason, and how many subfolders */
+type SkippedLinks = Partial<Record<SkippedLinkReason | 'unreadableFolders', number>>;
+
+const skippedLinksOf = (skippedLinks: SkippedLinks) =>
+  Object.keys(skippedLinks).length > 0 ? { skippedLinks } : undefined;
+
+/** Errors that are about the request, and the status each is answered with */
+const REFUSALS: Record<string, { status: number; error: string }> = {
+  BadRequestError: { status: HttpStatus.BAD_REQUEST, error: 'Bad Request' },
+  SecurityError: { status: HttpStatus.FORBIDDEN, error: 'Forbidden' },
+  PermissionError: { status: HttpStatus.FORBIDDEN, error: 'Permission Denied' },
+  NotFoundError: { status: HttpStatus.NOT_FOUND, error: 'Not Found' },
+  ConflictError: { status: HttpStatus.CONFLICT, error: 'Conflict' },
+};
+
+const refusal = (name: keyof typeof REFUSALS, message: string): Error => Object.assign(new Error(message), { name });
 
 /**
  * Parse transfer path format: "type:locationId/path"
@@ -158,64 +206,43 @@ function parseTransferPath(transferPath: string): [string, string, string] {
  */
 
 /**
- * Ensures a directory exists, creating it and all parent directories if needed
- * Handles EEXIST gracefully (already exists)
- *
- * @param dirPath - Absolute path to directory
+ * What is at the given location. 'unknown' if it cannot be told, which counts as not existing for
+ * conflict resolution, but never as free for cleanup
  */
-async function ensureDirectoryExists(dirPath: string): Promise<void> {
-  try {
-    await fs.mkdir(dirPath, { recursive: true });
-  } catch (error: any) {
-    // EEXIST is fine - directory already exists
-    if (error.code !== 'EEXIST') {
-      throw new Error(`Failed to create directory ${dirPath}: ${error.message}`);
-    }
-  }
-}
-
-/**
- * Check if a file exists at the given location
- */
-async function checkExists(type: string, locationId: string, filePath: string): Promise<boolean> {
+async function checkDestination(type: string, locationId: string, filePath: string) {
   try {
     if (type === 'local') {
-      const absolutePath = await validatePath(locationId, filePath);
-      await fs.access(absolutePath);
-      return true;
+      // Any entry takes the name, also a link that leads nowhere
+      await fs.lstat(await validateEntryPath(locationId, filePath));
+      return 'exists';
     } else if (type === 's3') {
-      const { s3Client } = getS3Config();
-      const command = new HeadObjectCommand({
-        Bucket: locationId,
-        Key: filePath,
-      });
-
-      await transferQueue.getMetadataLimiter()(() => s3Client.send(command));
-      return true;
+      return await transferQueue.getMetadataLimiter()(() => s3ObjectState(locationId, filePath));
     }
-    return false;
+    return 'unknown';
   } catch {
-    return false;
+    return 'unknown';
   }
 }
 
 /**
  * Find a non-conflicting filename by appending -1, -2, etc.
  */
-async function findNonConflictingName(type: string, locationId: string, filePath: string): Promise<string> {
+async function findNonConflictingName(type: string, locationId: string, filePath: string) {
   const dir = path.dirname(filePath);
   const ext = path.extname(filePath);
   const baseName = path.basename(filePath, ext);
 
   let counter = 1;
   let testPath = filePath;
+  let state = await checkDestination(type, locationId, testPath);
 
-  while (await checkExists(type, locationId, testPath)) {
+  while (state === 'exists') {
     testPath = path.join(dir, `${baseName}-${counter}${ext}`);
     counter++;
+    state = await checkDestination(type, locationId, testPath);
   }
 
-  return testPath;
+  return { path: testPath, state };
 }
 
 /**
@@ -298,11 +325,13 @@ async function retryNetworkOperation<T>(
   throw new Error('Unexpected retry loop exit');
 }
 
+/** An empty .s3keep object, which S3 needs to keep a folder that has nothing in it */
+const isFolderMarker = (key: string, size: number | undefined): boolean => path.basename(key) === '.s3keep' && !size;
+
 /**
  * Transfer S3 → Local
  *
- * Note: .s3keep marker files are skipped during S3→Local transfers.
- * Empty directories are created naturally on the local filesystem via mkdir -p.
+ * Note: an empty .s3keep marker becomes its folder, not a file. One with content is a file like any other.
  */
 async function transferS3ToLocal(
   bucket: string,
@@ -313,30 +342,18 @@ async function transferS3ToLocal(
   onProgress: (loaded: number) => void,
   abortSignal: AbortSignal,
 ): Promise<void> {
-  // Skip .s3keep marker files - local filesystem supports empty directories natively
-  if (path.basename(key) === '.s3keep') {
-    // Mark as completed with zero size - no actual transfer needed
-    fileJob.size = 0;
-    onProgress(0);
-    return;
-  }
-
   // Memory profiling: Start of S3→Local transfer
   const fileName = path.basename(key);
   logMemory(`[S3→Local] Start: ${fileName}`);
 
   const { s3Client } = getS3Config();
 
-  // Get base path and construct full destination path
-  const basePath = await validatePath(locationId, '');
-  const fullDestPath = path.join(basePath, destPath);
-
   // Create parent directory structure BEFORE validatePath
-  const destDir = path.dirname(fullDestPath);
-  await ensureDirectoryExists(destDir);
+  await createParentDirectories(locationId, destPath);
 
   // NOW validate the full path (parent exists, so validation succeeds)
-  const absolutePath = await validatePath(locationId, destPath);
+  const absolutePath = await validateDestinationPath(locationId, destPath);
+  await assertReplaceable(absolutePath);
 
   let response;
   try {
@@ -361,6 +378,13 @@ async function transferS3ToLocal(
 
   // Get file size from response
   fileJob.size = response.ContentLength || 0;
+
+  // The folder that the marker stands for was made above
+  if (isFolderMarker(key, fileJob.size)) {
+    (response.Body as Readable).destroy?.();
+    onProgress(0);
+    return;
+  }
 
   // Memory profiling: Metadata received
   const sizeInMB = (fileJob.size / (1024 * 1024)).toFixed(2);
@@ -389,30 +413,20 @@ async function transferS3ToLocal(
     },
   });
 
-  // Add abort handling to both streams
-  if (abortSignal) {
-    const abortHandler = () => {
-      const abortError = new Error('Transfer cancelled');
-      // Destroy both the source stream and transform stream
-      // JUSTIFICATION: AWS SDK types `response.Body` as their internal Readable type,
-      // but runtime object is Node.js Readable with destroy() method. SDK types don't
-      // expose destroy() despite actual runtime support. Runtime type check ensures safety.
-      if (response.Body && typeof (response.Body as any).destroy === 'function') {
-        (response.Body as any).destroy(abortError);
-      }
-      progressTransform.destroy(abortError);
-    };
-    abortSignal.addEventListener('abort', abortHandler);
-    progressTransform.on('close', () => {
-      abortSignal.removeEventListener('abort', abortHandler);
-    });
-  }
-
   // Memory profiling: Before pipeline
   logMemory(`[S3→Local] Before pipeline: ${fileName}`);
 
   const { createWriteStream } = await import('fs');
-  await pipeline(response.Body as Readable, progressTransform, createWriteStream(absolutePath));
+  const destination = `local:${locationId}/${destPath}`;
+  await writeLocalFile(fileJob, destination, absolutePath, abortSignal, async (tempPath) => {
+    const release = destroyOnAbort(abortSignal, response.Body, progressTransform);
+    try {
+      await pipeline(response.Body as Readable, progressTransform, createWriteStream(tempPath));
+    } finally {
+      release();
+    }
+    // The body is not left open when the file cannot be written at all
+  }).finally(() => (response.Body as Readable).destroy?.());
 
   // Memory profiling: Transfer complete
   logMemory(`[S3→Local] Complete: ${fileName}`);
@@ -428,14 +442,16 @@ async function transferLocalToS3(
   key: string,
   fileJob: TransferFileJob,
   onProgress: (loaded: number) => void,
+  abortSignal: AbortSignal,
+  knownReplaced?: boolean,
 ): Promise<void> {
   const { s3Client } = getS3Config();
 
   // NOTE: S3 doesn't need directory creation - object keys preserve structure
   // The key itself can contain '/' characters which act as virtual directories
 
-  // Check if this is a .s3keep marker file
-  if (fileJob.isMarker || path.basename(key) === '.s3keep') {
+  // A marker for an empty folder. A .s3keep file of the source is uploaded like any other
+  if (fileJob.isMarker) {
     // Create empty .s3keep marker in S3
     const command = new PutObjectCommand({
       Bucket: bucket,
@@ -444,7 +460,10 @@ async function transferLocalToS3(
       ContentLength: 0,
     });
 
-    await s3Client.send(command);
+    const replaced = knownReplaced ?? (await s3ObjectExists(bucket, key));
+    abortSignal.throwIfAborted();
+    const { ETag } = await s3Client.send(command);
+    await recordS3Write(fileJob, bucket, key, replaced, ETag);
     fileJob.size = 0;
     onProgress(0);
     return;
@@ -465,11 +484,14 @@ async function transferLocalToS3(
   // Memory profiling: File size obtained
   logMemory(`[Local→S3] File size: ${fileName} (${sizeInMB} MB)`);
 
+  const replaced = knownReplaced ?? (await s3ObjectExists(bucket, key));
+
   const { createReadStream } = await import('fs');
+  abortSignal.throwIfAborted();
   const fileStream = createReadStream(absolutePath);
 
   const upload = new Upload({
-    client: s3Client,
+    client: abortableParts(s3Client, abortSignal),
     params: { Bucket: bucket, Key: key, Body: fileStream },
   });
 
@@ -488,8 +510,16 @@ async function transferLocalToS3(
   // Memory profiling: Before upload
   logMemory(`[Local→S3] Before upload: ${fileName}`);
 
-  // Use uploadWithCleanup to ensure event listeners are removed
-  await uploadWithCleanup(upload, throttledProgress);
+  // Use uploadWithCleanup to ensure event listeners are removed. A cancel destroys the source
+  // rather than the upload, so that the upload only fails if nothing was stored
+  const release = destroyOnAbort(abortSignal, fileStream);
+  let etag: string | undefined;
+  try {
+    etag = await uploadWithCleanup(upload, throttledProgress);
+  } finally {
+    release();
+  }
+  await recordS3Write(fileJob, bucket, key, replaced, etag);
 
   // Ensure 100% progress is reported at completion
   if (fileJob.size > lastReported) {
@@ -518,20 +548,27 @@ async function transferLocalToLocal(
 
   const sourceAbsolute = await validatePath(sourceLoc, sourcePath);
 
-  // Get base path and construct full destination path
-  const destBasePath = await validatePath(destLoc, '');
-  const fullDestPath = path.join(destBasePath, destPath);
-
   // Create parent directory structure BEFORE validatePath
-  const destDir = path.dirname(fullDestPath);
-  await ensureDirectoryExists(destDir);
+  await createParentDirectories(destLoc, destPath);
 
   // NOW validate the full path (parent exists, so validation succeeds)
-  const destAbsolute = await validatePath(destLoc, destPath);
+  const destAbsolute = await validateDestinationPath(destLoc, destPath);
 
   // Get file size
   const stats = await fs.stat(sourceAbsolute);
   fileJob.size = stats.size;
+
+  // A file that is its own source stays as it is: rewriting it would turn a link into a copy
+  // Inode numbers can be too large to be told apart as JavaScript numbers
+  const [from, to] = await Promise.all(
+    [entryAsWritten(sourceLoc, sourcePath), destAbsolute].map((entry) =>
+      fs.lstat(entry, { bigint: true }).catch((): undefined => undefined),
+    ),
+  );
+  if (from && to && from.ino === to.ino && from.dev === to.dev) {
+    onProgress(fileJob.size);
+    return;
+  }
 
   // Memory profiling: File size obtained
   const sizeInMB = (fileJob.size / (1024 * 1024)).toFixed(2);
@@ -564,25 +601,18 @@ async function transferLocalToLocal(
   logMemory(`[Local→Local] Before pipeline: ${fileName}`);
 
   const { createReadStream, createWriteStream } = await import('fs');
-  const readStream = createReadStream(sourceAbsolute);
-  const writeStream = createWriteStream(destAbsolute);
-
-  // Add abort handling to all streams
-  if (abortSignal) {
-    const abortHandler = () => {
-      const abortError = new Error('Transfer cancelled');
-      // Destroy all streams in the pipeline
-      readStream.destroy(abortError);
-      progressTransform.destroy(abortError);
-      writeStream.destroy(abortError);
-    };
-    abortSignal.addEventListener('abort', abortHandler);
-    progressTransform.on('close', () => {
-      abortSignal.removeEventListener('abort', abortHandler);
-    });
-  }
-
-  await pipeline(readStream, progressTransform, writeStream);
+  await writeLocalFile(fileJob, `local:${destLoc}/${destPath}`, destAbsolute, abortSignal, async (tempPath) => {
+    // A stream destroyed while its file is being opened creates the file after it was removed
+    abortSignal.throwIfAborted();
+    const readStream = createReadStream(sourceAbsolute);
+    const writeStream = createWriteStream(tempPath);
+    const release = destroyOnAbort(abortSignal, readStream, progressTransform, writeStream);
+    try {
+      await pipeline(readStream, progressTransform, writeStream);
+    } finally {
+      release();
+    }
+  });
 
   // Memory profiling: Transfer complete
   logMemory(`[Local→Local] Complete: ${fileName}`);
@@ -602,6 +632,8 @@ async function transferS3ToS3(
   fileJob: TransferFileJob,
   onProgress: (loaded: number) => void,
   abortSignal: AbortSignal,
+  notes: CopyNotes,
+  knownReplaced?: boolean,
 ): Promise<void> {
   // Memory profiling: Start of S3→S3 transfer
   const fileName = path.basename(sourceKey);
@@ -623,6 +655,8 @@ async function transferS3ToS3(
   // Memory profiling: File size obtained
   const sizeInMB = (fileJob.size / (1024 * 1024)).toFixed(2);
   logMemory(`[S3→S3] File size: ${fileName} (${sizeInMB} MB)`);
+
+  const replaced = knownReplaced ?? (await s3ObjectExists(destBucket, destKey));
 
   // Stream from source bucket via GetObject (with retry + abort support)
   let response;
@@ -647,10 +681,26 @@ async function transferS3ToS3(
   // Memory profiling: Before upload
   logMemory(`[S3→S3] Before upload: ${fileName}`);
 
+  // Before anything is written: the source may change, and may be the destination itself
+  const tags = await readTags(sourceBucket, sourceKey, response, notes, abortSignal).catch((error) => {
+    (response.Body as Readable).destroy?.();
+    throw error;
+  });
+  if (abortSignal.aborted) {
+    (response.Body as Readable).destroy?.();
+    abortSignal.throwIfAborted();
+  }
+
   // Upload to destination bucket using stream-through pattern
   const upload = new Upload({
-    client: s3Client,
-    params: { Bucket: destBucket, Key: destKey, Body: response.Body as Readable },
+    client: abortableParts(s3Client, abortSignal),
+    params: {
+      Bucket: destBucket,
+      Key: destKey,
+      Body: response.Body as Readable,
+      ...keptHeaders(response, notes, sourceKey),
+    },
+    ...multipartSettings(fileJob.size),
   });
 
   // Throttled progress tracking to prevent memory leaks
@@ -664,7 +714,17 @@ async function transferS3ToS3(
     }
   };
 
-  await uploadWithCleanup(upload, throttledProgress);
+  const release = destroyOnAbort(abortSignal, response.Body);
+  let etag: string | undefined;
+  try {
+    etag = await uploadWithCleanup(upload, throttledProgress);
+  } finally {
+    release();
+    // Not read to its end when the upload failed
+    (response.Body as Readable).destroy?.();
+  }
+  await recordS3Write(fileJob, destBucket, destKey, replaced, etag);
+  await writeTags(destBucket, destKey, tags, notes, abortSignal);
 
   // Ensure 100% progress is reported at completion
   if (fileJob.size > lastReported) {
@@ -685,6 +745,7 @@ async function executeTransfer(
   conflictResolution: string,
   onProgress: (loaded: number) => void,
   abortSignal: AbortSignal,
+  notes: CopyNotes,
 ): Promise<void> {
   // Parse source and destination paths
   const [sourceType, sourceLoc, sourcePath] = parseTransferPath(fileJob.sourcePath);
@@ -692,26 +753,51 @@ async function executeTransfer(
 
   // Handle conflict resolution
   let finalDestPath = destPath;
-  if (conflictResolution === 'skip') {
-    const exists = await checkExists(destType, destLoc, destPath);
-    if (exists) {
+  // Whether something has the final name, if conflict resolution has looked it up already
+  let replaced: boolean | undefined;
+  // A marker never replaces anything, and needs no second name: what has its name keeps the folder
+  if (conflictResolution === 'skip' || fileJob.isMarker || isFolderMarker(sourcePath, fileJob.size)) {
+    const state = await checkDestination(destType, destLoc, destPath);
+    if (state === 'exists') {
       // Skip this file - mark as completed
+      fileJob.skipped = true;
       fileJob.size = 0;
       return;
     }
+    replaced = state !== 'free';
   } else if (conflictResolution === 'rename') {
-    finalDestPath = await findNonConflictingName(destType, destLoc, destPath);
+    const found = await findNonConflictingName(destType, destLoc, destPath);
+    finalDestPath = found.path;
+    replaced = found.state !== 'free';
+  }
+
+  // An empty folder: there is no file at the source to read
+  if (fileJob.isMarker && destType === 'local') {
+    await createParentDirectories(destLoc, finalDestPath);
+    fileJob.size = 0;
+    onProgress(0);
+    return;
   }
 
   // Execute transfer based on source/destination types
   if (sourceType === 's3' && destType === 'local') {
     await transferS3ToLocal(sourceLoc, sourcePath, destLoc, finalDestPath, fileJob, onProgress, abortSignal);
-  } else if (sourceType === 'local' && destType === 's3') {
-    await transferLocalToS3(sourceLoc, sourcePath, destLoc, finalDestPath, fileJob, onProgress);
+  } else if (destType === 's3' && (sourceType === 'local' || fileJob.isMarker)) {
+    await transferLocalToS3(sourceLoc, sourcePath, destLoc, finalDestPath, fileJob, onProgress, abortSignal, replaced);
   } else if (sourceType === 'local' && destType === 'local') {
     await transferLocalToLocal(sourceLoc, sourcePath, destLoc, finalDestPath, fileJob, onProgress, abortSignal);
   } else if (sourceType === 's3' && destType === 's3') {
-    await transferS3ToS3(sourceLoc, sourcePath, destLoc, finalDestPath, fileJob, onProgress, abortSignal);
+    await transferS3ToS3(
+      sourceLoc,
+      sourcePath,
+      destLoc,
+      finalDestPath,
+      fileJob,
+      onProgress,
+      abortSignal,
+      notes,
+      replaced,
+    );
   } else {
     throw new Error(`Unsupported transfer combination: ${sourceType} → ${destType}`);
   }
@@ -725,6 +811,7 @@ async function executeTransfer(
  * @param source - Source location configuration
  * @param destination - Destination location configuration (for .s3keep marker detection)
  * @param logger - Fastify logger for warnings
+ * @param skippedLinks - Counts the links in folders that are not copied, by reason
  * @returns Array of FileInfo objects with paths and sizes
  */
 async function expandItemsToFiles(
@@ -732,11 +819,20 @@ async function expandItemsToFiles(
   source: TransferRequest['source'],
   destination: TransferRequest['destination'],
   logger: any,
+  skippedLinks: SkippedLinks = {},
 ): Promise<FileInfo[]> {
   const allFiles: FileInfo[] = [];
 
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
+
+    // Checked before the parts are joined, which would lose a ".." that follows a link
+    for (const side of [source, destination]) {
+      const written = [side.path, item.path].filter(Boolean).join('/');
+      if (side.type === 'local' && written.split('/').includes('..')) {
+        await assertNoParentOfLink(side.locationId, written);
+      }
+    }
 
     if (item.type === 'file') {
       // Individual file - get size upfront for accurate progress tracking
@@ -761,6 +857,9 @@ async function expandItemsToFiles(
 
           size = response.ContentLength || 0;
         } catch (error: any) {
+          if (isInvalidNameError(error)) {
+            throw error;
+          }
           if (error instanceof S3ServiceException) {
             const statusCode = error.$metadata?.httpStatusCode || 500;
             if (error.name === 'NotFound' || error.name === 'NoSuchKey' || statusCode === 404) {
@@ -779,23 +878,30 @@ async function expandItemsToFiles(
       } else {
         // Local storage
         const fullPath = await validatePath(source.locationId, path.join(source.path, item.path));
+        await assertNotBrokenLink(fullPath, item.path);
 
         try {
           const stats = await fs.stat(fullPath);
 
           if (!stats.isFile()) {
-            throw new Error(`Path is not a file: ${item.path}`);
+            throw refusal('BadRequestError', `Path is not a file: ${item.path}`);
           }
           size = stats.size;
         } catch (error: any) {
           if (error.code === 'ENOENT') {
-            throw new Error(`File not found in local storage: ${item.path}`);
+            throw refusal('NotFoundError', `File not found in local storage: ${item.path}`);
           }
           if (error.code === 'EACCES' || error.code === 'EPERM') {
-            throw new Error(`Permission denied accessing file: ${item.path}`);
+            throw refusal('PermissionError', `Permission denied accessing file: ${item.path}`);
           }
           if (error.code === 'EISDIR') {
-            throw new Error(`Path is a directory, not a file: ${item.path}`);
+            throw refusal('BadRequestError', `Path is a directory, not a file: ${item.path}`);
+          }
+          if (error.name in REFUSALS) {
+            throw error;
+          }
+          if (error.code === 'ENOTDIR') {
+            throw refusal('NotFoundError', `File not found in local storage: ${item.path}`);
           }
           throw new Error(`Filesystem error accessing ${item.path}: ${error.message}`);
         }
@@ -819,6 +925,9 @@ async function expandItemsToFiles(
             transferQueue.getMetadataLimiter(),
           );
         } catch (error: any) {
+          if (isInvalidNameError(error)) {
+            throw error;
+          }
           if (error instanceof S3ServiceException) {
             const statusCode = error.$metadata?.httpStatusCode || 500;
             if (error.name === 'NoSuchBucket') {
@@ -837,6 +946,9 @@ async function expandItemsToFiles(
         // Remove any trailing slashes before adding one to avoid double slashes
         const normalizedSourcePath = source.path?.replace(/\/+$/, '') || '';
         const sourcePrefix = normalizedSourcePath ? `${normalizedSourcePath}/` : '';
+        dirListing.emptyDirectories = dirListing.emptyDirectories.map((folder) =>
+          folder.substring(sourcePrefix.length),
+        );
         dirListing.files = dirListing.files.map((f) => {
           if (sourcePrefix && !f.path.startsWith(sourcePrefix)) {
             throw new Error(`Unexpected S3 path format: "${f.path}" doesn't start with prefix "${sourcePrefix}"`);
@@ -850,18 +962,22 @@ async function expandItemsToFiles(
         // Local storage - use OS-specific separators (handled by path.join)
         const relativePath = path.join(source.path, item.path);
 
+        // Listing follows a link given as the folder, so check where it leads first
+        await assertNotBrokenLink(await validatePath(source.locationId, relativePath), item.path);
+
         try {
           const basePath = await validatePath(source.locationId, '');
-          dirListing = await listLocalDirectoryRecursive(basePath, relativePath);
+          dirListing = await listLocalDirectoryRecursive(basePath, relativePath, { followFileLinks: true });
         } catch (error: any) {
-          if (error.code === 'ENOENT') {
-            throw new Error(`Directory not found in local storage: ${item.path}`);
+          // The listing puts what went wrong into its message
+          if (error.message?.startsWith('Directory not found')) {
+            throw refusal('NotFoundError', `Directory not found in local storage: ${item.path}`);
           }
-          if (error.code === 'EACCES' || error.code === 'EPERM') {
-            throw new Error(`Permission denied accessing directory: ${item.path}`);
+          if (error.message?.startsWith('Permission denied')) {
+            throw refusal('PermissionError', `Permission denied accessing directory: ${item.path}`);
           }
-          if (error.code === 'ENOTDIR') {
-            throw new Error(`Path is not a directory: ${item.path}`);
+          if (error.message?.includes('ENOTDIR')) {
+            throw refusal('BadRequestError', `Path is not a directory: ${item.path}`);
           }
           throw new Error(`Filesystem error listing directory ${item.path}: ${error.message}`);
         }
@@ -880,23 +996,30 @@ async function expandItemsToFiles(
           };
         });
 
-        // If destination is S3, add .s3keep markers for empty directories
-        if (destination.type === 's3') {
-          for (const emptyDir of dirListing.emptyDirectories) {
-            // Adjust path to be relative to source.path
-            if (sourcePrefix && !emptyDir.startsWith(sourcePrefix)) {
-              throw new Error(
-                `Unexpected empty dir path format: "${emptyDir}" doesn't start with prefix "${sourcePrefix}"`,
-              );
-            }
-            const relativeEmptyDir = sourcePrefix ? emptyDir.substring(sourcePrefix.length) : emptyDir;
-
-            allFiles.push({
-              path: `${relativeEmptyDir}/.s3keep`,
-              size: 0,
-              isMarker: true,
-            });
+        // Relative to source.path, like the files
+        // In local storage a folder whose links are all left out is not made: with nothing else to copy, the
+        // answer says why
+        if (destination.type === 'local') {
+          const linkOnly = new Set(dirListing.linkOnlyDirectories);
+          dirListing.emptyDirectories = dirListing.emptyDirectories.filter((dir) => !linkOnly.has(dir));
+        }
+        dirListing.emptyDirectories = dirListing.emptyDirectories.map((emptyDir) => {
+          if (sourcePrefix && !emptyDir.startsWith(sourcePrefix)) {
+            throw new Error(
+              `Unexpected empty dir path format: "${emptyDir}" doesn't start with prefix "${sourcePrefix}"`,
+            );
           }
+          return emptyDir.substring(sourcePrefix.length);
+        });
+
+        for (const [reason, count] of Object.entries(dirListing.skippedLinks ?? {})) {
+          if (count > 0) {
+            skippedLinks[reason as SkippedLinkReason] = (skippedLinks[reason as SkippedLinkReason] ?? 0) + count;
+          }
+        }
+
+        if (dirListing.unreadableFolders) {
+          skippedLinks.unreadableFolders = (skippedLinks.unreadableFolders ?? 0) + dirListing.unreadableFolders;
         }
 
         // Log warning about skipped symlinks if any
@@ -913,6 +1036,10 @@ async function expandItemsToFiles(
 
       // Add all files from directory
       allFiles.push(...dirListing.files);
+      // A marker stands for each empty folder: a .s3keep object in a bucket, the folder itself in local storage
+      for (const emptyDir of dirListing.emptyDirectories) {
+        allFiles.push({ path: path.posix.join(emptyDir, '.s3keep'), size: 0, isMarker: true });
+      }
     }
   }
 
@@ -920,16 +1047,61 @@ async function expandItemsToFiles(
 }
 
 /**
- * Lists all files at the destination path
- * Used for conflict detection
+ * Which of the source files already have something at their place in a local destination. Each folder
+ * is read the way the transfer would reach it, so also through a link to a folder
+ */
+async function findLocalConflicts(
+  destination: ConflictCheckRequest['destination'],
+  sourcePaths: string[],
+): Promise<string[]> {
+  const folders = new Map<string, Promise<Set<string>>>();
+  const namesIn = async (folder: string): Promise<Set<string>> => {
+    try {
+      const entries = await fs.readdir(await validatePath(destination.locationId, folder), { withFileTypes: true });
+      return new Set(entries.filter((entry) => !entry.isDirectory()).map((entry) => entry.name));
+    } catch (error: any) {
+      // Not there yet, or a place that the transfer will refuse: nothing to overwrite
+      if (
+        ['SecurityError', 'NotFoundError'].includes(error.name) ||
+        ['ENOENT', 'ENOTDIR', 'ELOOP'].includes(error.code)
+      ) {
+        return new Set();
+      }
+      throw error;
+    }
+  };
+
+  // Refuses a destination outside the location
+  await validatePath(destination.locationId, destination.path);
+
+  const found: string[] = [];
+  for (const sourcePath of sourcePaths) {
+    const target = path.join(destination.path, sourcePath);
+    const folder = path.dirname(target);
+    if (!folders.has(folder)) {
+      folders.set(folder, namesIn(folder));
+    }
+    if ((await folders.get(folder))!.has(path.basename(target))) {
+      found.push(sourcePath);
+    }
+  }
+  return found;
+}
+
+/**
+ * Lists the files at the destination path that conflict detection compares with
  *
  * @param destination - Destination location configuration
+ * @param sourcePaths - Files that are about to be transferred, relative to the source path
  * @returns Array of file paths (relative to destination.path)
  */
-async function listDestinationFiles(destination: ConflictCheckRequest['destination']): Promise<string[]> {
+async function listDestinationFiles(
+  destination: ConflictCheckRequest['destination'],
+  sourcePaths: string[],
+): Promise<string[]> {
   const { s3Client } = getS3Config();
 
-  let files: string[] = [];
+  const files: string[] = [];
 
   if (destination.type === 's3') {
     // List all objects at destination path
@@ -960,62 +1132,10 @@ async function listDestinationFiles(destination: ConflictCheckRequest['destinati
     } while (continuationToken);
   } else {
     // Local or PVC storage
-    const fullPath = await validatePath(destination.locationId, destination.path);
-
-    // Check if destination directory exists
-    try {
-      const stats = await fs.stat(fullPath);
-
-      if (!stats.isDirectory()) {
-        // Destination is a file, not a directory - no conflicts
-        return [];
-      }
-    } catch (error: any) {
-      if (error.code === 'ENOENT') {
-        // Destination doesn't exist - no conflicts
-        return [];
-      }
-      throw error;
-    }
-
-    // List all files recursively
-    const basePath = await validatePath(destination.locationId, '');
-    const listing = await listLocalDirectoryRecursive(basePath, destination.path);
-
-    files = listing.files.map((f) => f.path);
-
-    // Remove source.path prefix to get relative paths
-    const prefix = destination.path ? `${destination.path}/` : '';
-    if (prefix) {
-      files = files.map((f) => (f.startsWith(prefix) ? f.substring(prefix.length) : f));
-    }
+    return findLocalConflicts(destination, sourcePaths);
   }
 
   return files;
-}
-
-/**
- * Delete a file from S3 or local storage
- */
-async function deleteFile(type: string, locationId: string, filePath: string): Promise<void> {
-  if (type === 's3') {
-    const { s3Client } = getS3Config();
-    const command = new DeleteObjectCommand({
-      Bucket: locationId,
-      Key: filePath,
-    });
-    await s3Client.send(command);
-  } else if (type === 'local') {
-    try {
-      const absolutePath = await validatePath(locationId, filePath);
-      await fs.unlink(absolutePath);
-    } catch (error: any) {
-      // Ignore if file doesn't exist or already deleted
-      if (error.code !== 'ENOENT') {
-        throw error;
-      }
-    }
-  }
 }
 
 /**
@@ -1142,7 +1262,8 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       }
 
       // Expand items (files and directories) to flat file list with sizes
-      const allFilesWithSizes = await expandItemsToFiles(items, source, destination, fastify.log);
+      const skippedLinks: SkippedLinks = {};
+      const allFilesWithSizes = await expandItemsToFiles(items, source, destination, fastify.log, skippedLinks);
 
       // 🔐 SECURITY: Validate that no paths attempt directory traversal
       for (const fileInfo of allFilesWithSizes) {
@@ -1161,6 +1282,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         return reply.code(HttpStatus.BAD_REQUEST).send({
           error: 'Bad Request',
           message: 'Selected items contain no files to transfer',
+          ...skippedLinksOf(skippedLinks),
         });
       }
 
@@ -1172,14 +1294,44 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         isMarker: fileInfo.isMarker, // Propagate marker flag for .s3keep files
       }));
 
+      if (destination.type === 's3' && isInvalidBucketSegment(destination.locationId)) {
+        throw invalidBucketNameError();
+      }
+
+      // Checked on the final paths: joining can reduce "a/.." to "."
+      const isInvalid = (type: string, transferPath: string) =>
+        type === 's3' && isInvalidObjectName(parseTransferPath(transferPath)[2]);
+      if (
+        transferJobs.some(
+          (job) => isInvalid(source.type, job.sourcePath) || isInvalid(destination.type, job.destinationPath),
+        )
+      ) {
+        throw relativeNameError();
+      }
+
       // Queue job
+      const notes = newCopyNotes();
       const jobId = transferQueue.queueJob(
         'cross-storage',
         transferJobs,
         async (fileJob, onProgress, abortSignal) => {
-          await executeTransfer(fileJob, source, destination, conflictResolution, onProgress, abortSignal);
+          await executeTransfer(fileJob, source, destination, conflictResolution, onProgress, abortSignal, notes).catch(
+            explainLongName(fileJob.destinationPath),
+          );
         },
-        { userId: request.user?.id },
+        {
+          userId: request.user?.id,
+          // For the transfer history. A single item is named, several by the folder that they are in
+          sourceType: source.type,
+          source: source.locationId,
+          sourcePath: [source.path, items.length === 1 ? items[0].path : '']
+            .map((part) => part.replace(/\/+$/, ''))
+            .filter(Boolean)
+            .join('/'),
+          destinationType: destination.type,
+          destination: destination.locationId,
+          path: destination.path,
+        },
       );
 
       return reply.code(HttpStatus.OK).send({
@@ -1187,10 +1339,15 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         sseUrl: `/transfer/progress/${jobId}`,
         fileCount: transferJobs.length,
         totalSize: allFilesWithSizes.reduce((sum, f) => sum + f.size, 0),
+        ...skippedLinksOf(skippedLinks),
       });
     } catch (error: any) {
       fastify.log.error(sanitizeErrorForLogging(error));
-      return reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send({ error: error.message || 'Transfer failed' });
+      if (isInvalidNameError(error)) {
+        return reply.code(HttpStatus.BAD_REQUEST).send({ error: error.name, message: error.message });
+      }
+      const message = asConfigured(error.message || 'Transfer failed');
+      return reply.code(REFUSALS[error.name]?.status ?? HttpStatus.INTERNAL_SERVER_ERROR).send({ error: message });
     }
   });
 
@@ -1210,9 +1367,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
   fastify.get<{ Params: { jobId: string } }>('/progress/:jobId', (request, reply) => {
     const { jobId } = request.params;
 
-    // Set CORS headers for EventSource
-    reply.raw.setHeader('Access-Control-Allow-Origin', '*');
-    reply.raw.setHeader('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept');
+    setStreamCorsHeaders(reply);
 
     // Set SSE headers
     reply.raw.setHeader('Content-Type', 'text/event-stream');
@@ -1242,6 +1397,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         total: f.size,
         status: f.status,
         error: f.error,
+        skipped: f.skipped,
       })),
     });
 
@@ -1273,6 +1429,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
             total: f.size,
             status: f.status,
             error: f.error,
+            skipped: f.skipped,
           })),
         });
 
@@ -1462,7 +1619,12 @@ export default async (fastify: FastifyInstance): Promise<void> => {
           loaded: f.loaded,
           status: f.status,
           error: f.error,
+          // What a cleanup does with what this job wrote; absent if it wrote nothing
+          writtenPath: f.written?.path,
+          cleanup: f.written && (f.written.replaced ? 'keep' : 'delete'),
         })),
+        // false while a cancelled job can still write
+        stopped: job.status === 'cancelled' ? transferQueue.isStopped(jobId) : undefined,
         createdAt: job.createdAt,
         startedAt: job.startedAt,
         completedAt: job.completedAt,
@@ -1483,7 +1645,9 @@ export default async (fastify: FastifyInstance): Promise<void> => {
 
     try {
       const cancelled = transferQueue.cancelJob(jobId);
-      return reply.code(HttpStatus.OK).send({ cancelled });
+      // Waits, so that what the job has written is known when this answers
+      const stopped = cancelled ? await transferQueue.waitForInFlight(jobId) : undefined;
+      return reply.code(HttpStatus.OK).send({ cancelled, stopped });
     } catch (error: any) {
       fastify.log.error(sanitizeErrorForLogging(error));
       return reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send({ error: error.message || 'Cancel failed' });
@@ -1492,7 +1656,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
 
   /**
    * POST /:jobId/cleanup
-   * Delete all files from a cancelled job
+   * Delete the files a cancelled job added. Files it replaced, and files changed since, are kept
    */
   fastify.post<{ Params: { jobId: string } }>('/:jobId/cleanup', async (request, reply) => {
     const { jobId } = request.params;
@@ -1510,29 +1674,48 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         });
       }
 
-      // Delete all files from this job (both completed and partial)
+      if (!(await transferQueue.waitForInFlight(jobId))) {
+        return reply.code(HttpStatus.CONFLICT).send({
+          error: 'JobStillStopping',
+          message: 'Transfers of this job are still stopping, try again later',
+        });
+      }
+
+      let filesDeleted = 0;
+      let filesKept = 0;
       const errors: string[] = [];
       for (const file of job.files) {
+        const { written } = file;
+        if (!written) {
+          continue;
+        }
+        if (written.replaced) {
+          filesKept++;
+          continue;
+        }
+        // Taken before the first await: a second call must not delete or count it again
+        file.written = undefined;
         try {
-          const [type, locationId, filePath] = parseTransferPath(file.destinationPath);
-          await deleteFile(type, locationId, filePath);
+          const result = await removeWritten(written);
+          if (result === 'deleted') filesDeleted++;
+          if (result === 'changed') filesKept++;
         } catch (error: any) {
-          fastify.log.error(sanitizeErrorForLogging(error), `Failed to delete file ${file.destinationPath}:`);
-          errors.push(`${file.destinationPath}: ${error.message}`);
+          file.written = written;
+          fastify.log.error(sanitizeErrorForLogging(error), `Failed to delete file ${written.path}:`);
+          errors.push(`${written.path}: ${error.message}`);
         }
       }
 
       if (errors.length > 0) {
         return reply.code(HttpStatus.MULTI_STATUS).send({
           message: 'Cleanup completed with errors',
+          filesDeleted,
+          filesKept,
           errors,
         });
       }
 
-      return reply.code(HttpStatus.OK).send({
-        message: 'All files cleaned up successfully',
-        filesDeleted: job.files.length,
-      });
+      return reply.code(HttpStatus.OK).send({ message: 'Cleanup completed', filesDeleted, filesKept });
     } catch (error: any) {
       fastify.log.error(sanitizeErrorForLogging(error));
       return reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send({ error: error.message || 'Cleanup failed' });
@@ -1563,10 +1746,14 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         }
 
         // Expand items to full file list with sizes
-        const sourceFiles = await expandItemsToFiles(items, source, destination, fastify.log);
+        const skippedLinks: SkippedLinks = {};
+        const sourceFiles = await expandItemsToFiles(items, source, destination, fastify.log, skippedLinks);
 
         // List destination files
-        const destFiles = await listDestinationFiles(destination);
+        const destFiles = await listDestinationFiles(
+          destination,
+          sourceFiles.map((f) => f.path),
+        );
 
         // Create set for O(1) lookup
         const destFileSet = new Set(destFiles);
@@ -1577,7 +1764,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
 
         for (const sourceFile of sourceFiles) {
           // Skip .s3keep markers from conflict detection
-          if (sourceFile.path.endsWith('.s3keep')) {
+          if (sourceFile.isMarker || isFolderMarker(sourceFile.path, sourceFile.size)) {
             continue;
           }
 
@@ -1610,14 +1797,19 @@ export default async (fastify: FastifyInstance): Promise<void> => {
           conflicts,
           nonConflicting,
           warning,
+          ...skippedLinksOf(skippedLinks),
         };
 
         return reply.code(HttpStatus.OK).send(response);
       } catch (error: any) {
         fastify.log.error(sanitizeErrorForLogging(error));
-        return reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send({
-          error: 'Internal Server Error',
-          message: error.message,
+        if (isInvalidNameError(error)) {
+          return reply.code(HttpStatus.BAD_REQUEST).send({ error: error.name, message: error.message });
+        }
+        const refused = REFUSALS[error.name];
+        return reply.code(refused?.status ?? HttpStatus.INTERNAL_SERVER_ERROR).send({
+          error: refused?.error ?? 'Internal Server Error',
+          message: asConfigured(error.message),
         });
       }
     },

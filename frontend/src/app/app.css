@@ -207,8 +207,21 @@ body,
   width: var(--s4-form-width-half);
 }
 
+/* On phones a quarter or half of the screen is too narrow to read a value */
+@media (max-width: 48rem) {
+  .form-settings,
+  .form-settings-long {
+    width: 100%;
+  }
+}
+
+/* As wide as the longest translation needs */
 .form-settings-submit {
-  width: var(--s4-form-input-width);
+  align-self: flex-start;
+  justify-self: start;
+  min-width: var(--s4-form-input-width);
+  max-width: 100%;
+  white-space: normal;
 }
 
 .form-settings-slider {
@@ -415,8 +428,45 @@ body,
 }
 
 /* Page size selector */
-.page-size-select {
-  width: 80px;
+.pf-v6-c-form-control.page-size-select {
+  /* Room for the longest choice, such as "100 per page" in any language, beside the arrow */
+  width: auto;
+  min-width: 6.5rem;
+}
+.pf-v6-c-form-control.page-size-select > select {
+  field-sizing: content;
+  min-width: 6.5rem;
+}
+
+/* ===== LONG TEXT ===== */
+
+/* Names without a place to break them must not push the size, date and buttons out of view. The doubled
+   classes outweigh PatternFly's own rules, whose style sheets load after this one */
+.pf-v6-c-table__td.s4-wrap-anywhere,
+.pf-v6-c-card__title .pf-v6-c-card__title-text,
+.pf-v6-c-card .pf-v6-c-card__body,
+.pf-v6-c-breadcrumb .pf-v6-c-breadcrumb__item,
+.pf-v6-c-modal-box .pf-v6-c-modal-box__title-text,
+.pf-v6-c-modal-box .pf-v6-c-modal-box__body,
+.pf-v6-c-alert .pf-v6-c-alert__title,
+.pf-v6-c-alert .pf-v6-c-alert__description {
+  overflow-wrap: anywhere;
+}
+
+/* Breaking anywhere lets a table squeeze a name into a few characters per line: the column keeps this much */
+.pf-v6-c-table__th.s4-name-column {
+  min-width: 9rem;
+}
+
+.s4-wrap-anywhere .pf-v6-c-button.pf-m-link,
+.pf-v6-c-button.s4-mobile-card-title-button,
+.pf-v6-c-button.breadcrumb-button,
+.pf-v6-c-modal-box .pf-v6-c-modal-box__title-text,
+.pf-v6-c-table thead.pf-v6-c-table__thead th,
+.pf-v6-c-table thead.pf-v6-c-table__thead .pf-v6-c-table__text {
+  overflow: visible;
+  white-space: normal;
+  text-align: start;
 }
 
 /* ===== ACCESSIBILITY ===== */
@@ -491,6 +541,13 @@ tr:focus-visible {
   .pf-v6-c-modal-box__footer .pf-v6-c-button {
     width: 100%;
     margin: 0 !important;
+  }
+}
+
+/* The file list: with a readable name column, the date would push its buttons out of view */
+@media (max-width: 991px) {
+  .s4-hide-below-lg {
+    display: none !important;
   }
 }
 
@@ -597,4 +654,55 @@ tr:focus-visible {
 .pf-v6-c-login__main-body .pf-v6-c-helper-text__item-text {
   font-size: var(--pf-t--global--font--size--lg) !important;
   color: red;
+}
+
+/* ===== TOASTS AND DIALOGS ===== */
+
+/* At the top, toasts would lie over the "X" of a dialog. While one is open they stack up from the bottom,
+   low enough to leave it free; the rest is reached by scrolling. */
+body.pf-v6-c-backdrop__open .pf-v6-c-alert-group.pf-m-toast {
+  inset-block-start: auto;
+  inset-block-end: var(--pf-t--global--spacer--md);
+  max-block-size: 30vh;
+  overflow-y: auto;
+}
+
+/* On a narrow screen the toasts are as wide as a dialog, and would lie over its buttons at the bottom. So the
+   dialog gets the room above them; its own body scrolls. */
+@media (max-width: 75rem) {
+  body.pf-v6-c-backdrop__open:has(.pf-v6-c-alert-group.pf-m-toast .pf-v6-c-alert) .pf-v6-c-backdrop {
+    padding-block-end: calc(30vh + var(--pf-t--global--spacer--md));
+  }
+}
+
+/* A name beside several buttons would be left a few characters wide: the buttons go below it */
+.s4-mobile-card .pf-v6-c-card__header {
+  flex-wrap: wrap;
+  row-gap: var(--pf-t--global--spacer--sm);
+}
+
+.s4-mobile-card .pf-v6-c-card__header-main {
+  flex: 1 1 11rem;
+  min-width: 0;
+}
+
+.s4-mobile-card .pf-v6-c-card__actions {
+  margin-block: 0;
+  margin-inline-start: auto;
+}
+
+/* Long button labels leave the file name no room on a narrow screen: it has a line of its own there */
+.pf-v6-c-file-upload .pf-v6-c-input-group {
+  flex-wrap: wrap;
+}
+
+.pf-v6-c-file-upload .pf-v6-c-input-group__item.pf-m-fill {
+  flex: 1 1 10rem;
+}
+
+/* Japanese, Chinese and Korean text may break after every character, which leaves a narrow column's header with one
+   or two on each line: a header's word stays whole and its column wide enough for it */
+.pf-v6-c-table thead.pf-v6-c-table__thead th,
+.pf-v6-c-table thead.pf-v6-c-table__thead .pf-v6-c-table__text {
+  word-break: keep-all;
 }

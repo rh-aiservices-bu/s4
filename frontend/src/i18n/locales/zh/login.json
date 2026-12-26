@@ -14,10 +14,12 @@
     "passwordRequired": "密码为必填项"
   },
   "errors": {
+    "notConfigured": "此服务器未配置登录，因此任何人都无法登录。管理员需要设置 UI_USERNAME 和 UI_PASSWORD，或关闭身份验证（Helm：auth.enabled=false）。",
     "invalidCredentials": "用户名或密码无效",
     "sessionExpired": "您的会话已过期。请重新登录。",
     "connectionError": "无法连接到服务器",
-    "loginFailed": "登录失败。请重试。"
+    "loginFailed": "登录失败。请重试。",
+    "tooManyAttempts": "登录尝试次数过多。请等待一分钟后重试。"
   },
   "brandAlt": "S4 - 超级简易存储服务"
 }

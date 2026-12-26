@@ -121,15 +121,23 @@ S4 uses Base64 encoding for object keys and file paths in URLs to handle special
 
 ### Encoding Format
 
-**URL-safe Base64**:
+Use **URL-safe Base64** of the UTF-8 name: `-` and `_` instead of `+` and `/`, without padding. It works for every name.
+
+```bash
+# The base64 command wraps long output, so the newlines are removed along with the padding
+encoded=$(printf '%s' "$name" | base64 | tr '+/' '-_' | tr -d '=\n')
+```
 
 ```javascript
-// Encode
-const encoded = btoa(str).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+// Node.js
+const encoded = Buffer.from(name, 'utf8').toString('base64url');
 
-// Decode
-const decoded = atob(encoded.replace(/-/g, '+').replace(/_/g, '/'));
+// Browser (btoa alone fails on, or garbles, non-Latin names)
+const bytes = String.fromCharCode(...new TextEncoder().encode(name));
+const encoded = btoa(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
 ```
+
+Standard Base64 is accepted too, but send `/` as `%2F`: a raw `/` splits the path. The `/api/objects` routes answer such a request with `404`. (The `/api/local` routes do accept it.)
 
 **Example**:
 
@@ -256,7 +264,7 @@ eventSource.onerror = () => {
 | 400  | Bad Request           | Invalid request parameters               |
 | 401  | Unauthorized          | Authentication required or invalid token |
 | 403  | Forbidden             | Insufficient permissions                 |
-| 404  | Not Found             | Resource not found                       |
+| 404  | Not Found             | Resource or API address not found        |
 | 409  | Conflict              | Resource already exists                  |
 | 413  | Payload Too Large     | File exceeds size limit                  |
 | 429  | Too Many Requests     | Rate limit exceeded                      |
@@ -280,10 +288,10 @@ When rate limited, response includes `retryAfter`:
 - **Login**: 5 attempts per minute
 - **SSE ticket generation**: 20 requests per minute
 - **Object contains search**: 5 requests per minute
-- **Local file uploads**: 20 requests per minute
+- **Local file uploads**: 1000 requests per minute (the web page waits and continues by itself)
 - **HuggingFace import**: 5 requests per minute
 
-Rate limits are hardcoded and stored in-memory. Exceeded limits return HTTP 429 with `retryAfter` timestamp. See [Configuration Reference](../deployment/configuration.md#rate-limiting) for customization.
+Rate limits are hardcoded and stored in-memory. Exceeded limits return HTTP 429 with `retryAfter`, the number of seconds to wait. See [Configuration Reference](../deployment/configuration.md#rate-limiting) for customization.
 
 ## API Endpoints
 
@@ -308,6 +316,7 @@ Rate limits are hardcoded and stored in-memory. Exceeded limits return HTTP 429 
 - [Objects API](objects.md)
   - `GET /objects/:bucketName` - List objects
   - `POST /objects/upload/:bucketName/:encodedKey` - Upload object
+  - `POST /objects/folder/:bucketName/:encodedKey` - Create folder
   - `GET /objects/download/:bucketName/:encodedKey` - Download object
   - `DELETE /objects/:bucketName/:encodedKey` - Delete object
   - `GET /objects/view/:bucketName/:encodedKey` - View object metadata
@@ -317,9 +326,9 @@ Rate limits are hardcoded and stored in-memory. Exceeded limits return HTTP 429 
 ### Notifications
 
 - [Notifications API](notifications.md)
-  - `GET /notifications/:bucketName` - Get bucket notification configurations
-  - `PUT /notifications/:bucketName` - Set bucket notification configurations
-  - `DELETE /notifications/:bucketName/:notificationId` - Remove a notification
+  - `GET /notifications/:bucketName` - Get the notification rules of a bucket
+  - `PUT /notifications/:bucketName` - Replace the editable rules of a bucket
+  - `DELETE /notifications/:bucketName/:notificationId` - Remove a rule
   - `POST /notifications/test-endpoint` - Test a webhook endpoint
 
 ### Transfers
@@ -327,8 +336,8 @@ Rate limits are hardcoded and stored in-memory. Exceeded limits return HTTP 429 
 - [Transfer API](transfer.md)
   - `POST /transfer` - Create transfer job
   - `GET /transfer/progress/:jobId` - Transfer progress (SSE)
-  - `POST /transfer/cancel/:jobId` - Cancel transfer
-  - `POST /transfer/cleanup/:jobId` - Clean up transfer
+  - `DELETE /transfer/:jobId` - Cancel transfer
+  - `POST /transfer/:jobId/cleanup` - Delete the files a cancelled transfer added
   - `POST /transfer/check-conflicts` - Check for conflicts
 
 ### Settings
@@ -337,10 +346,10 @@ Rate limits are hardcoded and stored in-memory. Exceeded limits return HTTP 429 
   - `GET /settings/s3` - Get S3 settings
   - `PUT /settings/s3` - Update S3 settings
   - `POST /settings/test-s3` - Test S3 connection
-  - `GET /settings/huggingface` - Get HuggingFace token
+  - `GET /settings/huggingface` - Check whether a HuggingFace token is saved (token not returned)
   - `PUT /settings/huggingface` - Update HuggingFace token
   - `POST /settings/test-huggingface` - Test HuggingFace connection
-  - `GET /settings/proxy` - Get proxy settings
+  - `GET /settings/proxy` - Get proxy settings (credentials masked)
   - `PUT /settings/proxy` - Update proxy settings
   - `POST /settings/test-proxy` - Test proxy connection
   - `GET /settings/max-concurrent-transfers` - Get concurrency limit
@@ -355,11 +364,11 @@ Rate limits are hardcoded and stored in-memory. Exceeded limits return HTTP 429 
 - [Local Storage API](local.md)
   - `GET /local/locations` - List storage locations
   - `GET /local/files/:locationId/*` - List files
-  - `POST /local/upload/:locationId/*` - Upload file
+  - `POST /local/files/:locationId/*` - Upload file
   - `GET /local/download/:locationId/*` - Download file
-  - `DELETE /local/:locationId/*` - Delete file/directory
+  - `DELETE /local/files/:locationId/*` - Delete file/directory
   - `GET /local/view/:locationId/*` - View file metadata
-  - `POST /local/create-directory/:locationId/*` - Create directory
+  - `POST /local/directories/:locationId/*` - Create directory
 
 ## Code Examples
 
@@ -367,16 +376,9 @@ See [API Examples](examples.md) for complete workflow examples using curl and aw
 
 ## CORS
 
-**Development Origins** (default):
-
-- `http://localhost:5000`
-- `http://localhost:8888`
-- `http://localhost:9000`
-- `http://127.0.0.1:5000`
-- `http://127.0.0.1:8888`
-- `http://127.0.0.1:9000`
-
-**Production**: Override via `ALLOWED_ORIGINS` environment variable (comma-separated).
+By default the origin of every request is allowed. Set `ALLOWED_ORIGINS` (comma-separated, for example
+`https://app.example.com`) to allow only those origins, see
+[CORS configuration](../deployment/configuration.md#cors-configuration).
 
 **Credentials**: CORS configured with `credentials: true` for cookie support.
 

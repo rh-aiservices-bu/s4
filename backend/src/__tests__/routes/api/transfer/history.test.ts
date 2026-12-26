@@ -121,7 +121,7 @@ describe('transfer history routes', () => {
     mockQueue.getJob.mockReturnValue(undefined);
     mockGetTransferJob.mockResolvedValue(undefined);
 
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const Fastify = require('fastify');
     fastify = Fastify();
     await fastify.register(transferRoutes);

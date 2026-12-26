@@ -1,4 +1,32 @@
 {
+  "storageStatus": {
+    "notConfigured": {
+      "title": "未配置存储",
+      "message": "请配置 S3 连接设置和/或 LOCAL_STORAGE_PATHS 以启用存储"
+    },
+    "s3Failed": {
+      "title": "S3 连接失败",
+      "message": "请配置 S3 设置以启用存储"
+    },
+    "noBuckets": {
+      "title": "没有可用的存储桶",
+      "message": "请先创建 S3 存储桶"
+    },
+    "allUnavailable": {
+      "title": "所有存储位置均不可用",
+      "message": "请检查 S3 连接设置和本地存储路径"
+    },
+    "loadFailed": {
+      "title": "加载存储位置出错",
+      "message": "无法加载存储位置"
+    },
+    "incomplete": {
+      "title": "无法加载存储位置",
+      "s3": "S3 存储桶：{{reason}}",
+      "local": "本地存储：{{reason}}",
+      "retry": "重试"
+    }
+  },
   "app_title": "S4",
   "app_header": {
     "powered_by": "技术支持",
@@ -25,7 +53,7 @@
     "storageBrowser": "存储浏览器",
     "storageManagement": "存储管理",
     "storageTools": "存储工具",
-    "transfers": "Transfers"
+    "transfers": "传输"
   },
   "common": {
     "actions": {
@@ -117,7 +145,7 @@
   },
   "disclaimer": {
     "title": "免责声明",
-    "message": "本应用程序基于 MIT 许可证以「原样」提供，不附带任何形式的担保。",
+    "message": "本应用程序基于 Apache 2.0 许可证以「原样」提供，不附带任何形式的担保。",
     "licenseLink": "许可证文件",
     "moreDetails": "更多详情请参阅{link}",
     "accept": "接受"
@@ -129,5 +157,26 @@
   "auth": {
     "logOut": "退出登录",
     "logIn": "登录"
+  },
+  "appFrame": {
+    "read": "已读",
+    "mainNavigation": "主导航",
+    "loggedOut": "已退出登录",
+    "loggedOutMessage": "您已成功退出登录。",
+    "noStorage": "没有可用的存储",
+    "noStorageMessage": "请创建存储桶以开始使用",
+    "notifications": "通知",
+    "unread": "条未读",
+    "closeNotifications": "关闭通知",
+    "notificationActions": "通知 {{number}} 的操作",
+    "help": "帮助",
+    "masthead": "页眉",
+    "alertLabel": "{{variant}}提醒：",
+    "closeAlert": "关闭提醒：{{title}}"
+  },
+  "serverUnreachable": {
+    "title": "无法连接到服务器",
+    "message": "无法确定是否需要登录。请检查网络连接；S4 可能仍在启动中。",
+    "retry": "重试"
   }
 }

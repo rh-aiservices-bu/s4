@@ -166,6 +166,11 @@ const resources = {
   },
 };
 
+// So that a screen reader reads the page as the language it is in
+i18n.on('languageChanged', (language) => {
+  document.documentElement.lang = language;
+});
+
 i18n
   .use(LanguageDetector)
   .use(initReactI18next)

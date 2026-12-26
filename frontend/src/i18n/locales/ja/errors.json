@@ -7,7 +7,8 @@
   "network": {
     "title": "ネットワークエラー",
     "message": "サーバーに接続できません",
-    "checkConnection": "インターネット接続を確認してもう一度お試しください"
+    "checkConnection": "インターネット接続を確認してもう一度お試しください",
+    "noAnswer": "サーバーが {{seconds}} 秒以内に応答しませんでした。"
   },
   "notFound": {
     "title": "404 ページが見つかりません",
@@ -24,6 +25,7 @@
     "message": "このリソースにアクセスする権限がありません"
   },
   "validation": {
+    "invalidObjectName": "「.」と「..」は名前として使用できません。",
     "title": "入力エラー",
     "invalidInput": "入力内容を確認してもう一度お試しください"
   },
@@ -52,5 +54,35 @@
     "title": "レート制限超過",
     "message": "リクエストが多すぎます。しばらくしてからもう一度お試しください。",
     "retryAfter": "{{seconds}} 秒後に再試行してください"
+  },
+  "server": {
+    "SignatureDoesNotMatch": {
+      "title": "S3 シークレットキーが正しくありません",
+      "message": "S3 サーバーが署名を拒否しました。設定でシークレットアクセスキーを確認してください。"
+    },
+    "InvalidAccessKeyId": {
+      "title": "不明な S3 アクセスキー",
+      "message": "S3 サーバーはこのアクセスキーを認識しません。設定を確認してください。"
+    },
+    "NoSuchKey": {
+      "title": "ファイルが見つかりません",
+      "message": "このファイルはもう存在しません。削除されたか名前が変更された可能性があります。一覧を更新してください。"
+    },
+    "ConnectionTimeout": {
+      "title": "応答がありません",
+      "message": "サーバーが 15 秒以内に応答しませんでした。アドレスとネットワークを確認してください。"
+    },
+    "ProxyAuthenticationFailed": {
+      "title": "プロキシ認証に失敗しました",
+      "message": "プロキシがユーザー名またはパスワードを拒否しました (407)。"
+    },
+    "ProxyNotSet": {
+      "title": "テストする対象がありません",
+      "message": "この種類の URL に対するプロキシが指定されていません。テスト URL に対応する HTTP または HTTPS プロキシを入力してください。"
+    },
+    "ReadOnlyLocation": {
+      "title": "読み取り専用の場所",
+      "message": "このストレージの場所は読み取り専用です。追加、変更、削除はできません。"
+    }
   }
 }

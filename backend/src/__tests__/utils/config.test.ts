@@ -1,3 +1,4 @@
+import { inspect } from 'util';
 import {
   getLocalStoragePaths,
   getMaxFileSizeGB,
@@ -15,6 +16,7 @@ import {
   updateProxyConfig,
   updateMaxConcurrentTransfers,
   isMd5Available,
+  isLocalRgwEndpoint,
 } from '../../utils/config';
 
 describe('Configuration', () => {
@@ -208,6 +210,71 @@ describe('Configuration', () => {
     });
   });
 
+  describe('SNS client', () => {
+    const settingsOf = async () => {
+      const { snsClient, s3Client } = getS3Config();
+      return {
+        endpoint: await snsClient.config.endpoint(),
+        region: await snsClient.config.region(),
+        credentials: await snsClient.config.credentials(),
+        sharesHandler: snsClient.config.requestHandler === s3Client.config.requestHandler,
+      };
+    };
+
+    it('should follow updateS3Config', async () => {
+      updateS3Config('snsKey', 'snsSecret', 'eu-west-1', 'http://sns.example.com:9000', '');
+
+      expect(await settingsOf()).toMatchObject({
+        endpoint: { hostname: 'sns.example.com', port: 9000 },
+        region: 'eu-west-1',
+        credentials: { accessKeyId: 'snsKey', secretAccessKey: 'snsSecret' },
+        sharesHandler: true,
+      });
+    });
+
+    it('should be rebuilt with the S3 client when the proxy changes', async () => {
+      const before = getS3Config().snsClient;
+
+      updateProxyConfig('', '');
+
+      expect(getS3Config().snsClient).not.toBe(before);
+      expect((await settingsOf()).sharesHandler).toBe(true);
+    });
+  });
+
+  describe('isLocalRgwEndpoint', () => {
+    it.each([
+      'http://localhost:7480',
+      'http://localhost:7480/',
+      'HTTP://LocalHost:7480',
+      'http://127.0.0.1:7480',
+      'http://127.8.9.10:7480',
+      'http://[::1]:7480',
+    ])('should accept %s', (url) => {
+      expect(isLocalRgwEndpoint(url)).toBe(true);
+    });
+
+    it.each([
+      'https://localhost:7480',
+      'http://localhost',
+      'http://localhost:9000',
+      'http://s4:7480',
+      'http://s4.svc.cluster.local:7480',
+      'http://10.0.0.1:7480',
+      'http://127.0.0.1.example.com:7480',
+      'http://localhost.example.com:7480',
+      'http://[::2]:7480',
+      'http://user:pw@localhost:7480',
+      'http://localhost:7480/path',
+      'http://localhost:7480?x=1',
+      'localhost:7480',
+      'not a url',
+      '',
+    ])('should reject "%s"', (url) => {
+      expect(isLocalRgwEndpoint(url)).toBe(false);
+    });
+  });
+
   describe('HuggingFace Configuration', () => {
     it('should get HF token', () => {
       const token = getHFConfig();
@@ -375,6 +442,27 @@ describe('Configuration', () => {
 
       process.env.LOCAL_STORAGE_PATHS = originalValue;
       jest.resetModules();
+    });
+  });
+
+  describe('Invalid proxy URL', () => {
+    it('does not write the URL, which may hold a password, to the log', () => {
+      const spy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      // A NO_PROXY of the shell would keep the proxy agent from being created
+      const { no_proxy, NO_PROXY } = process.env;
+      delete process.env.no_proxy;
+      delete process.env.NO_PROXY;
+      try {
+        updateProxyConfig('http://user:http-pw@[bad', 'http://user:https-pw@[bad');
+        updateS3Config('key', 'secret', 'us-east-1', 'http://s3.example.test', '');
+        expect(spy).toHaveBeenCalled();
+        // util.inspect, unlike JSON.stringify, shows the `input` property of a URL error
+        expect(inspect(spy.mock.calls, { depth: null })).not.toMatch(/http-pw|https-pw/);
+      } finally {
+        updateProxyConfig('', '');
+        spy.mockRestore();
+        Object.assign(process.env, { ...(no_proxy && { no_proxy }), ...(NO_PROXY && { NO_PROXY }) });
+      }
     });
   });
 });

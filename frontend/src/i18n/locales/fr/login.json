@@ -14,10 +14,12 @@
     "passwordRequired": "Le mot de passe est obligatoire"
   },
   "errors": {
+    "notConfigured": "Aucune connexion n'est configurée sur ce serveur : personne ne peut se connecter. Son administrateur doit définir UI_USERNAME et UI_PASSWORD, ou désactiver l'authentification (Helm : auth.enabled=false).",
     "invalidCredentials": "Nom d'utilisateur ou mot de passe invalide",
     "sessionExpired": "Votre session a expiré. Veuillez vous reconnecter.",
     "connectionError": "Impossible de se connecter au serveur",
-    "loginFailed": "Échec de la connexion. Veuillez réessayer."
+    "loginFailed": "Échec de la connexion. Veuillez réessayer.",
+    "tooManyAttempts": "Trop de tentatives de connexion. Attendez une minute puis réessayez."
   },
   "brandAlt": "S4 - Super Simple Storage Service"
 }

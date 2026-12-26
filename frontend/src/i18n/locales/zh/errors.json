@@ -7,7 +7,8 @@
   "network": {
     "title": "网络错误",
     "message": "无法连接到服务器",
-    "checkConnection": "请检查您的网络连接后重试"
+    "checkConnection": "请检查您的网络连接后重试",
+    "noAnswer": "服务器在 {{seconds}} 秒内没有响应。"
   },
   "notFound": {
     "title": "404 页面未找到",
@@ -24,6 +25,7 @@
     "message": "您没有权限访问此资源"
   },
   "validation": {
+    "invalidObjectName": "“.”和“..”不是有效的名称。",
     "title": "验证错误",
     "invalidInput": "请检查您的输入后重试"
   },
@@ -52,5 +54,35 @@
     "title": "请求频率超限",
     "message": "请求过多，请稍后再试。",
     "retryAfter": "请在 {{seconds}} 秒后重试"
+  },
+  "server": {
+    "SignatureDoesNotMatch": {
+      "title": "S3 私有密钥错误",
+      "message": "S3 服务器拒绝了签名。请在设置中检查私有访问密钥。"
+    },
+    "InvalidAccessKeyId": {
+      "title": "未知的 S3 访问密钥",
+      "message": "S3 服务器不认识此访问密钥。请在设置中检查。"
+    },
+    "NoSuchKey": {
+      "title": "找不到文件",
+      "message": "该文件已不存在，可能已被删除或重命名。请刷新列表。"
+    },
+    "ConnectionTimeout": {
+      "title": "无响应",
+      "message": "服务器在 15 秒内没有响应。请检查地址和网络。"
+    },
+    "ProxyAuthenticationFailed": {
+      "title": "代理认证失败",
+      "message": "代理拒绝了用户名或密码 (407)。"
+    },
+    "ProxyNotSet": {
+      "title": "无可测试内容",
+      "message": "没有为此类 URL 指定代理。请填写与测试 URL 对应的 HTTP 或 HTTPS 代理。"
+    },
+    "ReadOnlyLocation": {
+      "title": "只读位置",
+      "message": "此存储位置为只读，无法添加、修改或删除任何内容。"
+    }
   }
 }

@@ -53,7 +53,7 @@ podman run -d \
 ### Kubernetes (Helm)
 
 ```bash
-helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --namespace s4 --create-namespace \
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.6.0 --namespace s4 --create-namespace \
   --set auth.username=admin \
   --set auth.password=your-secure-password
 kubectl port-forward svc/s4 5000:5000 7480:7480 -n s4

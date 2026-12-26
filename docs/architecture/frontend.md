@@ -268,21 +268,19 @@ Emitter.on('notification', ({ variant, title, description }) => {
 - Delete (single file, folder with confirmation)
 - Transfer between S3 and local storage
 - Search and filtering
-- Real-time upload progress via SSE
+- Upload progress from the upload request itself, with cancellation of single file uploads
 
 **Key Interactions**:
 
 ```typescript
-// Upload with progress tracking
+// Upload with progress tracking. The request reports its own progress and outcome: a browser
+// allows only 6 connections per host over HTTP/1.1, so no progress stream is opened per file
 const handleUpload = async (files) => {
   for (const file of files) {
-    const eventSource = await createAuthenticatedEventSource(encodedKey, 'upload');
-    eventSource.onmessage = (event) => {
-      const data = JSON.parse(event.data);
-      updateProgress(data.loaded, data.total);
-    };
-
-    await apiClient.post(`/objects/upload/${bucketName}/${encodedKey}`, formData);
+    await storageService.uploadFile(locationId, path, file, {
+      onProgress: (percent) => updateProgress(path, percent),
+      signal: abortController.signal,
+    });
   }
 };
 ```
@@ -364,7 +362,7 @@ const AuthGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 - Local locations: Pattern `local-0`, `local-1` (always URL-safe)
 - Benefit: Human-readable URLs like `/browse/my-bucket`
 
-**Path (Base64-encoded)**:
+**Path (URL-safe Base64)**:
 
 - Contains slashes, spaces, special characters
 - Example: `models/llama/config.json` → `bW9kZWxzL2xsYW1hL2NvbmZpZy5qc29u`
@@ -374,7 +372,7 @@ const AuthGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 
 ```typescript
 // Frontend encoding
-const encodedPath = btoa(path).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+const encodedPath = base64Encode(path); // URL-safe base64 of the UTF-8 bytes
 
 // Backend decoding
 const path = base64Decode(encodedPath);
@@ -521,7 +519,7 @@ getBucketNameRules(): string[]
 ```typescript
 validateS3ObjectName(name: string, storageType?: 'local' | 's3'): boolean
 getObjectNameRules(): string[]
-getFolderNameRules(storageType: 'local' | 's3'): string[]
+getFolderNameProblem(name: string, storageType?: 'local' | 's3', parent?: string): FolderNameProblem | null
 ```
 
 **AWS-Compliant Rules**:

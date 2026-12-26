@@ -89,13 +89,13 @@ Errors related to exceeding request rate limits.
 
 ### Rate Limits by Endpoint
 
-| Endpoint                                  | Limit       | Window   |
-| ----------------------------------------- | ----------- | -------- |
-| Login (`POST /api/auth/login`)            | 5 requests  | 1 minute |
-| Search (`GET /api/objects` with query)    | 5 requests  | 1 minute |
-| Upload (`POST /api/objects/upload`)       | 10 requests | 1 minute |
-| Transfer (`POST /api/transfer`)           | 1 request   | 1 minute |
-| SSE Tickets (`POST /api/auth/sse-ticket`) | 20 requests | 1 minute |
+| Endpoint                                  | Limit         | Window   |
+| ----------------------------------------- | ------------- | -------- |
+| Login (`POST /api/auth/login`)            | 5 requests    | 1 minute |
+| Search (`GET /api/objects` with query)    | 5 requests    | 1 minute |
+| Local upload (`POST /api/local/files`)    | 1000 requests | 1 minute |
+| Transfer (`POST /api/transfer`)           | 1 request     | 1 minute |
+| SSE Tickets (`POST /api/auth/sse-ticket`) | 20 requests   | 1 minute |
 
 ### Rate limit exceeded
 
@@ -209,13 +209,29 @@ Errors related to uploading, downloading, and managing files.
 | **Cause**       | Insufficient filesystem permissions to access the file |
 | **Resolution**  | Contact your administrator to verify file permissions. |
 
-### Disk full / Quota exceeded
+### Read-only storage location
+
+| Field           | Value                                                                         |
+| --------------- | ----------------------------------------------------------------------------- |
+| **HTTP Status** | 403 Forbidden (`ReadOnlyLocation`)                                            |
+| **Cause**       | The storage location is mounted read-only                                     |
+| **Resolution**  | Use another location, or ask your administrator to mount the volume writable. |
+
+### Disk full
 
 | Field           | Value                                                                                             |
 | --------------- | ------------------------------------------------------------------------------------------------- |
 | **HTTP Status** | 507 Insufficient Storage                                                                          |
-| **Cause**       | Storage volume is full or quota has been exceeded                                                 |
+| **Cause**       | Storage volume is full                                                                            |
 | **Resolution**  | Delete unnecessary files to free up space, or request additional storage from your administrator. |
+
+### Quota exceeded
+
+| Field           | Value                                                                                             |
+| --------------- | ------------------------------------------------------------------------------------------------- |
+| **HTTP Status** | 413 Payload Too Large                                                                             |
+| **Cause**       | A local storage location reached 10,000 files or 100 GB uploaded since the server started         |
+| **Resolution**  | Delete through S4 files uploaded since the start, or restart the server. See [upload quota](../deployment/configuration.md#local-storage-configuration). |
 
 ### File size exceeds limit
 
@@ -233,6 +249,25 @@ Errors related to uploading, downloading, and managing files.
 | **Cause**       | Object/file name contains invalid characters                                     |
 | **Resolution**  | Avoid using `.` or `..` as names, paths starting with `../`, or null characters. |
 
+The S3 API routes answer `RelativeObjectName` when an object key is exactly `.` or `..` (a relative path segment), and
+`InvalidObjectName` when a name in the URL is empty or not base64.
+
+### DeleteIncomplete
+
+| Field           | Value                                                                                                  |
+| --------------- | ------------------------------------------------------------------------------------------------------ |
+| **HTTP Status** | 500 Internal Server Error                                                                              |
+| **Cause**       | A folder was deleted only in part. The message and `count` say how many objects were deleted           |
+| **Resolution**  | Check the error code in the message and the server log, then delete the folder again for the remainder |
+
+### KeyTooLong
+
+| Field           | Value                                                                                                         |
+| --------------- | ------------------------------------------------------------------------------------------------------------- |
+| **HTTP Status** | 400 Bad Request                                                                                               |
+| **Cause**       | The built-in storage could not store so long a key: percent-encoded, it must fit in one file name             |
+| **Resolution**  | Use shorter names or fewer folder levels. Letters a-z, digits and `- _ .` count once, other bytes three times |
+
 ### InvalidPrefix
 
 | Field           | Value                                                                                      |
@@ -246,7 +281,7 @@ Errors related to uploading, downloading, and managing files.
 | Field           | Value                                                       |
 | --------------- | ----------------------------------------------------------- |
 | **HTTP Status** | 400 Bad Request                                             |
-| **Cause**       | The pagination token is invalid or has expired              |
+| **Cause**       | The pagination token is empty, too long or has expired      |
 | **Resolution**  | Start a new listing operation without a continuation token. |
 
 ---
@@ -312,6 +347,12 @@ When files already exist at the destination:
 | **skip**        | File is skipped, status shows as "skipped"    |
 | **overwrite**   | Existing file is replaced                     |
 | **rename**      | New file gets a suffix (e.g., `file (1).txt`) |
+
+---
+
+## Bucket Notification Errors
+
+See [Errors](../api/notifications.md#errors) in the Notifications API.
 
 ---
 

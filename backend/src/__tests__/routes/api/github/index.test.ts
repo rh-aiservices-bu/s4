@@ -92,7 +92,7 @@ describe('GitHub Routes', () => {
       expect(mockedAxios.get).toHaveBeenCalledTimes(1);
     });
 
-    it('should return 502 when GitHub API fails with no cache', async () => {
+    it('answers without counts, and asks GitHub once, when it cannot be reached', async () => {
       mockedAxios.get.mockRejectedValue(new Error('Network error'));
 
       const response = await fastify.inject({
@@ -100,9 +100,11 @@ describe('GitHub Routes', () => {
         url: '/repo-info',
       });
 
-      expect(response.statusCode).toBe(502);
-      const payload = JSON.parse(response.payload);
-      expect(payload.error).toBeDefined();
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({ stargazers_count: null, forks_count: null });
+
+      await fastify.inject({ method: 'GET', url: '/repo-info' });
+      expect(mockedAxios.get).toHaveBeenCalledTimes(1);
     });
   });
 });
