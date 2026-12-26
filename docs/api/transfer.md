@@ -69,9 +69,12 @@ Initiate a file transfer between storage locations.
 - A subfolder that may not be read is left out of the copy with everything in it, and counted in `skippedLinks` as
   `unreadableFolders`.
 
-**Empty folders**: S3 keeps an empty folder as an empty `.s3keep` object. Copied to local storage it becomes the folder,
-not a file, and it never replaces an existing `.s3keep`. A `.s3keep` with content is copied like any other file.
-**Delete Added Files** removes files, not the folders that a copy made.
+**Empty folders** are copied between all storage types. S3 keeps an empty folder as an empty `.s3keep` object: copied to
+local storage it becomes the folder, not a file, and it never replaces an existing `.s3keep`. A `.s3keep` with content is
+copied like any other file. An object `name/` with nothing under it, as some tools make folders, is copied as an empty
+folder. A folder of local storage that holds only links that are not copied is not made in local storage.
+**Delete Added Files** removes the files and `.s3keep` objects that a job added, not the folders that it made in local
+storage.
 
 **Errors**: a request about local storage that is refused is answered `400`, `403`, `404` or `409`, with the reason as
 `error`.

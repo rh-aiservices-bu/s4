@@ -50,6 +50,7 @@ export interface DirectoryListing {
   totalSize: number; // Total size of all files in bytes
   fileCount: number; // Number of files
   emptyDirectories: string[]; // Empty directories (for .s3keep markers)
+  linkOnlyDirectories?: string[]; // Those of them that hold links that are not copied
   skippedSymlinks: string[]; // Symbolic links that were skipped (local only)
   /** Links left out of a listing that follows links to files, by reason */
   skippedLinks?: Record<SkippedLinkReason, number>;
@@ -97,6 +98,8 @@ export async function listS3DirectoryRecursive(
 ): Promise<DirectoryListing> {
   const files: FileInfo[] = [];
   const emptyDirectories: string[] = [];
+  // Folders that are only an object "name/", as some tools make them
+  const folderObjects: string[] = [];
   let totalSize = 0;
   let continuationToken: string | undefined;
 
@@ -129,8 +132,9 @@ export async function listS3DirectoryRecursive(
 
       // Process batch incrementally (memory efficient)
       for (const obj of response.Contents || []) {
-        // Skip directory markers (keys ending with '/')
+        // Not files (keys ending with '/'); one with nothing under it is an empty folder
         if (obj.Key!.endsWith('/')) {
+          folderObjects.push(obj.Key!);
           continue;
         }
 
@@ -155,6 +159,15 @@ export async function listS3DirectoryRecursive(
 
       continuationToken = response.NextContinuationToken;
     } while (continuationToken);
+
+    // Every folder that has something in it, a file or another folder
+    const inUse = new Set<string>();
+    for (const key of [...files.map((f) => f.path), ...folderObjects]) {
+      for (let end = key.lastIndexOf('/', key.length - 2); end > 0; end = key.lastIndexOf('/', end - 1)) {
+        inUse.add(key.slice(0, end + 1));
+      }
+    }
+    emptyDirectories.push(...folderObjects.filter((folder) => !inUse.has(folder)));
 
     return {
       files,
@@ -219,6 +232,7 @@ export async function listLocalDirectoryRecursive(
   const files: FileInfo[] = [];
   const emptyDirectories: string[] = [];
   const skippedSymlinks: string[] = [];
+  const linkOnlyDirectories: string[] = [];
   const skippedLinks: Record<SkippedLinkReason, number> = { folder: 0, broken: 0, loop: 0, outside: 0, unreadable: 0 };
   let totalSize = 0;
   let unreadableFolders = 0;
@@ -328,6 +342,7 @@ export async function listLocalDirectoryRecursive(
     // This handles both truly empty dirs and dirs containing only symlinks
     if (!hasChildren) {
       emptyDirectories.push(relativeDir);
+      if (entries.some((entry) => entry.isSymbolicLink())) linkOnlyDirectories.push(relativeDir);
     }
   }
 
@@ -339,6 +354,7 @@ export async function listLocalDirectoryRecursive(
       totalSize,
       fileCount: files.length,
       emptyDirectories,
+      linkOnlyDirectories,
       skippedSymlinks,
       skippedLinks,
       unreadableFolders,

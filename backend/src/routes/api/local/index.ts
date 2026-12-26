@@ -626,6 +626,18 @@ export default async (fastify: FastifyInstance): Promise<void> => {
 
       return { deleted: true, itemCount };
     } catch (error: any) {
+      // Tells a client that there is nothing left to delete, unlike a location that cannot be reached
+      if (error instanceof NotFoundError || leadsNowhere(error)) {
+        const reachable = await validatePath(locationId).then(
+          () => true,
+          () => false,
+        );
+        if (reachable) {
+          return reply
+            .code(HttpStatus.NOT_FOUND)
+            .send({ error: 'Not Found', message: asConfigured(error.message), gone: true });
+        }
+      }
       return handleError(error, reply);
     }
   });
