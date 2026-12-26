@@ -11,13 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Helm: with `s3.existingSecret` set and `auth.enabled=true` (the default), a Secret without `UI_USERNAME` and
   `UI_PASSWORD`, as in the README's earlier example, left the web UI and its API open without login. Upgrading closes
-  it: the web UI then refuses every request until both keys are in the Secret (restart the pod after adding them). To
-  run without a login, set `auth.enabled=false`. The manifests in `kubernetes/` demand a login in the same way.
-  The S3 API is not affected.
+  it: the web UI then refuses every request, a login attempt with `503 LoginNotConfigured`, until both keys are in the
+  Secret (restart the pod after adding them). To run without a login, set `auth.enabled=false`. The manifests
+  in `kubernetes/` demand a login in the same way. The S3 API is not affected.
   **Before upgrading, if S4 sits behind an OAuth proxy** or another login of its own, with `auth.enabled` left at
   `true` and an existing Secret without the two keys: set `auth.enabled=false`, or the web UI refuses every request.
-  With the raw manifests, remove `DISABLE_AUTH` from the ConfigMap. A login attempt then answers
-  `503 LoginNotConfigured`.
+  With the raw manifests, remove `DISABLE_AUTH` from the ConfigMap.
 - **Authentication bypass**: with login enabled, some API routes (including settings, buckets and notifications)
   could be reached without a token, through alternative spellings of the URL and through malformed request
   parameters. SSE tickets were also not reliably limited to the progress endpoint they were issued for. All releases

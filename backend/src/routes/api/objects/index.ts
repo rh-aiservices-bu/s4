@@ -89,6 +89,8 @@ const PROGRESS_TTL_MS = 60_000;
 
 /** How long a Hugging Face download may be silent, as long as a request to S3 */
 const HF_IDLE_TIMEOUT_MS = 300_000;
+// The check only improves the message: storage that is slow to answer it gets the import all the same
+const BUCKET_CHECK_TIMEOUT_MS = 5000;
 
 interface ActiveUpload {
   bucket: string;
@@ -1388,7 +1390,9 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       // Found out here: each file would fail with no more than "UnknownError"
       if (destinationType === 's3') {
         try {
-          await getS3Config().s3Client.send(new HeadBucketCommand({ Bucket: bucketName }));
+          await getS3Config().s3Client.send(new HeadBucketCommand({ Bucket: bucketName }), {
+            abortSignal: AbortSignal.timeout(BUCKET_CHECK_TIMEOUT_MS),
+          });
         } catch (error: any) {
           // Anything else is left to the transfer, which may still be allowed to write
           if (error?.$metadata?.httpStatusCode === HttpStatus.NOT_FOUND) {
