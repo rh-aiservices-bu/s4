@@ -6,8 +6,10 @@ import { promises as fs } from 'fs';
 import path from 'path';
 import {
   GetObjectCommand,
+  GetObjectTaggingCommand,
   HeadObjectCommand,
   PutObjectCommand,
+  PutObjectTaggingCommand,
   ListObjectsV2Command,
   S3ServiceException,
 } from '@aws-sdk/client-s3';
@@ -678,7 +680,13 @@ async function transferS3ToS3(
   // Upload to destination bucket using stream-through pattern
   const upload = new Upload({
     client: s3Client,
-    params: { Bucket: destBucket, Key: destKey, Body: response.Body as Readable },
+    params: {
+      Bucket: destBucket,
+      Key: destKey,
+      Body: response.Body as Readable,
+      ContentType: response.ContentType,
+      Metadata: response.Metadata,
+    },
     ...multipartSettings(fileJob.size),
   });
 
@@ -701,6 +709,7 @@ async function transferS3ToS3(
     release();
   }
   await recordS3Write(fileJob, destBucket, destKey, replaced, etag);
+  await copyTags(sourceBucket, sourceKey, destBucket, destKey);
 
   // Ensure 100% progress is reported at completion
   if (fileJob.size > lastReported) {
@@ -709,6 +718,23 @@ async function transferS3ToS3(
 
   // Memory profiling: Transfer complete
   logMemory(`[S3→S3] Complete: ${fileName}`);
+}
+
+/**
+ * Gives the copy the tags of the source, as far as the service and the credentials allow it. The copy is there
+ * already, and does not fail for them.
+ */
+async function copyTags(sourceBucket: string, sourceKey: string, destBucket: string, destKey: string): Promise<void> {
+  const { s3Client } = getS3Config();
+  try {
+    await transferQueue.getMetadataLimiter()(async () => {
+      const { TagSet } = await s3Client.send(new GetObjectTaggingCommand({ Bucket: sourceBucket, Key: sourceKey }));
+      if (!TagSet?.length) return;
+      await s3Client.send(new PutObjectTaggingCommand({ Bucket: destBucket, Key: destKey, Tagging: { TagSet } }));
+    });
+  } catch (error) {
+    logger.warn({ error: sanitizeError(error).message, bucket: destBucket, key: destKey }, 'Tags were not copied');
+  }
 }
 
 /**
