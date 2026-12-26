@@ -403,6 +403,33 @@ const StorageBrowser: React.FC = () => {
   // Unified file refresh function - replaces refreshObjects.
   // Does nothing unless the location and path are those of the page, when asked and when answered.
   // Resolves to whether the answer was used.
+  // Local storage pages by offset, which a deletion moves, at a time that only its answer tells. These are the
+  // deletions of each folder, and the next pages that wait for them to end
+  const deletions = React.useRef(
+    new Map<string, { running: number; started: number; ended: number; failed: number; waiting: (() => void)[] }>(),
+  );
+  const deletionsIn = (view: string) => {
+    const known = deletions.current.get(view) ?? { running: 0, started: 0, ended: 0, failed: 0, waiting: [] };
+    deletions.current.set(view, known);
+    return known;
+  };
+  /** Returns what to call when the deletion has ended and its rows are off the list */
+  const startDeletion = (view: string) => {
+    const state = deletionsIn(view);
+    state.running += 1;
+    state.started += 1;
+    return (succeeded: boolean) => {
+      state.running -= 1;
+      state.ended += 1;
+      if (!succeeded) state.failed += 1;
+      if (!state.running) state.waiting.splice(0).forEach((resume) => resume());
+    };
+  };
+  // What waits for a folder that has been left has nothing to wait for
+  React.useEffect(() => {
+    deletions.current.forEach((state) => state.waiting.splice(0).forEach((resume) => resume()));
+  }, [viewKey]);
+
   const refreshFiles = React.useCallback(
     async (
       location: StorageLocation,
@@ -427,22 +454,47 @@ const StorageBrowser: React.FC = () => {
       setSearchLimit(null);
 
       try {
-        const offset = appendResults ? paginationOffsetRef.current : 0;
-        const response = await storageService.listFiles(
-          location.id,
-          path,
-          location.type === 's3'
-            ? {
-                // S3: Use continuation token pagination
-                continuationToken: continuationToken || undefined,
-                maxKeys: search ? undefined : maxFilesPerPage,
-                q: search?.q,
-                mode: search?.mode,
-              }
-            : // Local storage: Use offset pagination
-              { limit: maxFilesPerPage, offset, q: search?.q, mode: search?.mode },
-        );
-        if (isOutdated()) return false;
+        const isLocal = location.type === 'local';
+        const deleting = deletionsIn(view);
+        const failedBefore = deleting.failed;
+        const ask = (offset: number) =>
+          storageService.listFiles(
+            location.id,
+            path,
+            location.type === 's3'
+              ? {
+                  // S3: Use continuation token pagination
+                  continuationToken: continuationToken || undefined,
+                  maxKeys: search ? undefined : maxFilesPerPage,
+                  q: search?.q,
+                  mode: search?.mode,
+                }
+              : // Local storage: Use offset pagination
+                { limit: maxFilesPerPage, offset, q: search?.q, mode: search?.mode },
+          );
+        let offset: number;
+        let response: Awaited<ReturnType<typeof ask>>;
+        let isOvertaken: boolean;
+        do {
+          if (isLocal && appendResults) {
+            // The next page of local storage is asked for once no deletion runs
+            while (deleting.running > 0 && !isOutdated()) {
+              await new Promise<void>((resume) => deleting.waiting.push(resume));
+            }
+            if (isOutdated()) return false;
+            // A deletion that failed may have deleted all the same: only from the start is sure then
+            if (deleting.failed !== failedBefore) {
+              refreshFiles(location, path);
+              return false;
+            }
+          }
+          const { started, ended } = deleting;
+          offset = appendResults ? paginationOffsetRef.current : 0;
+          response = await ask(offset);
+          if (isOutdated()) return false;
+          // Asked again: a next page that a deletion began under, or a list whose answer a deletion has overtaken
+          isOvertaken = isLocal && (appendResults ? deleting.started !== started : deleting.ended !== ended);
+        } while (isOvertaken);
 
         if (location.type === 's3') {
           // Update S3 pagination state
@@ -573,8 +625,10 @@ const StorageBrowser: React.FC = () => {
 
   // Loading the list again after a deletion would take away the pages that "Load more" has added. The deleted rows
   // are gone already, so that is only done while there is a single page, or nothing left to show
+  const onPage = React.useRef({ hasMorePages, rows: [] as FileEntry[] });
+  onPage.current = { hasMorePages, rows: [...listedDirectories, ...listedFiles] };
   const isReloadNeeded = (deleted: string[]) =>
-    !hasMorePages || [...listedDirectories, ...listedFiles].every((entry) => deleted.includes(entry.path));
+    !onPage.current.hasMorePages || onPage.current.rows.every((entry) => deleted.includes(entry.path));
 
   // Load files when location or path changes
   React.useEffect(() => {
@@ -1033,12 +1087,14 @@ const StorageBrowser: React.FC = () => {
     try {
       // Wait for every deletion, so that the refreshed list is right even if one is refused
       const paths = itemsToDelete;
+      const endDeletion = startDeletion(view);
       const results = await Promise.allSettled(paths.map((path) => storageService.deleteFile(locationId!, path)));
       // What was gone already is as good as deleted
       const isGone = (result: PromiseSettledResult<void>) =>
         result.status === 'fulfilled' || (result.reason?.response?.status === 404 && result.reason.response.data?.gone);
       const deleted = paths.filter((_, index) => isGone(results[index]));
       dropRows(view, deleted);
+      endDeletion(results.every((result) => result.status === 'fulfilled'));
 
       // Refresh file list
       if (selectedLocation && selectedLocation.available && isReloadNeeded(deleted)) {
@@ -1803,8 +1859,11 @@ const StorageBrowser: React.FC = () => {
     setIsDeletingFile(true);
     const dialog = deleteDialog.current;
     const view = viewRef.current;
+    const endDeletion = startDeletion(view);
+    let succeeded = false;
     try {
       await storageService.deleteFile(locationId!, selectedFile);
+      succeeded = true;
       dropRows(view, [selectedFile]);
 
       notifySuccess(
@@ -1829,6 +1888,7 @@ const StorageBrowser: React.FC = () => {
         err.response?.data?.message || String(error),
       );
     } finally {
+      endDeletion(succeeded);
       if (dialog === deleteDialog.current) setIsDeletingFile(false);
     }
   };
@@ -1895,8 +1955,11 @@ const StorageBrowser: React.FC = () => {
     setIsDeletingFolder(true);
     const dialog = deleteDialog.current;
     const view = viewRef.current;
+    const endDeletion = startDeletion(view);
+    let succeeded = false;
     try {
       await storageService.deleteFile(locationId!, selectedFolder);
+      succeeded = true;
       dropRows(view, [selectedFolder]);
 
       notifySuccess(
@@ -1917,9 +1980,10 @@ const StorageBrowser: React.FC = () => {
         err.response?.data?.message || String(error),
       );
     } finally {
+      endDeletion(succeeded);
       if (dialog === deleteDialog.current) setIsDeletingFolder(false);
       // Also after a failure, which may have deleted part of the folder
-      reloadFiles();
+      if (!succeeded || isReloadNeeded([selectedFolder])) reloadFiles();
     }
   };
 

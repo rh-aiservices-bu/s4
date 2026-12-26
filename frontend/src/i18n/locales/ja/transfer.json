@@ -75,7 +75,8 @@
       "queued": "待機中",
       "transferring": "転送中",
       "unknown": "不明",
-      "skipped": "スキップ"
+      "skipped": "スキップ",
+      "cancelled": "キャンセル済み"
     },
     "errorAlert": "転送エラー",
     "noTransfers": {

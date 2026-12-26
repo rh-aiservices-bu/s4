@@ -75,7 +75,8 @@
       "queued": "排队中",
       "transferring": "传输中",
       "unknown": "未知",
-      "skipped": "已跳过"
+      "skipped": "已跳过",
+      "cancelled": "已取消"
     },
     "errorAlert": "传输错误",
     "noTransfers": {

@@ -75,7 +75,8 @@
       "queued": "In Warteschlange",
       "transferring": "Wird übertragen",
       "unknown": "Unbekannt",
-      "skipped": "Übersprungen"
+      "skipped": "Übersprungen",
+      "cancelled": "Abgebrochen"
     },
     "errorAlert": "Übertragungsfehler",
     "noTransfers": {

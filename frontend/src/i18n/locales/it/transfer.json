@@ -79,7 +79,8 @@
       "queued": "In coda",
       "transferring": "In trasferimento",
       "unknown": "Sconosciuto",
-      "skipped": "Ignorato"
+      "skipped": "Ignorato",
+      "cancelled": "Annullato"
     },
     "errorAlert": "Errore di trasferimento",
     "noTransfers": {

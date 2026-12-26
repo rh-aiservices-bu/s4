@@ -706,3 +706,8 @@ body.pf-v6-c-backdrop__open .pf-v6-c-alert-group.pf-m-toast {
 .pf-v6-c-table thead.pf-v6-c-table__thead .pf-v6-c-table__text {
   word-break: keep-all;
 }
+
+/* The sort button of a long header would reach into the next column */
+.s4-table-view th.pf-v6-c-table__sort {
+  min-width: 9.5rem;
+}
