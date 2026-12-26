@@ -448,6 +448,12 @@ const StorageBrowser: React.FC = () => {
       const request = appendResults ? listRequest.current.newest : ++listRequest.current.newest;
       if (!appendResults) listRequest.current.pending = true;
       const isOutdated = () => !isMounted.current || view !== viewRef.current || request !== listRequest.current.newest;
+      // A next page that waits for a deletion belongs to the list that this one replaces
+      if (!appendResults) {
+        deletionsIn(view)
+          .waiting.splice(0)
+          .forEach((resume) => resume());
+      }
       // A next page belongs to the search of the first one
       if (!appendResults) requestedSearch.current = searchRef.current;
       const search = appendResults ? listedSearch.current : requestedSearch.current;

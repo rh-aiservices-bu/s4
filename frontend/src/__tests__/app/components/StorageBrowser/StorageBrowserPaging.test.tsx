@@ -63,7 +63,8 @@ beforeEach(() => {
 const first = (role: string, name: string) => screen.getAllByRole(role, { name })[0];
 const shown = () =>
   Array.from(document.querySelectorAll('tbody tr[data-row-path]'), (row) => row.getAttribute('data-row-path'));
-const loadMoreButton = () => screen.queryByRole('button', { name: /Load(ing)? more/ });
+const loadMoreButton = () => screen.queryByRole('button', { name: /^Load more/ });
+const waiting = () => screen.queryByRole('button', { name: /^Loading…/ });
 const loadMore = () => userEvent.click(loadMoreButton()!);
 const release = (kind: 'list' | 'remove', fails?: boolean) => act(async () => held[kind].shift()!(fails));
 
@@ -95,11 +96,12 @@ const escape = async () => {
 };
 
 const loadsEverything = async () => {
-  await waitFor(() => expect(screen.queryByRole('button', { name: /Loading more/ })).not.toBeInTheDocument());
+  await waitFor(() => expect(waiting()).not.toBeInTheDocument());
   while (loadMoreButton()) {
     const before = service.listFiles.mock.calls.length;
     await loadMore();
     await waitFor(() => expect(service.listFiles.mock.calls.length).toBeGreaterThan(before));
+    await waitFor(() => expect(waiting()).not.toBeInTheDocument());
   }
   expect(shown()).toEqual(stored);
 };
@@ -196,5 +198,18 @@ it('leaves nothing out after a deletion of selected rows that failed, though a f
   await release('remove', true);
   await release('remove');
   await waitFor(() => expect(shown()).not.toContain('k1'));
+  await loadsEverything();
+});
+
+it('offers the next page of a new list while a deletion does not answer', async () => {
+  await open();
+  holds.remove = true;
+  await confirm('k1');
+  await escape();
+  await loadMore();
+  expect(waiting()).toBeInTheDocument();
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: /files per page/i }), '25');
+  await waitFor(() => expect(waiting()).not.toBeInTheDocument());
+  await release('remove');
   await loadsEverything();
 });
