@@ -215,8 +215,11 @@ body,
   }
 }
 
+/* As wide as the longest translation needs */
 .form-settings-submit {
-  width: var(--s4-form-input-width);
+  min-width: var(--s4-form-input-width);
+  max-width: 100%;
+  white-space: normal;
 }
 
 .form-settings-slider {
@@ -424,7 +427,36 @@ body,
 
 /* Page size selector */
 .page-size-select {
-  width: 80px;
+  /* Room for the longest page size beside the arrow */
+  width: 6.5rem;
+}
+
+/* ===== LONG TEXT ===== */
+
+/* Names without a place to break them must not push the size, date and buttons out of view */
+.s4-wrap-anywhere,
+.pf-v6-c-card__title-text,
+.pf-v6-c-card__body,
+.pf-v6-c-breadcrumb__item,
+.pf-v6-c-modal-box__title-text,
+.pf-v6-c-modal-box__body,
+.pf-v6-c-alert__title,
+.pf-v6-c-alert__description {
+  overflow-wrap: anywhere;
+}
+
+.s4-wrap-anywhere .pf-v6-c-button,
+.s4-mobile-card-title-button,
+.breadcrumb-button,
+.pf-v6-c-modal-box__title-text,
+.pf-v6-c-table thead th,
+.pf-v6-c-table thead .pf-v6-c-table__text {
+  white-space: normal;
+  text-align: start;
+}
+
+.pf-v6-c-table thead th.align-right {
+  text-align: right;
 }
 
 /* ===== ACCESSIBILITY ===== */

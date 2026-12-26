@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { TransferProgress } from '@app/components/Transfer/TransferProgress';
 import { storageService } from '@app/services/storageService';
 import { MockEventSource } from '../../../utils/testHelpers';
-import { notifyInfo } from '@app/utils/notifications';
+import { notifyInfo, notifySuccess } from '@app/utils/notifications';
 
 // Mock the storage service
 jest.mock('@app/services/storageService', () => ({
@@ -425,6 +425,27 @@ describe('TransferProgress', () => {
       expect(mockEventSource.readyState).toBe(mockEventSource.CLOSED);
       expect(screen.getByRole('dialog')).toBeInTheDocument();
     });
+  });
+
+  it('does not say that skipped files were transferred', async () => {
+    render(<TransferProgress isOpen jobId="job-123" sseUrl={null} onClose={jest.fn()} />);
+    await waitFor(() => expect(mockEventSource?.onmessage).toBeTruthy());
+    const skipped = (file: string) => ({ file, status: 'completed', loaded: 0, total: 0, skipped: true });
+
+    act(() =>
+      mockEventSource.simulateMessage({
+        jobId: 'job-123',
+        status: 'completed',
+        progress: { totalFiles: 2, completedFiles: 2, failedFiles: 0, percentage: 100 },
+        files: [skipped('a'), skipped('b')],
+      }),
+    );
+
+    expect(notifySuccess).toHaveBeenCalledWith(
+      'Transfer completed',
+      'Nothing was copied: 2 file(s) already existed',
+    );
+    expect(screen.getAllByText('Skipped')).toHaveLength(2);
   });
 
   describe('a stream that breaks, as with a restart of the server', () => {

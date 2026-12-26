@@ -37,18 +37,6 @@ export const ConflictResolutionModal: React.FC<ConflictResolutionModalProps> = (
     onResolve(resolution);
   };
 
-  // Get action text for summary
-  const getActionText = (res: 'overwrite' | 'skip' | 'rename'): string => {
-    switch (res) {
-      case 'skip':
-        return t('conflicts.resolution.skip').toLowerCase();
-      case 'overwrite':
-        return t('conflicts.resolution.overwrite').toLowerCase();
-      case 'rename':
-        return t('conflicts.resolution.rename').toLowerCase();
-    }
-  };
-
   return (
     <Modal isOpen={isOpen} onClose={onCancel} variant="medium" aria-labelledby="conflict-resolution-modal-title">
       <ModalHeader labelId="conflict-resolution-modal-title" title={t('conflicts.title')} />
@@ -120,7 +108,7 @@ export const ConflictResolutionModal: React.FC<ConflictResolutionModalProps> = (
           <h5>{t('conflicts.summary.title')}</h5>
           <p>• {t('conflicts.summary.autoCopy', { count: nonConflictingFiles.length })}</p>
           <p>
-            • {t('conflicts.summary.willBe', { count: conflictingFiles.length, action: getActionText(resolution) })}
+            • {t(`conflicts.summary.${resolution}`, { count: conflictingFiles.length })}
           </p>
           <p>
             •{' '}

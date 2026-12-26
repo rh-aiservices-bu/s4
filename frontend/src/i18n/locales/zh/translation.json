@@ -173,5 +173,10 @@
     "masthead": "页眉",
     "alertLabel": "{{variant}}提醒：",
     "closeAlert": "关闭提醒：{{title}}"
+  },
+  "serverUnreachable": {
+    "title": "无法连接到服务器",
+    "message": "无法确定是否需要登录。请检查网络连接；S4 可能仍在启动中。",
+    "retry": "重试"
   }
 }

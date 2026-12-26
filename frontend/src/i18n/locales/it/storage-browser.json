@@ -98,7 +98,8 @@
       "saveTags": "Salva tag",
       "saving": "Salvataggio...",
       "saved": "Tag salvati",
-      "savedMessage": "I tag dell'object sono stati aggiornati con successo."
+      "savedMessage": "I tag dell'object sono stati aggiornati con successo.",
+      "duplicateKey": "Esiste già un tag con questa chiave"
     },
     "notAvailable": "Metadata e tag dell'object sono disponibili solo per le posizioni di archiviazione S3."
   },
@@ -235,13 +236,15 @@
   },
   "selection": {
     "count": "{{count}} elementi selezionati",
-    "filesAndFolders": "{{files}} file, {{folders}} cartelle selezionate",
-    "filesFoldersAndLinks": "{{files}} file, {{folders}} cartelle e {{links}} collegamenti a cartelle selezionati",
+    "filesAndFolders": "Selezione: {{files}}, {{folders}}",
+    "filesFoldersAndLinks": "Selezione: {{files}}, {{folders}}, {{links}}",
     "files_one": "{{count}} file",
     "files_other": "{{count}} file",
     "folders_one": "{{count}} cartella",
     "folders_other": "{{count}} cartelle",
-    "selected": "selezionato/i"
+    "selected": "selezionato/i",
+    "links_one": "{{count}} collegamento a una cartella",
+    "links_other": "{{count}} collegamenti a cartelle"
   },
   "alerts": {
     "locationUnavailable": {
@@ -269,7 +272,9 @@
     "folderEmptyDescription": "Carica file o crea cartelle per iniziare.",
     "noSearchResults": "Nessun file corrisponde alla tua ricerca",
     "noSearchResultsDescription": "Nessun file o cartella trovato corrispondente a \"{{searchText}}\".",
-    "noResultsSoFar": "Nessuna corrispondenza finora"
+    "noResultsSoFar": "Nessuna corrispondenza finora",
+    "folderMissing": "Cartella non trovata",
+    "folderMissingDescription": "Non esiste alcuna cartella a questo indirizzo. Caricando qui un file viene creata."
   },
   "tooltips": {
     "viewFile": "Visualizza questo file.",

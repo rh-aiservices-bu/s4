@@ -98,7 +98,8 @@
       "saveTags": "保存 Tags",
       "saving": "保存中...",
       "saved": "Tags 已保存",
-      "savedMessage": "Object tags 已成功更新。"
+      "savedMessage": "Object tags 已成功更新。",
+      "duplicateKey": "已存在使用此键的标签"
     },
     "notAvailable": "Object metadata 和 tags 仅适用于 S3 存储位置。"
   },
@@ -235,13 +236,15 @@
   },
   "selection": {
     "count": "已选择 {{count}} 个项目",
-    "filesAndFolders": "已选择 {{files}} 个文件和 {{folders}} 个文件夹",
-    "filesFoldersAndLinks": "已选择 {{files}} 个文件、{{folders}} 个文件夹、{{links}} 个文件夹链接",
+    "filesAndFolders": "已选择 {{files}}、{{folders}}",
+    "filesFoldersAndLinks": "已选择 {{files}}、{{folders}}、{{links}}",
     "files_one": "{{count}} 个文件",
     "files_other": "{{count}} 个文件",
     "folders_one": "{{count}} 个文件夹",
     "folders_other": "{{count}} 个文件夹",
-    "selected": "已选择"
+    "selected": "已选择",
+    "links_one": "{{count}} 个指向文件夹的链接",
+    "links_other": "{{count}} 个指向文件夹的链接"
   },
   "alerts": {
     "locationUnavailable": {
@@ -269,7 +272,9 @@
     "folderEmptyDescription": "上传文件或创建文件夹以开始使用。",
     "noSearchResults": "没有匹配搜索的文件",
     "noSearchResultsDescription": "未找到与“{{searchText}}”匹配的文件或文件夹。",
-    "noResultsSoFar": "暂无匹配项"
+    "noResultsSoFar": "暂无匹配项",
+    "folderMissing": "找不到文件夹",
+    "folderMissingDescription": "此地址没有文件夹。在此上传文件即可创建。"
   },
   "tooltips": {
     "viewFile": "查看此文件。",

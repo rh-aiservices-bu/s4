@@ -30,6 +30,7 @@ export interface TransferFileJob {
   status: TransferFileStatus;
   error?: string;
   isMarker?: boolean; // Flag for .s3keep marker files
+  skipped?: boolean; // Left as it was, because something had its name already
   written?: WrittenFile; // Set once this job has written the destination, see transferWrites.ts
 }
 

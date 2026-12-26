@@ -361,6 +361,8 @@ class StorageService {
     // S3-specific pagination fields
     nextContinuationToken?: string | null;
     isTruncated?: boolean;
+    // S3 only: there is nothing under this path, so there is no such folder
+    isMissingFolder?: boolean;
   }> {
     const location = await this.getLocation(locationId);
 
@@ -395,6 +397,14 @@ class StorageService {
           totalCount: prefixDirs.length + objectFiles.length,
           nextContinuationToken: response.data.nextContinuationToken || null,
           isTruncated: response.data.isTruncated || false,
+          // An empty folder holds at least its marker, which the raw answer still has
+          isMissingFolder:
+            !!path &&
+            !options?.q &&
+            !options?.continuationToken &&
+            !response.data.isTruncated &&
+            !response.data.objects?.length &&
+            !response.data.prefixes?.length,
         };
       } else {
         // Local storage uses limit + offset pagination

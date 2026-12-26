@@ -98,7 +98,8 @@
       "saveTags": "Tags speichern",
       "saving": "Wird gespeichert...",
       "saved": "Tags gespeichert",
-      "savedMessage": "Object-Tags wurden erfolgreich aktualisiert."
+      "savedMessage": "Object-Tags wurden erfolgreich aktualisiert.",
+      "duplicateKey": "Ein Tag mit diesem Schlüssel ist bereits vorhanden"
     },
     "notAvailable": "Object-Metadata und Tags sind nur für S3-Speicherorte verfügbar."
   },
@@ -235,13 +236,15 @@
   },
   "selection": {
     "count": "{{count}} Elemente ausgewählt",
-    "filesAndFolders": "{{files}} Dateien, {{folders}} Ordner ausgewählt",
-    "filesFoldersAndLinks": "{{files}} Dateien, {{folders}} Ordner, {{links}} Verknüpfungen zu Ordnern ausgewählt",
+    "filesAndFolders": "Ausgewählt: {{files}}, {{folders}}",
+    "filesFoldersAndLinks": "Ausgewählt: {{files}}, {{folders}}, {{links}}",
     "files_one": "{{count}} Datei",
     "files_other": "{{count}} Dateien",
     "folders_one": "{{count}} Ordner",
     "folders_other": "{{count}} Ordner",
-    "selected": "ausgewählt"
+    "selected": "ausgewählt",
+    "links_one": "{{count}} Link auf einen Ordner",
+    "links_other": "{{count}} Links auf Ordner"
   },
   "alerts": {
     "locationUnavailable": {
@@ -269,7 +272,9 @@
     "folderEmptyDescription": "Laden Sie Dateien hoch oder erstellen Sie Ordner, um zu beginnen.",
     "noSearchResults": "Keine Dateien entsprechen Ihrer Suche",
     "noSearchResultsDescription": "Keine Dateien oder Ordner gefunden, die „{{searchText}}“ entsprechen.",
-    "noResultsSoFar": "Bisher keine Treffer"
+    "noResultsSoFar": "Bisher keine Treffer",
+    "folderMissing": "Ordner nicht gefunden",
+    "folderMissingDescription": "Unter dieser Adresse gibt es keinen Ordner. Beim Hochladen einer Datei wird er angelegt."
   },
   "tooltips": {
     "viewFile": "Diese Datei anzeigen.",

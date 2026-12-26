@@ -43,7 +43,7 @@
       "overwrite": "덮어쓰기",
       "overwriteDescription": "기존 파일을 원본 파일로 대체합니다",
       "rename": "이름 변경",
-      "renameDescription": "원본 파일을 새 이름으로 복사합니다 (예: file.txt -> file (1).txt)"
+      "renameDescription": "원본 파일을 새 이름으로 복사합니다 (예: file.txt -> file-1.txt)"
     },
     "fileList": {
       "title": "충돌하는 파일:",
@@ -52,8 +52,13 @@
     "summary": {
       "title": "요약",
       "autoCopy": "{{count}}개 파일이 자동으로 복사됩니다",
-      "willBe": "{{count}}개 충돌이 {{action}}됩니다",
-      "total": "합계: {{count}}개 파일이 복사됩니다"
+      "total": "합계: {{count}}개 파일이 복사됩니다",
+      "skip_one": "충돌하는 파일 {{count}}개를 건너뜁니다",
+      "skip_other": "충돌하는 파일 {{count}}개를 건너뜁니다",
+      "overwrite_one": "기존 파일 {{count}}개를 덮어씁니다",
+      "overwrite_other": "기존 파일 {{count}}개를 덮어씁니다",
+      "rename_one": "충돌하는 파일 {{count}}개를 새 이름으로 복사합니다",
+      "rename_other": "충돌하는 파일 {{count}}개를 새 이름으로 복사합니다"
     },
     "checkError": "충돌을 확인하지 못했습니다"
   },
@@ -69,7 +74,8 @@
       "complete": "완료",
       "queued": "대기 중",
       "transferring": "전송 중",
-      "unknown": "알 수 없음"
+      "unknown": "알 수 없음",
+      "skipped": "건너뜀"
     },
     "errorAlert": "전송 오류",
     "noTransfers": {
@@ -79,7 +85,9 @@
     "notifications": {
       "completed": {
         "title": "전송 완료",
-        "message": "{{count}}개 파일이 성공적으로 전송되었습니다"
+        "message": "{{count}}개 파일이 성공적으로 전송되었습니다",
+        "allSkipped": "복사한 항목 없음: 파일 {{count}}개가 이미 있습니다",
+        "skipped": "{{count}}개는 이미 있어 건너뛰었습니다"
       },
       "failed": {
         "title": "전송 실패",

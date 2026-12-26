@@ -366,6 +366,7 @@ const StorageBrowser: React.FC = () => {
   const [listOutdated, setListOutdated] = React.useState<{ seconds: number } | null>(null);
   // The list or search could not be loaded, which says nothing about what is there
   const [loadFailed, setLoadFailed] = React.useState(false);
+  const [folderMissing, setFolderMissing] = React.useState(false);
   // "Load more" has added rows, which loading the list again would take away
   const [hasMorePages, setHasMorePages] = React.useState(false);
   const files = isInitialLoading ? [] : listedFiles;
@@ -481,6 +482,7 @@ const StorageBrowser: React.FC = () => {
           setIsSearching(false);
           setListOutdated(null);
           setLoadFailed(false);
+          setFolderMissing(!!response.isMissingFolder);
           setHasMorePages(false);
           rowsView.current = view;
           listedSearch.current = search;
@@ -526,6 +528,7 @@ const StorageBrowser: React.FC = () => {
             setIsTruncated(false);
           }
           setLoadFailed(!isRefused);
+          setFolderMissing(false);
           if (!isRefused) {
             setListOutdated(null);
             setHasMorePages(false);
@@ -583,6 +586,7 @@ const StorageBrowser: React.FC = () => {
       setListedView(viewKey);
       // What was said of another location's list
       setLoadFailed(false);
+      setFolderMissing(false);
       setListOutdated(null);
       setHasMorePages(false);
       setPaginationToken(null);
@@ -621,6 +625,9 @@ const StorageBrowser: React.FC = () => {
     const handle = setTimeout(reload, 400);
     return () => clearTimeout(handle);
   }, [serverSearch, serverSearchActive, selectedLocation, locationId, path, refreshFiles]);
+
+  // Nothing can be added to a location that cannot be reached
+  const isLocationOffline = !!selectedLocation && !selectedLocation.available;
 
   const columnNames = {
     key: t('table.columns.key'),
@@ -2343,7 +2350,7 @@ const StorageBrowser: React.FC = () => {
       fields: [
         {
           label: t('table.columns.size'),
-          value: file.size ? formatBytes(file.size) : '-',
+          value: file.size !== undefined ? formatBytes(file.size) : '-',
         },
         {
           label: t('table.columns.lastModified'),
@@ -2626,6 +2633,7 @@ const StorageBrowser: React.FC = () => {
                         <Button
                           variant="primary"
                           onClick={handleCreateFolderModalToggle}
+                          isDisabled={isLocationOffline}
                           ouiaId="ShowCreateFolderModal"
                         >
                           {t('actions.createFolder')}
@@ -2635,6 +2643,7 @@ const StorageBrowser: React.FC = () => {
                         <Button
                           variant="primary"
                           onClick={handleUploadSingleFileModalToggle}
+                          isDisabled={isLocationOffline}
                           ouiaId="ShowUploadSingleFileModal"
                         >
                           {t('actions.uploadSingle')}
@@ -2644,6 +2653,7 @@ const StorageBrowser: React.FC = () => {
                         <Button
                           variant="primary"
                           onClick={handleUploadFilesModalToggle}
+                          isDisabled={isLocationOffline}
                           ouiaId="ShowUploadMultipleFileModal"
                         >
                           {t('actions.uploadMultiple')}
@@ -2654,7 +2664,7 @@ const StorageBrowser: React.FC = () => {
                           variant="primary"
                           onClick={handleImportModelModalToggle}
                           icon={<img className="button-logo" src={HfLogo} alt="" />}
-                          isDisabled={!selectedLocation || !locationId}
+                          isDisabled={!selectedLocation || !locationId || isLocationOffline}
                           ouiaId="ShowImportHFModal"
                         >
                           {t('actions.importModel')}
@@ -2671,9 +2681,9 @@ const StorageBrowser: React.FC = () => {
                       <ToolbarItem>
                         <Content component={ContentVariants.p}>
                           {t(selectedLinkCount ? 'selection.filesFoldersAndLinks' : 'selection.filesAndFolders', {
-                            files: selectedFileCount,
-                            folders: selectedFolderCount,
-                            links: selectedLinkCount,
+                            files: t('selection.files', { count: selectedFileCount }),
+                            folders: t('selection.folders', { count: selectedFolderCount }),
+                            links: t('selection.links', { count: selectedLinkCount }),
                           })}
                         </Content>
                       </ToolbarItem>
@@ -2769,13 +2779,28 @@ const StorageBrowser: React.FC = () => {
                       </EmptyStateFooter>
                     </EmptyState>
                   </Card>
+                ) : filteredDirectories.length === 0 &&
+                  filteredFiles.length === 0 &&
+                  !searchObjectText &&
+                  folderMissing ? (
+                  <Card component="div">
+                    <EmptyState icon={SearchIcon} titleText={t('emptyState.folderMissing')}>
+                      <EmptyStateBody>{t('emptyState.folderMissingDescription')}</EmptyStateBody>
+                    </EmptyState>
+                  </Card>
                 ) : filteredDirectories.length === 0 && filteredFiles.length === 0 && !searchObjectText ? (
                   <Card component="div">
                     <EmptyState icon={FolderOpenIcon} titleText={t('emptyState.folderEmpty')}>
                       <EmptyStateBody>{t('emptyState.folderEmptyDescription')}</EmptyStateBody>
                       <EmptyStateFooter>
-                        <Button onClick={handleCreateFolderModalToggle}>{t('actions.createFolder')}</Button>
-                        <Button variant="secondary" onClick={handleUploadFilesModalToggle}>
+                        <Button onClick={handleCreateFolderModalToggle} isDisabled={isLocationOffline}>
+                          {t('actions.createFolder')}
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          onClick={handleUploadFilesModalToggle}
+                          isDisabled={isLocationOffline}
+                        >
                           {t('actions.uploadFiles')}
                         </Button>
                       </EmptyStateFooter>
@@ -2867,7 +2892,7 @@ const StorageBrowser: React.FC = () => {
                                     onChange={(_event, isSelecting) => handleSelectRow(dir.path, isSelecting)}
                                   />
                                 </Td>
-                                <Td className="bucket-column">
+                                <Td className="bucket-column s4-wrap-anywhere">
                                   <Button
                                     variant="link"
                                     onClick={handlePathClick(dir.path)}
@@ -2928,7 +2953,7 @@ const StorageBrowser: React.FC = () => {
                                       onChange={(_event, isSelecting) => handleSelectRow(file.path, isSelecting)}
                                     />
                                   </Td>
-                                  <Td className="bucket-column">
+                                  <Td className="bucket-column s4-wrap-anywhere">
                                     {file.type === 'symlink' ? (
                                       <LinkIcon className="file-icon" />
                                     ) : (
@@ -2940,7 +2965,7 @@ const StorageBrowser: React.FC = () => {
                                     {file.modified ? new Date(file.modified).toLocaleString() : '-'}
                                   </Td>
                                   <Td className="bucket-column s4-hide-below-sm">
-                                    {file.size ? formatBytes(file.size) : '-'}
+                                    {file.size !== undefined ? formatBytes(file.size) : '-'}
                                   </Td>
                                   <Td className="bucket-column align-right">
                                     <ToolbarContent>

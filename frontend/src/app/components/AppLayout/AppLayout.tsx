@@ -127,10 +127,8 @@ const AppLayout: React.FunctionComponent<IAppLayout> = ({ children }) => {
         setRepoStars(response.data.stargazers_count);
         setRepoForks(response.data.forks_count);
       })
-      .catch((error) => {
-        // eslint-disable-next-line no-console
-        console.error('Failed to fetch GitHub stars:', error);
-      });
+      // The counts are decoration: without them the links stand alone
+      .catch(() => {});
   }, []);
 
   // Notifications

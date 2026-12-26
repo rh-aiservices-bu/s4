@@ -173,5 +173,10 @@
     "masthead": "ページヘッダー",
     "alertLabel": "{{variant}}アラート:",
     "closeAlert": "アラートを閉じる: {{title}}"
+  },
+  "serverUnreachable": {
+    "title": "サーバーに接続できません",
+    "message": "ログインが必要かどうかを確認できませんでした。接続を確認してください。S4 がまだ起動中の可能性があります。",
+    "retry": "再試行"
   }
 }

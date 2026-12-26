@@ -43,7 +43,7 @@
       "overwrite": "Sobrescribir",
       "overwriteDescription": "Reemplazar los archivos existentes con los archivos de origen",
       "rename": "Renombrar",
-      "renameDescription": "Copiar archivos de origen con nuevos nombres (p. ej., archivo.txt -> archivo (1).txt)"
+      "renameDescription": "Copiar archivos de origen con nuevos nombres (p. ej., archivo.txt -> archivo-1.txt)"
     },
     "fileList": {
       "title": "Archivos en conflicto:",
@@ -52,8 +52,13 @@
     "summary": {
       "title": "Resumen",
       "autoCopy": "{{count}} archivo(s) se copiarán automáticamente",
-      "willBe": "{{count}} conflicto(s) serán {{action}}",
-      "total": "Total: {{count}} archivos se copiarán"
+      "total": "Total: {{count}} archivos se copiarán",
+      "skip_one": "Se omitirá {{count}} archivo en conflicto",
+      "skip_other": "Se omitirán {{count}} archivos en conflicto",
+      "overwrite_one": "Se sobrescribirá {{count}} archivo existente",
+      "overwrite_other": "Se sobrescribirán {{count}} archivos existentes",
+      "rename_one": "{{count}} archivo en conflicto se copiará con un nombre nuevo",
+      "rename_other": "{{count}} archivos en conflicto se copiarán con nombres nuevos"
     },
     "checkError": "Error al verificar conflictos"
   },
@@ -69,7 +74,8 @@
       "complete": "Completado",
       "queued": "En cola",
       "transferring": "Transfiriendo",
-      "unknown": "Desconocido"
+      "unknown": "Desconocido",
+      "skipped": "Omitido"
     },
     "errorAlert": "Error en la transferencia",
     "noTransfers": {
@@ -79,7 +85,9 @@
     "notifications": {
       "completed": {
         "title": "Transferencia completada",
-        "message": "Se transfirieron correctamente {{count}} archivo(s)"
+        "message": "Se transfirieron correctamente {{count}} archivo(s)",
+        "allSkipped": "No se copió nada: {{count}} archivo(s) ya existían",
+        "skipped": "{{count}} ya existían y se omitieron"
       },
       "failed": {
         "title": "Transferencia fallida",

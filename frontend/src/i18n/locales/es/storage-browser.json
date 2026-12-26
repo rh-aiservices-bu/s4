@@ -98,7 +98,8 @@
       "saveTags": "Guardar tags",
       "saving": "Guardando...",
       "saved": "Tags guardados",
-      "savedMessage": "Los tags del objeto se han actualizado correctamente."
+      "savedMessage": "Los tags del objeto se han actualizado correctamente.",
+      "duplicateKey": "Ya existe una etiqueta con esta clave"
     },
     "notAvailable": "Los metadata y tags del objeto solo están disponibles para ubicaciones de almacenamiento S3."
   },
@@ -235,13 +236,15 @@
   },
   "selection": {
     "count": "{{count}} elementos seleccionados",
-    "filesAndFolders": "{{files}} archivos, {{folders}} carpetas seleccionados",
-    "filesFoldersAndLinks": "{{files}} archivos, {{folders}} carpetas y {{links}} enlaces a carpetas seleccionados",
+    "filesAndFolders": "Selección: {{files}}, {{folders}}",
+    "filesFoldersAndLinks": "Selección: {{files}}, {{folders}}, {{links}}",
     "files_one": "{{count}} archivo",
     "files_other": "{{count}} archivos",
     "folders_one": "{{count}} carpeta",
     "folders_other": "{{count}} carpetas",
-    "selected": "seleccionado(s)"
+    "selected": "seleccionado(s)",
+    "links_one": "{{count}} enlace a una carpeta",
+    "links_other": "{{count}} enlaces a carpetas"
   },
   "alerts": {
     "locationUnavailable": {
@@ -269,7 +272,9 @@
     "folderEmptyDescription": "Suba archivos o cree carpetas para comenzar.",
     "noSearchResults": "Ningún archivo coincide con su búsqueda",
     "noSearchResultsDescription": "No se encontraron archivos o carpetas que coincidan con \"{{searchText}}\".",
-    "noResultsSoFar": "Sin coincidencias por ahora"
+    "noResultsSoFar": "Sin coincidencias por ahora",
+    "folderMissing": "Carpeta no encontrada",
+    "folderMissingDescription": "No hay ninguna carpeta en esta dirección. Al subir un archivo aquí se crea."
   },
   "tooltips": {
     "viewFile": "Ver este archivo.",

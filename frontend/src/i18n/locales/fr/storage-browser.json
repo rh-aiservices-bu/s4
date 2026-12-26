@@ -98,7 +98,8 @@
       "saveTags": "Enregistrer les tags",
       "saving": "Enregistrement...",
       "saved": "Tags enregistrés",
-      "savedMessage": "Les tags de l'objet ont été mis à jour avec succès."
+      "savedMessage": "Les tags de l'objet ont été mis à jour avec succès.",
+      "duplicateKey": "Une étiquette avec cette clé existe déjà"
     },
     "notAvailable": "Les metadata et tags de l'objet sont disponibles uniquement pour les emplacements de stockage S3."
   },
@@ -235,13 +236,15 @@
   },
   "selection": {
     "count": "{{count}} éléments sélectionnés",
-    "filesAndFolders": "{{files}} fichiers, {{folders}} dossiers sélectionnés",
-    "filesFoldersAndLinks": "{{files}} fichiers, {{folders}} dossiers et {{links}} liens vers des dossiers sélectionnés",
+    "filesAndFolders": "Sélection : {{files}}, {{folders}}",
+    "filesFoldersAndLinks": "Sélection : {{files}}, {{folders}}, {{links}}",
     "files_one": "{{count}} fichier",
     "files_other": "{{count}} fichiers",
     "folders_one": "{{count}} dossier",
     "folders_other": "{{count}} dossiers",
-    "selected": "sélectionné(s)"
+    "selected": "sélectionné(s)",
+    "links_one": "{{count}} lien vers un dossier",
+    "links_other": "{{count}} liens vers des dossiers"
   },
   "alerts": {
     "locationUnavailable": {
@@ -269,7 +272,9 @@
     "folderEmptyDescription": "Uploadez des fichiers ou créez des dossiers pour commencer.",
     "noSearchResults": "Aucun fichier ne correspond à votre recherche",
     "noSearchResultsDescription": "Aucun fichier ou dossier trouvé correspondant à « {{searchText}} ».",
-    "noResultsSoFar": "Aucune correspondance pour l’instant"
+    "noResultsSoFar": "Aucune correspondance pour l’instant",
+    "folderMissing": "Dossier introuvable",
+    "folderMissingDescription": "Il n'y a aucun dossier à cette adresse. L'envoi d'un fichier ici le crée."
   },
   "tooltips": {
     "viewFile": "Afficher ce fichier.",

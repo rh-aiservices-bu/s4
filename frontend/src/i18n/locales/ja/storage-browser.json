@@ -98,7 +98,8 @@
       "saveTags": "タグを保存",
       "saving": "保存中...",
       "saved": "タグを保存しました",
-      "savedMessage": "Object のタグが正常に更新されました。"
+      "savedMessage": "Object のタグが正常に更新されました。",
+      "duplicateKey": "このキーのタグはすでに存在します"
     },
     "notAvailable": "Object のメタデータとタグは S3 ストレージの場所でのみ利用可能です。"
   },
@@ -235,13 +236,15 @@
   },
   "selection": {
     "count": "{{count}} 個の項目を選択中",
-    "filesAndFolders": "{{files}} 個のファイル、{{folders}} 個のフォルダを選択中",
-    "filesFoldersAndLinks": "ファイル {{files}} 件、フォルダー {{folders}} 件、フォルダーへのリンク {{links}} 件を選択中",
+    "filesAndFolders": "{{files}}、{{folders}}を選択中",
+    "filesFoldersAndLinks": "{{files}}、{{folders}}、{{links}}を選択中",
     "files_one": "{{count}} ファイル",
     "files_other": "{{count}} ファイル",
     "folders_one": "{{count}} フォルダ",
     "folders_other": "{{count}} フォルダ",
-    "selected": "選択済み"
+    "selected": "選択済み",
+    "links_one": "フォルダーへのリンク {{count}} 件",
+    "links_other": "フォルダーへのリンク {{count}} 件"
   },
   "alerts": {
     "locationUnavailable": {
@@ -269,7 +272,9 @@
     "folderEmptyDescription": "ファイルをアップロードまたはフォルダを作成して開始します。",
     "noSearchResults": "検索に一致するファイルはありません",
     "noSearchResultsDescription": "\"{{searchText}}\" に一致するファイルまたはフォルダが見つかりませんでした。",
-    "noResultsSoFar": "今のところ一致はありません"
+    "noResultsSoFar": "今のところ一致はありません",
+    "folderMissing": "フォルダーが見つかりません",
+    "folderMissingDescription": "このアドレスにフォルダーはありません。ここにファイルをアップロードすると作成されます。"
   },
   "tooltips": {
     "viewFile": "このファイルを表示します。",

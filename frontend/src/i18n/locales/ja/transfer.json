@@ -43,7 +43,7 @@
       "overwrite": "上書き",
       "overwriteDescription": "既存ファイルをソースファイルで置き換え",
       "rename": "名前変更",
-      "renameDescription": "ソースファイルを新しい名前でコピー（例: file.txt -> file (1).txt）"
+      "renameDescription": "ソースファイルを新しい名前でコピー（例: file.txt -> file-1.txt）"
     },
     "fileList": {
       "title": "競合するファイル:",
@@ -52,8 +52,13 @@
     "summary": {
       "title": "概要",
       "autoCopy": "{{count}} 個のファイルが自動的にコピーされます",
-      "willBe": "{{count}} 件の競合が{{action}}されます",
-      "total": "合計: {{count}} 個のファイルがコピーされます"
+      "total": "合計: {{count}} 個のファイルがコピーされます",
+      "skip_one": "競合する {{count}} 件のファイルはスキップされます",
+      "skip_other": "競合する {{count}} 件のファイルはスキップされます",
+      "overwrite_one": "既存の {{count}} 件のファイルは上書きされます",
+      "overwrite_other": "既存の {{count}} 件のファイルは上書きされます",
+      "rename_one": "競合する {{count}} 件のファイルは新しい名前でコピーされます",
+      "rename_other": "競合する {{count}} 件のファイルは新しい名前でコピーされます"
     },
     "checkError": "競合の確認に失敗しました"
   },
@@ -69,7 +74,8 @@
       "complete": "完了",
       "queued": "待機中",
       "transferring": "転送中",
-      "unknown": "不明"
+      "unknown": "不明",
+      "skipped": "スキップ"
     },
     "errorAlert": "転送エラー",
     "noTransfers": {
@@ -79,7 +85,9 @@
     "notifications": {
       "completed": {
         "title": "転送が完了しました",
-        "message": "{{count}} 個のファイルを正常に転送しました"
+        "message": "{{count}} 個のファイルを正常に転送しました",
+        "allSkipped": "何もコピーされませんでした: {{count}} 件のファイルはすでに存在します",
+        "skipped": "{{count}} 件はすでに存在するためスキップしました"
       },
       "failed": {
         "title": "転送に失敗しました",

@@ -140,7 +140,7 @@ describe('StorageBrowser deletion', () => {
     await screen.findAllByRole('button', { name: 'Delete folder snapshot' });
 
     await userEvent.click(screen.getByRole('checkbox', { name: 'Select all rows' }));
-    expect(screen.getByText('2 files, 0 folders, 1 links to folders selected')).toBeInTheDocument();
+    expect(screen.getByText('2 files, 0 folders, 1 link to a folder selected')).toBeInTheDocument();
     expect(screen.getAllByText('Link').length).toBeGreaterThan(0);
 
     await press('Delete file config.json');

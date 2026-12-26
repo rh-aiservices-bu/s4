@@ -98,7 +98,8 @@
       "saveTags": "Save Tags",
       "saving": "Saving...",
       "saved": "Tags saved",
-      "savedMessage": "Object tags have been updated successfully."
+      "savedMessage": "Object tags have been updated successfully.",
+      "duplicateKey": "A tag with this key already exists"
     },
     "notAvailable": "Object metadata and tags are only available for S3 storage locations."
   },
@@ -235,13 +236,15 @@
   },
   "selection": {
     "count": "{{count}} items selected",
-    "filesAndFolders": "{{files}} files, {{folders}} folders selected",
-    "filesFoldersAndLinks": "{{files}} files, {{folders}} folders, {{links}} links to folders selected",
+    "filesAndFolders": "{{files}}, {{folders}} selected",
+    "filesFoldersAndLinks": "{{files}}, {{folders}}, {{links}} selected",
     "files_one": "{{count}} file",
     "files_other": "{{count}} files",
     "folders_one": "{{count}} folder",
     "folders_other": "{{count}} folders",
-    "selected": "selected"
+    "selected": "selected",
+    "links_one": "{{count}} link to a folder",
+    "links_other": "{{count}} links to folders"
   },
   "alerts": {
     "locationUnavailable": {
@@ -269,7 +272,9 @@
     "folderEmptyDescription": "Upload files or create folders to get started.",
     "noSearchResults": "No files match your search",
     "noSearchResultsDescription": "No files or folders found matching \"{{searchText}}\".",
-    "noResultsSoFar": "No matches so far"
+    "noResultsSoFar": "No matches so far",
+    "folderMissing": "Folder not found",
+    "folderMissingDescription": "There is no folder at this address. Uploading a file here creates it."
   },
   "tooltips": {
     "viewFile": "View this file.",

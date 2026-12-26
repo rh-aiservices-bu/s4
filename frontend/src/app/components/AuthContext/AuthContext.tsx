@@ -63,6 +63,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       setAuthMode(serverAuthMode);
 
+      // Such as the page of a proxy in between: who may open what is then not known either
+      if (typeof authRequired !== 'boolean') {
+        throw new Error('The answer to /auth/info is not one of S4');
+      }
+
       // If auth is not required, user is considered authenticated
       if (!authRequired) {
         setIsAuthenticated(true);
@@ -85,7 +90,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const meResponse = await apiClient.get('/auth/me');
         setIsAuthenticated(true);
         setUser(meResponse.data.user);
-      } catch {
+      } catch (meError) {
+        // Without an answer the token may well be good
+        if ((meError as { response?: { status?: number } }).response?.status !== 401) throw meError;
         // Token is invalid or expired
         clearAuthToken();
         setIsAuthenticated(false);

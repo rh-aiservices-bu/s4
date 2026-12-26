@@ -43,7 +43,7 @@
       "overwrite": "Écraser",
       "overwriteDescription": "Remplacer les fichiers existants par les fichiers source",
       "rename": "Renommer",
-      "renameDescription": "Copier les fichiers source avec de nouveaux noms (ex. : fichier.txt -> fichier (1).txt)"
+      "renameDescription": "Copier les fichiers source avec de nouveaux noms (ex. : fichier.txt -> fichier-1.txt)"
     },
     "fileList": {
       "title": "Fichiers en conflit :",
@@ -52,8 +52,13 @@
     "summary": {
       "title": "Résumé",
       "autoCopy": "{{count}} fichier(s) seront copiés automatiquement",
-      "willBe": "{{count}} conflit(s) seront traités par {{action}}",
-      "total": "Total : {{count}} fichiers seront copiés"
+      "total": "Total : {{count}} fichiers seront copiés",
+      "skip_one": "{{count}} fichier en conflit sera ignoré",
+      "skip_other": "{{count}} fichiers en conflit seront ignorés",
+      "overwrite_one": "{{count}} fichier existant sera remplacé",
+      "overwrite_other": "{{count}} fichiers existants seront remplacés",
+      "rename_one": "{{count}} fichier en conflit sera copié sous un nouveau nom",
+      "rename_other": "{{count}} fichiers en conflit seront copiés sous de nouveaux noms"
     },
     "checkError": "Impossible de vérifier les conflits"
   },
@@ -69,7 +74,8 @@
       "complete": "Terminé",
       "queued": "En file d'attente",
       "transferring": "En cours de transfert",
-      "unknown": "Inconnu"
+      "unknown": "Inconnu",
+      "skipped": "Ignoré"
     },
     "errorAlert": "Erreur de transfert",
     "noTransfers": {
@@ -79,7 +85,9 @@
     "notifications": {
       "completed": {
         "title": "Transfert terminé",
-        "message": "{{count}} fichier(s) transféré(s) avec succès"
+        "message": "{{count}} fichier(s) transféré(s) avec succès",
+        "allSkipped": "Rien n'a été copié : {{count}} fichier(s) existaient déjà",
+        "skipped": "{{count}} existaient déjà et ont été ignorés"
       },
       "failed": {
         "title": "Échec du transfert",

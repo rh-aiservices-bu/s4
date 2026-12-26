@@ -85,6 +85,8 @@ class BucketsList {
   }
 }
 
+const formatDate = (date?: string): string => (date ? new Date(date).toLocaleString() : '-');
+
 const Buckets: React.FunctionComponent = () => {
   const { t } = useTranslation(['buckets', 'translation']);
   const navigate = useNavigate();
@@ -354,7 +356,7 @@ const Buckets: React.FunctionComponent = () => {
       },
       {
         label: t('table.columns.creationDate'),
-        value: row.creation_date || '-',
+        value: formatDate(row.creation_date),
       },
       {
         label: t('table.columns.owner'),
@@ -617,7 +619,7 @@ const Buckets: React.FunctionComponent = () => {
                     <Tbody>
                       {paginatedRows.map((row, rowIndex) => (
                         <Tr key={rowIndex} className="bucket-row">
-                          <Td className="bucket-column">
+                          <Td className="bucket-column s4-wrap-anywhere">
                             <Button
                               variant="link"
                               onClick={() => {
@@ -647,7 +649,7 @@ const Buckets: React.FunctionComponent = () => {
                               </Tooltip>
                             )}
                           </Td>
-                          <Td className="bucket-column s4-hide-below-md">{row.creation_date || '-'}</Td>
+                          <Td className="bucket-column s4-hide-below-md">{formatDate(row.creation_date)}</Td>
                           <Td className="bucket-column s4-hide-below-md">{row.owner || '-'}</Td>
                           <Td className="bucket-column align-right">
                             {row.type === 's3' && (

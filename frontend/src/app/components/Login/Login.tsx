@@ -1,5 +1,4 @@
 import React, { FormEvent, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { LoginForm, LoginPage } from '@patternfly/react-core';
 import { useAuth } from '@app/components/AuthContext/AuthContext';
@@ -14,7 +13,6 @@ import logo from '@app/assets/bgimages/s4-icon.svg';
  */
 const Login: React.FC = () => {
   const { t } = useTranslation('login');
-  const navigate = useNavigate();
   const { login, error: authError } = useAuth();
 
   const [username, setUsername] = useState('');
@@ -60,10 +58,9 @@ const Login: React.FC = () => {
     setIsLoading(false);
 
     if (success) {
-      // Navigation will happen automatically via AuthGate re-render
+      // AuthGate shows the app at the address that was asked for
       // after isAuthenticated becomes true
       // Navigate to browse page
-      navigate('/browse');
     }
   };
 

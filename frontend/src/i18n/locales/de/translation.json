@@ -173,5 +173,10 @@
     "masthead": "Kopfzeile",
     "alertLabel": "Meldung ({{variant}}):",
     "closeAlert": "Meldung schließen: {{title}}"
+  },
+  "serverUnreachable": {
+    "title": "Der Server ist nicht erreichbar",
+    "message": "Es konnte nicht ermittelt werden, ob eine Anmeldung nötig ist. Prüfen Sie Ihre Verbindung; möglicherweise startet S4 noch.",
+    "retry": "Erneut versuchen"
   }
 }

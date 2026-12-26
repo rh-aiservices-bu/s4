@@ -43,7 +43,7 @@
       "overwrite": "Overwrite",
       "overwriteDescription": "Replace existing files with source files",
       "rename": "Rename",
-      "renameDescription": "Copy source files with new names (e.g., file.txt -> file (1).txt)"
+      "renameDescription": "Copy source files with new names (e.g., file.txt -> file-1.txt)"
     },
     "fileList": {
       "title": "Conflicting files:",
@@ -52,8 +52,13 @@
     "summary": {
       "title": "Summary",
       "autoCopy": "{{count}} file(s) will be copied automatically",
-      "willBe": "{{count}} conflict(s) will be {{action}}",
-      "total": "Total: {{count}} files will be copied"
+      "total": "Total: {{count}} files will be copied",
+      "skip_one": "{{count}} conflicting file will be skipped",
+      "skip_other": "{{count}} conflicting files will be skipped",
+      "overwrite_one": "{{count}} existing file will be overwritten",
+      "overwrite_other": "{{count}} existing files will be overwritten",
+      "rename_one": "{{count}} conflicting file will be copied under a new name",
+      "rename_other": "{{count}} conflicting files will be copied under new names"
     },
     "checkError": "Failed to check for conflicts"
   },
@@ -69,7 +74,8 @@
       "complete": "Complete",
       "queued": "Queued",
       "transferring": "Transferring",
-      "unknown": "Unknown"
+      "unknown": "Unknown",
+      "skipped": "Skipped"
     },
     "errorAlert": "Transfer error",
     "noTransfers": {
@@ -79,7 +85,9 @@
     "notifications": {
       "completed": {
         "title": "Transfer completed",
-        "message": "Successfully transferred {{count}} file(s)"
+        "message": "Successfully transferred {{count}} file(s)",
+        "allSkipped": "Nothing was copied: {{count}} file(s) already existed",
+        "skipped": "{{count}} already existed and were skipped"
       },
       "failed": {
         "title": "Transfer failed",

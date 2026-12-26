@@ -43,7 +43,7 @@
       "overwrite": "Sovrascrivi",
       "overwriteDescription": "Sostituisci i file esistenti con i file di origine",
       "rename": "Rinomina",
-      "renameDescription": "Copia i file di origine con nuovi nomi (es., file.txt -> file (1).txt)"
+      "renameDescription": "Copia i file di origine con nuovi nomi (es., file.txt -> file-1.txt)"
     },
     "fileList": {
       "title": "File in conflitto:",
@@ -52,8 +52,13 @@
     "summary": {
       "title": "Riepilogo",
       "autoCopy": "{{count}} file verranno copiati automaticamente",
-      "willBe": "{{count}} conflitti verranno {{action}}",
-      "total": "Totale: {{count}} file verranno copiati"
+      "total": "Totale: {{count}} file verranno copiati",
+      "skip_one": "{{count}} file in conflitto verrà ignorato",
+      "skip_other": "{{count}} file in conflitto verranno ignorati",
+      "overwrite_one": "{{count}} file esistente verrà sovrascritto",
+      "overwrite_other": "{{count}} file esistenti verranno sovrascritti",
+      "rename_one": "{{count}} file in conflitto verrà copiato con un nuovo nome",
+      "rename_other": "{{count}} file in conflitto verranno copiati con nuovi nomi"
     },
     "checkError": "Impossibile verificare i conflitti"
   },
@@ -69,7 +74,8 @@
       "complete": "Completato",
       "queued": "In coda",
       "transferring": "In trasferimento",
-      "unknown": "Sconosciuto"
+      "unknown": "Sconosciuto",
+      "skipped": "Ignorato"
     },
     "errorAlert": "Errore di trasferimento",
     "noTransfers": {
@@ -79,7 +85,9 @@
     "notifications": {
       "completed": {
         "title": "Trasferimento completato",
-        "message": "{{count}} file trasferiti con successo"
+        "message": "{{count}} file trasferiti con successo",
+        "allSkipped": "Nulla è stato copiato: {{count}} file esistevano già",
+        "skipped": "{{count}} esistevano già e sono stati ignorati"
       },
       "failed": {
         "title": "Trasferimento non riuscito",

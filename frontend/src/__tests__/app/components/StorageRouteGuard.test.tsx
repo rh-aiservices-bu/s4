@@ -78,3 +78,46 @@ describe('Storage browser with a list of locations that failed to load', () => {
     expect((await storageService.getLocations()).locations.map((l) => l.id)).toEqual(['x', 'local-0']);
   });
 });
+
+describe('Storage browser at a folder or location that does not answer', () => {
+  beforeEach(() => storageService.clearLocations());
+  const objects = (data: object) =>
+    get.mockImplementation((url: string) =>
+      Promise.resolve({
+        data:
+          url === '/buckets'
+            ? { buckets: [{ Name: 'x' }] }
+            : url === '/local/locations'
+              ? { locations: [{ id: 'local-0', name: 'Data', available: false }] }
+              : data,
+      }),
+    );
+
+  it('says that there is no such folder', async () => {
+    objects({ objects: [], prefixes: [] });
+    open(`/browse/x/${btoa('nothing/')}`);
+    expect(await screen.findByText('Folder not found')).toBeInTheDocument();
+  });
+
+  it('takes a folder with its marker alone for an empty one', async () => {
+    objects({ objects: [{ Key: 'empty/', Size: 0 }] });
+    open(`/browse/x/${btoa('empty/')}`);
+    expect(await screen.findByText('This folder is empty')).toBeInTheDocument();
+    expect(screen.queryByText('Folder not found')).not.toBeInTheDocument();
+  });
+
+  it('shows 0 bytes for an empty file', async () => {
+    objects({ objects: [{ Key: 'zero.txt', Size: 0 }] });
+    open('/browse/x');
+    expect((await screen.findAllByText('0 Bytes')).length).toBeGreaterThan(0);
+  });
+
+  it('offers nothing that writes to a location that is not available', async () => {
+    objects({});
+    open('/browse/local-0');
+    await screen.findByText('This folder is empty');
+    for (const button of screen.getAllByRole('button', { name: /create folder|upload|import/i })) {
+      expect(button).toBeDisabled();
+    }
+  });
+});

@@ -98,7 +98,8 @@
       "saveTags": "Tag 저장",
       "saving": "저장 중...",
       "saved": "Tag 저장됨",
-      "savedMessage": "Object tag가 성공적으로 업데이트되었습니다."
+      "savedMessage": "Object tag가 성공적으로 업데이트되었습니다.",
+      "duplicateKey": "이 키를 가진 태그가 이미 있습니다"
     },
     "notAvailable": "Object metadata와 tag는 S3 저장소 위치에서만 사용할 수 있습니다."
   },
@@ -235,13 +236,15 @@
   },
   "selection": {
     "count": "{{count}}개 항목 선택됨",
-    "filesAndFolders": "파일 {{files}}개, 폴더 {{folders}}개 선택됨",
-    "filesFoldersAndLinks": "파일 {{files}}개, 폴더 {{folders}}개, 폴더 링크 {{links}}개 선택됨",
+    "filesAndFolders": "{{files}}, {{folders}} 선택됨",
+    "filesFoldersAndLinks": "{{files}}, {{folders}}, {{links}} 선택됨",
     "files_one": "{{count}}개 파일",
     "files_other": "{{count}}개 파일",
     "folders_one": "{{count}}개 폴더",
     "folders_other": "{{count}}개 폴더",
-    "selected": "선택됨"
+    "selected": "선택됨",
+    "links_one": "폴더 링크 {{count}}개",
+    "links_other": "폴더 링크 {{count}}개"
   },
   "alerts": {
     "locationUnavailable": {
@@ -269,7 +272,9 @@
     "folderEmptyDescription": "파일을 업로드하거나 폴더를 만들어 시작하세요.",
     "noSearchResults": "검색과 일치하는 파일이 없습니다",
     "noSearchResultsDescription": "\"{{searchText}}\"와(과) 일치하는 파일 또는 폴더를 찾을 수 없습니다.",
-    "noResultsSoFar": "아직 일치 항목이 없습니다"
+    "noResultsSoFar": "아직 일치 항목이 없습니다",
+    "folderMissing": "폴더를 찾을 수 없음",
+    "folderMissingDescription": "이 주소에는 폴더가 없습니다. 여기에 파일을 업로드하면 생성됩니다."
   },
   "tooltips": {
     "viewFile": "이 파일을 봅니다.",

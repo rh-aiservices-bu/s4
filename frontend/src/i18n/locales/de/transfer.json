@@ -43,7 +43,7 @@
       "overwrite": "Überschreiben",
       "overwriteDescription": "Bestehende Dateien durch Quelldateien ersetzen",
       "rename": "Umbenennen",
-      "renameDescription": "Quelldateien mit neuen Namen kopieren (z.\u00a0B. datei.txt -> datei (1).txt)"
+      "renameDescription": "Quelldateien mit neuen Namen kopieren (z.\u00a0B. datei.txt -> datei-1.txt)"
     },
     "fileList": {
       "title": "Konfligierende Dateien:",
@@ -52,8 +52,13 @@
     "summary": {
       "title": "Zusammenfassung",
       "autoCopy": "{{count}} Datei(en) werden automatisch kopiert",
-      "willBe": "{{count}} Konflikt(e) werden {{action}}",
-      "total": "Gesamt: {{count}} Dateien werden kopiert"
+      "total": "Gesamt: {{count}} Dateien werden kopiert",
+      "skip_one": "{{count}} Datei mit Konflikt wird übersprungen",
+      "skip_other": "{{count}} Dateien mit Konflikt werden übersprungen",
+      "overwrite_one": "{{count}} vorhandene Datei wird überschrieben",
+      "overwrite_other": "{{count}} vorhandene Dateien werden überschrieben",
+      "rename_one": "{{count}} Datei mit Konflikt wird unter neuem Namen kopiert",
+      "rename_other": "{{count}} Dateien mit Konflikt werden unter neuen Namen kopiert"
     },
     "checkError": "Konflikte konnten nicht überprüft werden"
   },
@@ -69,7 +74,8 @@
       "complete": "Abgeschlossen",
       "queued": "In Warteschlange",
       "transferring": "Wird übertragen",
-      "unknown": "Unbekannt"
+      "unknown": "Unbekannt",
+      "skipped": "Übersprungen"
     },
     "errorAlert": "Übertragungsfehler",
     "noTransfers": {
@@ -79,7 +85,9 @@
     "notifications": {
       "completed": {
         "title": "Übertragung abgeschlossen",
-        "message": "{{count}} Datei(en) erfolgreich übertragen"
+        "message": "{{count}} Datei(en) erfolgreich übertragen",
+        "allSkipped": "Nichts wurde kopiert: {{count}} Datei(en) waren bereits vorhanden",
+        "skipped": "{{count}} waren bereits vorhanden und wurden übersprungen"
       },
       "failed": {
         "title": "Übertragung fehlgeschlagen",

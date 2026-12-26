@@ -173,5 +173,10 @@
     "masthead": "En-tête de la page",
     "alertLabel": "Alerte ({{variant}}) :",
     "closeAlert": "Fermer l'alerte : {{title}}"
+  },
+  "serverUnreachable": {
+    "title": "Le serveur est injoignable",
+    "message": "Impossible de déterminer si une connexion est requise. Vérifiez votre réseau ; S4 est peut-être encore en cours de démarrage.",
+    "retry": "Réessayer"
   }
 }

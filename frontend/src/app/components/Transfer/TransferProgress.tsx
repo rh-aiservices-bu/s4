@@ -53,6 +53,7 @@ interface JobProgressEvent {
     total: number;
     status: 'queued' | 'transferring' | 'completed' | 'error';
     error?: string;
+    skipped?: boolean;
   }>;
 }
 
@@ -78,6 +79,8 @@ interface TransferEvent {
   loaded?: number;
   total?: number;
   error?: string;
+  // Left as it was, because the destination had it already
+  skipped?: boolean;
 }
 
 export const TransferProgress: React.FC<TransferProgressProps> = ({
@@ -144,6 +147,9 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
     setIsReconnecting(false);
     setTransfers(new Map());
 
+    // Files that the job left alone, as far as its stream has said
+    const skippedFiles = new Set<string>();
+
     const finish = (status: Exclude<JobStatus, 'active'>, completedCount: number, failedCount: number) => {
       isOver = true;
       window.clearTimeout(recheck);
@@ -153,10 +159,16 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
 
       // Emit notification for job completion
       if (status === 'completed') {
-        notifySuccess(
-          translate('progress.notifications.completed.title'),
-          translate('progress.notifications.completed.message', { count: completedCount }),
-        );
+        const skipped = skippedFiles.size;
+        const copied = Math.max(0, completedCount - skipped);
+        let message = translate('progress.notifications.completed.message', { count: copied });
+        if (skipped > 0) {
+          message =
+            copied === 0
+              ? translate('progress.notifications.completed.allSkipped', { count: skipped })
+              : `${message}. ${translate('progress.notifications.completed.skipped', { count: skipped })}`;
+        }
+        notifySuccess(translate('progress.notifications.completed.title'), message);
 
         // Auto-close modal on successful completion (all files transferred, no failures)
         // With links left out, it stays open to say so
@@ -245,12 +257,14 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
               setTransfers((prev) => {
                 const newTransfers = new Map(prev);
                 data.files.forEach((fileData) => {
+                  if (fileData.skipped) skippedFiles.add(fileData.file);
                   newTransfers.set(fileData.file, {
                     file: fileData.file,
                     status: fileData.status,
                     loaded: fileData.loaded,
                     total: fileData.total,
                     error: fileData.error,
+                    skipped: fileData.skipped,
                   });
                 });
                 return newTransfers;
@@ -418,6 +432,8 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
                 <FlexItem>
                   {transfer.status === 'error' ? (
                     <Label color="red">{t('progress.status.error')}</Label>
+                  ) : transfer.skipped ? (
+                    <Label color="grey">{t('progress.status.skipped')}</Label>
                   ) : transfer.status === 'completed' ? (
                     <Label color="green">{t('progress.status.complete')}</Label>
                   ) : transfer.status === 'unknown' ? (

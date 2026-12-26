@@ -43,7 +43,7 @@
       "overwrite": "覆盖",
       "overwriteDescription": "用源文件替换现有文件",
       "rename": "重命名",
-      "renameDescription": "使用新名称复制源文件（例如 file.txt -> file (1).txt）"
+      "renameDescription": "使用新名称复制源文件（例如 file.txt -> file-1.txt）"
     },
     "fileList": {
       "title": "冲突文件：",
@@ -52,8 +52,13 @@
     "summary": {
       "title": "摘要",
       "autoCopy": "{{count}} 个文件将被自动复制",
-      "willBe": "{{count}} 个冲突将被{{action}}",
-      "total": "总计：将复制 {{count}} 个文件"
+      "total": "总计：将复制 {{count}} 个文件",
+      "skip_one": "将跳过 {{count}} 个冲突文件",
+      "skip_other": "将跳过 {{count}} 个冲突文件",
+      "overwrite_one": "将覆盖 {{count}} 个现有文件",
+      "overwrite_other": "将覆盖 {{count}} 个现有文件",
+      "rename_one": "{{count}} 个冲突文件将以新名称复制",
+      "rename_other": "{{count}} 个冲突文件将以新名称复制"
     },
     "checkError": "无法检查冲突"
   },
@@ -69,7 +74,8 @@
       "complete": "已完成",
       "queued": "排队中",
       "transferring": "传输中",
-      "unknown": "未知"
+      "unknown": "未知",
+      "skipped": "已跳过"
     },
     "errorAlert": "传输错误",
     "noTransfers": {
@@ -79,7 +85,9 @@
     "notifications": {
       "completed": {
         "title": "传输完成",
-        "message": "已成功传输 {{count}} 个文件"
+        "message": "已成功传输 {{count}} 个文件",
+        "allSkipped": "未复制任何内容：{{count}} 个文件已存在",
+        "skipped": "{{count}} 个已存在，已跳过"
       },
       "failed": {
         "title": "传输失败",

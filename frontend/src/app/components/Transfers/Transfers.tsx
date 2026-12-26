@@ -172,10 +172,10 @@ const Transfers: React.FunctionComponent = () => {
           {typeLabel(job)}
         </Button>
       </Td>
-      <Td dataLabel={t('history.columns.source')} className="transfer-column">
+      <Td dataLabel={t('history.columns.source')} className="transfer-column s4-wrap-anywhere">
         {sourceLabel(job)}
       </Td>
-      <Td dataLabel={t('history.columns.destination')} className="transfer-column">
+      <Td dataLabel={t('history.columns.destination')} className="transfer-column s4-wrap-anywhere">
         {destinationLabel(job)}
       </Td>
       <Td dataLabel={t('history.columns.status')} className="transfer-column">
