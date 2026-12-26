@@ -7,6 +7,18 @@ import * as fsp from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 
+// The built frontend is not available to tests
+jest.mock('fs', () => {
+  const actual = jest.requireActual('fs');
+  const isIndexHtml = (file: unknown) => String(file).endsWith('frontend/dist/index.html');
+  return {
+    ...actual,
+    existsSync: (file: string) => isIndexHtml(file) || actual.existsSync(file),
+    readFileSync: (file: string, options: unknown) =>
+      isIndexHtml(file) ? '<html lang="en"><base href="/"></html>' : actual.readFileSync(file, options),
+  };
+});
+
 jest.mock('@fastify/static', () => {
   const plugin = async (): Promise<void> => undefined;
   (plugin as any)[Symbol.for('skip-override')] = true;
