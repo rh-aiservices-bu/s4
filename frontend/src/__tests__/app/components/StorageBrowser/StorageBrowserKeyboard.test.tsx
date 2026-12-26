@@ -1,6 +1,6 @@
 /** Everything in the file list works by keyboard, and focus stays on the page */
 import React from 'react';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import StorageBrowser from '@app/components/StorageBrowser/StorageBrowser';
@@ -125,5 +125,151 @@ describe('StorageBrowser by keyboard', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     await waitFor(() => expect(document.activeElement).not.toBe(document.body));
     expect(document.activeElement).toBeVisible();
+  });
+});
+
+describe('StorageBrowser: rows that come and go', () => {
+  const file = (name: string) => ({ name, path: name, type: 'file' as const, size: 1 });
+  const folder = (name: string) => ({ name, path: `${name}/`, type: 'directory' as const });
+  const page = (files: ReturnType<typeof file>[], folders: ReturnType<typeof folder>[] = [], more = false) => ({
+    files: [...folders, ...files],
+    nextContinuationToken: more ? 'next' : null,
+    isTruncated: more,
+  });
+  const row = (name: string) => checkbox(`Select file ${name}`).closest('tr') as HTMLTableRowElement;
+  const selected = () =>
+    screen
+      .getAllByRole('checkbox', { name: /^Select (file|folder) / })
+      .filter((box) => box.closest('tr') && (box as HTMLInputElement).checked)
+      .map((box) => box.getAttribute('aria-label'));
+  const loadMore = () => screen.getByRole('button', { name: /^Load more/ });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    service.getLocations.mockResolvedValue({
+      locations: [{ id: 'bucket1', name: 'bucket1', type: 's3', available: true }],
+      s3Status: { success: true },
+      localStatus: { success: true },
+    });
+  });
+
+  const openFiles = async (more = false) => {
+    service.listFiles.mockResolvedValue(page(['f1', 'f2', 'f3', 'f4'].map(file), [], more));
+    render(
+      <MemoryRouter initialEntries={['/browse/bucket1']}>
+        <Routes>
+          <Route path="/browse/:locationId?/:path?" element={<StorageBrowser />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await screen.findAllByRole('checkbox', { name: 'Select file f4' });
+  };
+
+  /** Folders that come with the next page, while the focus is on a file */
+  const insertAbove = async () => {
+    let answer!: (value: ReturnType<typeof page>) => void;
+    service.listFiles.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await userEvent.click(loadMore());
+    await focus(row('f4'));
+    await act(async () => answer(page([], [folder('a'), folder('b')])));
+  };
+
+  it.each([
+    [' ', ['Select file f4']],
+    ['{ArrowUp} ', ['Select file f3']],
+    ['{Escape} ', ['Select file f4']],
+    ['{Escape}{ArrowUp} ', ['Select file f3']],
+    ['{Home}{End} ', ['Select file f4']],
+  ])('acts with "%s" on the row that has the focus after rows were inserted', async (keys, expected) => {
+    await openFiles(true);
+    await insertAbove();
+    expect(row('f4')).toHaveFocus();
+    await userEvent.keyboard(keys);
+    expect(selected()).toEqual(expected);
+  });
+
+  it('selects the range between two rows as they are sorted', async () => {
+    const sized = [1, 3, 2, 4].map((size, index) => ({ ...file(`f${index + 1}`), size }));
+    service.listFiles.mockResolvedValue(page(sized));
+    // Sorted by size: f1, f3, f2, f4
+    render(
+      <MemoryRouter initialEntries={['/browse/bucket1']}>
+        <Routes>
+          <Route path="/browse/:locationId?/:path?" element={<StorageBrowser />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await screen.findAllByRole('checkbox', { name: 'Select file f4' });
+    await userEvent.click(screen.getByRole('button', { name: 'Size' }));
+    await focus(row('f1'));
+    await userEvent.keyboard(' {ArrowDown}{Shift>} {/Shift}');
+    expect(selected()).toEqual(['Select file f1', 'Select file f3']);
+  });
+
+  it('leaves Ctrl+A to a text field', async () => {
+    await openFiles();
+    await userEvent.click(screen.getByRole('searchbox', { name: /Search/ }));
+    await userEvent.keyboard('{Control>}a{/Control}');
+    expect(selected()).toEqual([]);
+    await focus(checkbox('Select file f1'));
+    await userEvent.keyboard('{Control>}a{/Control}');
+    expect(selected()).toHaveLength(4);
+  });
+
+  it('keeps the focus on "Load more" while it loads, and puts it on the first new row after the last page', async () => {
+    await openFiles(true);
+    let answer!: (value: ReturnType<typeof page>) => void;
+    service.listFiles.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await focus(loadMore());
+    await userEvent.keyboard('{Enter}');
+    const button = screen.getByRole('button', { name: /Loading/ });
+    expect(button).toHaveFocus();
+    expect(button).toBeEnabled();
+    await act(async () => answer(page([file('g1')])));
+    await waitFor(() => expect(row('g1')).toHaveFocus());
+  });
+
+  it('puts the focus into a folder that was opened', async () => {
+    await openFiles();
+    cleanup();
+    service.listFiles.mockReset();
+    service.listFiles
+      .mockResolvedValueOnce(page([file('f4')], [folder('docs')]))
+      .mockResolvedValue(page([{ ...file('inside'), path: 'docs/inside' }]));
+    render(
+      <MemoryRouter initialEntries={['/browse/bucket1']}>
+        <Routes>
+          <Route path="/browse/:locationId?/:path?" element={<StorageBrowser />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await screen.findAllByRole('button', { name: 'docs' });
+    await focus(screen.getAllByRole('button', { name: 'docs' })[0]);
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(row('inside')).toHaveFocus());
+  });
+
+  it('does not disable a button of a row while it works, which would drop the focus', async () => {
+    await openFiles();
+    get.mockReturnValue(new Promise(() => undefined));
+    await focus(button('Download file f1'));
+    await userEvent.keyboard('{Enter}');
+    expect(button('Download file f1')).toBeEnabled();
+    expect(button('Download file f1')).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    expect(get.mock.calls.filter(([url]) => String(url).includes('/download/'))).toHaveLength(1);
+  });
+
+  it('offers the preview of a file whatever the case of its extension', async () => {
+    service.listFiles.mockResolvedValue(page([file('P.PNG')]));
+    render(
+      <MemoryRouter initialEntries={['/browse/bucket1']}>
+        <Routes>
+          <Route path="/browse/:locationId?/:path?" element={<StorageBrowser />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await screen.findAllByRole('button', { name: 'View file P.PNG' });
+    expect(button('View file P.PNG')).toBeEnabled();
   });
 });

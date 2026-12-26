@@ -453,6 +453,11 @@ body,
   overflow-wrap: anywhere;
 }
 
+/* Breaking anywhere lets a table squeeze a name into a few characters per line: the column keeps this much */
+.pf-v6-c-table__th.s4-name-column {
+  min-width: 9rem;
+}
+
 .s4-wrap-anywhere .pf-v6-c-button.pf-m-link,
 .pf-v6-c-button.s4-mobile-card-title-button,
 .pf-v6-c-button.breadcrumb-button,
@@ -540,6 +545,13 @@ tr:focus-visible {
 }
 
 /* Hidden on screens smaller than 768px (sm breakpoint) */
+/* The file list: with a readable name column, the date would push its buttons out of view */
+@media (max-width: 991px) {
+  .s4-hide-below-lg {
+    display: none !important;
+  }
+}
+
 @media (max-width: 767px) {
   .s4-hide-below-md {
     display: none !important;

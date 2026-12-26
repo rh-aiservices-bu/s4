@@ -393,7 +393,9 @@
       "startFailed": "モデルのインポートの開始に失敗しました。",
       "cancelFailed": "キャンセルに失敗しました",
       "cancelFailedMessage": "インポートのキャンセルに失敗しました。",
-      "noLocations": "モデルをインポートできません - 利用可能なストレージの保存先がありません。"
+      "noLocations": "モデルをインポートできません - 利用可能なストレージの保存先がありません。",
+      "notCancelled": "何もキャンセルされませんでした",
+      "notCancelledMessage": "インポートはすでに終了していました。"
     },
     "connectionError": {
       "title": "接続エラー",

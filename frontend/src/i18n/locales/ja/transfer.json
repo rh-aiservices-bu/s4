@@ -91,7 +91,8 @@
       },
       "failed": {
         "title": "転送に失敗しました",
-        "message": "{{count}} 個のファイルの転送に失敗しました"
+        "message": "{{count}} 個のファイルの転送に失敗しました",
+        "stopped": "転送は完了前に停止しました。"
       },
       "connectionError": {
         "title": "転送接続エラー",
@@ -212,7 +213,9 @@
     },
     "files": {
       "progress": "{{completed}}/{{total}}",
-      "failed": "{{count}} 件失敗"
+      "failed": "{{count}} 件失敗",
+      "skipped_one": "{{count}} 件スキップ",
+      "skipped_other": "{{count}} 件スキップ"
     },
     "retry": "再試行",
     "type": {

@@ -223,9 +223,11 @@
     "cleanup": {
       "title": "Importación cancelada – ¿Limpiar archivos?",
       "message_one": "La importación se ha cancelado. Añadió {{count}} archivo:",
+      "message_many": "La importación se ha cancelado. Añadió {{count}} archivos:",
       "message_other": "La importación se ha cancelado. Añadió {{count}} archivos:",
       "nothingToDelete": "La importación se ha cancelado. No añadió ningún archivo, así que no hay nada que eliminar.",
       "replaced_one": "{{count}} archivo que ya existía ha sido reemplazado por la descarga. Se conserva, porque el contenido anterior no se puede restaurar.",
+      "replaced_many": "{{count}} archivos que ya existían han sido reemplazados por descargas. Se conservan, porque el contenido anterior no se puede restaurar.",
       "replaced_other": "{{count}} archivos que ya existían han sido reemplazados por descargas. Se conservan, porque el contenido anterior no se puede restaurar.",
       "keepOrDelete": "¿Desea conservar o eliminar estos archivos?",
       "stillStopping": "Aún se están deteniendo transferencias, por lo que todavía pueden llegar archivos. Vuelva a comprobarlo antes de eliminar.",
@@ -239,11 +241,14 @@
     "filesAndFolders": "Selección: {{files}}, {{folders}}",
     "filesFoldersAndLinks": "Selección: {{files}}, {{folders}}, {{links}}",
     "files_one": "{{count}} archivo",
+    "files_many": "{{count}} archivos",
     "files_other": "{{count}} archivos",
     "folders_one": "{{count}} carpeta",
+    "folders_many": "{{count}} carpetas",
     "folders_other": "{{count}} carpetas",
     "selected": "seleccionado(s)",
     "links_one": "{{count}} enlace a una carpeta",
+    "links_many": "{{count}} enlaces a carpetas",
     "links_other": "{{count}} enlaces a carpetas"
   },
   "alerts": {
@@ -393,7 +398,9 @@
       "startFailed": "No se pudo iniciar la importación del modelo.",
       "cancelFailed": "Error al cancelar",
       "cancelFailedMessage": "No se pudo cancelar la importación.",
-      "noLocations": "No se puede importar el modelo: no hay destinos de almacenamiento disponibles."
+      "noLocations": "No se puede importar el modelo: no hay destinos de almacenamiento disponibles.",
+      "notCancelled": "No se canceló nada",
+      "notCancelledMessage": "La importación ya había terminado."
     },
     "connectionError": {
       "title": "Error de conexión",
@@ -402,8 +409,10 @@
     "filesDeleted": {
       "title": "Archivos eliminados",
       "message_one": "{{count}} archivo eliminado.",
+      "message_many": "{{count}} archivos eliminados.",
       "message_other": "{{count}} archivos eliminados.",
       "kept_one": "Se ha conservado {{count}} archivo porque reemplazó un archivo o ha cambiado desde entonces.",
+      "kept_many": "Se han conservado {{count}} archivos porque reemplazaron archivos o han cambiado desde entonces.",
       "kept_other": "Se han conservado {{count}} archivos porque reemplazaron archivos o han cambiado desde entonces."
     },
     "cleanupFailed": {

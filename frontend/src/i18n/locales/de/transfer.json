@@ -91,7 +91,8 @@
       },
       "failed": {
         "title": "Übertragung fehlgeschlagen",
-        "message": "{{count}} Datei(en) konnten nicht übertragen werden"
+        "message": "{{count}} Datei(en) konnten nicht übertragen werden",
+        "stopped": "Die Übertragung wurde vor dem Abschluss abgebrochen."
       },
       "connectionError": {
         "title": "Verbindungsfehler bei Übertragung",
@@ -212,7 +213,9 @@
     },
     "files": {
       "progress": "{{completed}}/{{total}}",
-      "failed": "{{count}} fehlgeschlagen"
+      "failed": "{{count}} fehlgeschlagen",
+      "skipped_one": "{{count}} übersprungen",
+      "skipped_other": "{{count}} übersprungen"
     },
     "retry": "Erneut versuchen",
     "type": {

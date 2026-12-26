@@ -91,7 +91,8 @@
       },
       "failed": {
         "title": "传输失败",
-        "message": "{{count}} 个文件传输失败"
+        "message": "{{count}} 个文件传输失败",
+        "stopped": "传输在完成前已停止。"
       },
       "connectionError": {
         "title": "传输连接错误",
@@ -212,7 +213,9 @@
     },
     "files": {
       "progress": "{{completed}}/{{total}}",
-      "failed": "{{count}} 个失败"
+      "failed": "{{count}} 个失败",
+      "skipped_one": "已跳过 {{count}} 个",
+      "skipped_other": "已跳过 {{count}} 个"
     },
     "retry": "重试",
     "type": {

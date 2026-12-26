@@ -343,3 +343,18 @@ it('tries again after a progress stream could not be had, and in the end asks wi
   await wait(10_000);
   expect(notifySuccess).toHaveBeenCalledWith('Model imported', expect.stringContaining('org/model'));
 });
+
+it('offers no cleanup for an import that had ended before the cancel arrived', async () => {
+  await startImport();
+  await send(streams[0], { status: 'active', files: [file('transferring')] });
+  jest.mocked(apiClient.delete).mockResolvedValue({ data: { cancelled: false } });
+  jest.mocked(apiClient.get).mockResolvedValue({
+    data: { status: 'completed', files: [{ writtenPath: 's3:aaa/org/model/weights.bin', cleanup: 'delete' }] },
+  });
+  await user().click(within(dialog()).getByRole('button', { name: 'Cancel Import' }));
+
+  expect(screen.queryByText(/Delete All|Keep Files/)).not.toBeInTheDocument();
+  expect(notifyInfo).toHaveBeenCalledWith('Nothing was cancelled', expect.any(String));
+  await send(streams[0], { status: 'completed', files: [] });
+  expect(notifySuccess).toHaveBeenCalledWith('Model imported', expect.stringContaining('org/model'));
+});

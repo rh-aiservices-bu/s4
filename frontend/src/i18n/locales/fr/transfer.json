@@ -54,10 +54,13 @@
       "autoCopy": "{{count}} fichier(s) seront copiés automatiquement",
       "total": "Total : {{count}} fichiers seront copiés",
       "skip_one": "{{count}} fichier en conflit sera ignoré",
+      "skip_many": "{{count}} fichiers en conflit seront ignorés",
       "skip_other": "{{count}} fichiers en conflit seront ignorés",
       "overwrite_one": "{{count}} fichier existant sera remplacé",
+      "overwrite_many": "{{count}} fichiers existants seront remplacés",
       "overwrite_other": "{{count}} fichiers existants seront remplacés",
       "rename_one": "{{count}} fichier en conflit sera copié sous un nouveau nom",
+      "rename_many": "{{count}} fichiers en conflit seront copiés sous de nouveaux noms",
       "rename_other": "{{count}} fichiers en conflit seront copiés sous de nouveaux noms"
     },
     "checkError": "Impossible de vérifier les conflits"
@@ -68,6 +71,7 @@
     "fileCount": "{{completed}} / {{total}} fichiers",
     "failedCount": "{{count}} échoué(s)",
     "totalFiles_one": "{{count}} fichier au total",
+    "totalFiles_many": "{{count}} fichiers au total",
     "totalFiles_other": "{{count}} fichiers au total",
     "status": {
       "error": "Erreur",
@@ -91,7 +95,8 @@
       },
       "failed": {
         "title": "Échec du transfert",
-        "message": "Impossible de transférer {{count}} fichier(s)"
+        "message": "Impossible de transférer {{count}} fichier(s)",
+        "stopped": "Le transfert s'est arrêté avant la fin."
       },
       "connectionError": {
         "title": "Erreur de connexion au transfert",
@@ -124,6 +129,7 @@
     "outside": "{{count}} menant hors de l’emplacement de stockage",
     "unreadable": "{{count}} pointant vers un élément illisible",
     "unreadableFolders_one": "{{count}} dossier non copié car illisible",
+    "unreadableFolders_many": "{{count}} dossiers non copiés car illisibles",
     "unreadableFolders_other": "{{count}} dossiers non copiés car illisibles"
   },
   "actions": {
@@ -212,7 +218,10 @@
     },
     "files": {
       "progress": "{{completed}}/{{total}}",
-      "failed": "{{count}} en échec"
+      "failed": "{{count}} en échec",
+      "skipped_one": "{{count}} ignoré",
+      "skipped_many": "{{count}} ignorés",
+      "skipped_other": "{{count}} ignorés"
     },
     "retry": "Réessayer",
     "type": {

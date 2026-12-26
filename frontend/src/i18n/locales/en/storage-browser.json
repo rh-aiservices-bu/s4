@@ -393,7 +393,9 @@
       "startFailed": "Failed to start model import.",
       "cancelFailed": "Cancel failed",
       "cancelFailedMessage": "Failed to cancel import.",
-      "noLocations": "Cannot import model - no storage destinations available."
+      "noLocations": "Cannot import model - no storage destinations available.",
+      "notCancelled": "Nothing was cancelled",
+      "notCancelledMessage": "The import had already ended."
     },
     "connectionError": {
       "title": "Connection error",

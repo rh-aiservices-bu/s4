@@ -93,6 +93,18 @@ Upgrading from 0.4.x or 0.5.0: read
 
 ### Fixed
 
+- Cancelling a copy or an import that had just ended no longer reports it as cancelled, and its files can no longer be
+  deleted by the cleanup that follows a cancellation.
+- In the file list, Space, the arrow keys and ranges act on the row that has the focus, also after rows were added.
+  Ctrl+A in a text field selects its text.
+- Focus stays on the page after a preview, a download, "Load more" and opening a folder.
+- A server that does not answer the first requests of a page is reported after 20 seconds, with "Try again".
+- The copy dialog shows the right percentage and number of skipped files after a lost connection, no longer says that
+  0 files failed, and stays open when the cancellation does not reach the server. The history counts skipped files.
+- A full disk, a read-only location and missing permissions are worded the same way in copy errors and new folders.
+- Names are no longer squeezed into a few characters per line (below 992 px the file list leaves out the date to make
+  room), `P.PNG` can be previewed, and an S3 error without a
+  reason says its status.
 - With only one of `UI_USERNAME` and `UI_PASSWORD` set, the log now says once, at start, that there is no login.
 - A log folder that cannot be written, as on a read-only root file system, no longer stops the server. The access log
   is limited to 10 MB and one older file.
@@ -465,7 +477,7 @@ Upgrading from 0.4.x or 0.5.0: read
 
 - **S3 credentials rejected after restart** (`InvalidAccessKeyId` on every
   request with RGW logs repeating `failed to prepare statement for
-  Op(PrepareGetUser); Errmsg -no such column: AccessKeyID`): the RGW user
+Op(PrepareGetUser); Errmsg -no such column: AccessKeyID`): the RGW user
   database's access-key join table could persist with a stale schema created
   by an older rgw build. rgw only re-creates missing tables at startup and
   never alters existing ones, so the broken schema survived restarts and

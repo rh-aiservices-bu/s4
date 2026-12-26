@@ -89,6 +89,15 @@ describe('Transfers', () => {
     expect(await screen.findByText('No transfers yet')).toBeInTheDocument();
   });
 
+  it('shows how many files were skipped', async () => {
+    const job = makeJob({ progress: { ...completedJob.progress, skippedFiles: 2 } });
+    mockGetTransferJobs.mockResolvedValue({ jobs: [job], total: 1 });
+
+    render(<Transfers />);
+
+    expect(await screen.findByText('2 skipped')).toBeInTheDocument();
+  });
+
   it('renders status, file counters and failed counts', async () => {
     mockGetTransferJobs.mockResolvedValue({ jobs: [completedJob, failedJob], total: 2 });
 

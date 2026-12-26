@@ -41,6 +41,11 @@ export const clearAuthToken = (): void => {
   sessionStorage.removeItem(AUTH_TOKEN_KEY);
 };
 
+// The page waits for these with a spinner: without a time limit, a server that does not answer keeps it there for good.
+// Nothing that can rightly take long is in this list
+const PAGE_REQUESTS = ['/auth/info', '/auth/me', '/buckets', '/local/locations'];
+export const PAGE_REQUEST_TIMEOUT_MS = 20000;
+
 /**
  * Create a configured axios instance for API calls
  */
@@ -66,6 +71,13 @@ const createApiClient = (): AxiosInstance => {
       return Promise.reject(error);
     },
   );
+
+  client.interceptors.request.use((requestConfig: InternalAxiosRequestConfig) => {
+    if (requestConfig.method === 'get' && PAGE_REQUESTS.includes(requestConfig.url ?? '')) {
+      requestConfig.timeout = PAGE_REQUEST_TIMEOUT_MS;
+    }
+    return requestConfig;
+  });
 
   // Request interceptor - strip Content-Type on DELETE with no body
   // Fastify 5 rejects Content-Type: application/json with empty body (FST_ERR_CTP_EMPTY_JSON_BODY)

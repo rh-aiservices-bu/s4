@@ -61,7 +61,6 @@ const Login: React.FC = () => {
     if (success) {
       // AuthGate shows the app at the address that was asked for
       // after isAuthenticated becomes true
-      // Navigate to browse page
     }
   };
 

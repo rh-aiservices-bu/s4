@@ -393,7 +393,9 @@
       "startFailed": "无法启动模型导入。",
       "cancelFailed": "取消失败",
       "cancelFailedMessage": "无法取消导入。",
-      "noLocations": "无法导入模型 - 没有可用的存储目标。"
+      "noLocations": "无法导入模型 - 没有可用的存储目标。",
+      "notCancelled": "未取消任何内容",
+      "notCancelledMessage": "导入已经结束。"
     },
     "connectionError": {
       "title": "连接错误",

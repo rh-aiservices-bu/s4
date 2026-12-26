@@ -67,7 +67,10 @@ const settle = (transfers: Map<string, TransferEvent>, status: 'completed' | 'un
   new Map(
     Array.from(transfers, ([key, transfer]) => [
       key,
-      transfer.status === 'queued' || transfer.status === 'transferring' ? { ...transfer, status } : transfer,
+      transfer.status === 'queued' || transfer.status === 'transferring'
+        ? // A file that is done has all its bytes, whatever the last word from the stream was
+          { ...transfer, status, loaded: status === 'completed' ? transfer.total : transfer.loaded }
+        : transfer,
     ]),
   );
 
@@ -150,7 +153,12 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
     // Files that the job left alone, as far as its stream has said
     const skippedFiles = new Set<string>();
 
-    const finish = (status: Exclude<JobStatus, 'active'>, completedCount: number, failedCount: number) => {
+    const finish = (
+      status: Exclude<JobStatus, 'active'>,
+      completedCount: number,
+      failedCount: number,
+      skippedCount = 0,
+    ) => {
       isOver = true;
       window.clearTimeout(recheck);
       eventSource?.close();
@@ -159,7 +167,7 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
 
       // Emit notification for job completion
       if (status === 'completed') {
-        const skipped = skippedFiles.size;
+        const skipped = Math.max(skippedFiles.size, skippedCount);
         const copied = Math.max(0, completedCount - skipped);
         let message = translate('progress.notifications.completed.message', { count: copied });
         if (skipped > 0) {
@@ -178,7 +186,10 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
       } else if (status === 'failed') {
         notifyError(
           translate('progress.notifications.failed.title'),
-          translate('progress.notifications.failed.message', { count: failedCount }),
+          // A job that was cut off, as by a restart, has no file that failed
+          failedCount > 0
+            ? translate('progress.notifications.failed.message', { count: failedCount })
+            : translate('progress.notifications.failed.stopped'),
         );
       }
     };
@@ -205,8 +216,12 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
           return;
         }
         setJobError(job.error);
+        // A job fails once every file is done: with all that failed in the record, the others are complete
+        const allSettled =
+          job.status === 'completed' ||
+          (job.status === 'failed' && !!job.progress.failedFiles && job.files?.length === job.progress.failedFiles);
         setTransfers((prev) => {
-          const next = settle(prev, job.status === 'completed' ? 'completed' : 'unknown');
+          const next = settle(prev, allSettled ? 'completed' : 'unknown');
           job.files?.forEach((file) => {
             const known = next.get(file.destinationPath);
             if (known && file.error) next.set(file.destinationPath, { ...known, status: 'error', error: file.error });
@@ -217,6 +232,7 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
           job.status as Exclude<JobStatus, 'active' | 'unknown'>,
           job.progress.completedFiles,
           job.progress.failedFiles,
+          job.progress.skippedFiles,
         );
       } catch (error) {
         if (isLeft || isOver) return;
@@ -324,9 +340,10 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
           t('progress.notifications.cancelError'),
           error instanceof Error ? error.message : t('errors.unknown'),
         );
+        // The copy goes on: the dialog stays, to show it and to try again
+        return;
       }
     }
-    // Always close the modal
     onClose();
   };
 

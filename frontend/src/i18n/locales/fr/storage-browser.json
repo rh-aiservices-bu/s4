@@ -223,9 +223,11 @@
     "cleanup": {
       "title": "Import annulé – Nettoyer les fichiers ?",
       "message_one": "L'importation a été annulée. Elle a ajouté {{count}} fichier :",
+      "message_many": "L'importation a été annulée. Elle a ajouté {{count}} fichiers :",
       "message_other": "L'importation a été annulée. Elle a ajouté {{count}} fichiers :",
       "nothingToDelete": "L'importation a été annulée. Elle n'a ajouté aucun fichier, il n'y a donc rien à supprimer.",
       "replaced_one": "{{count}} fichier déjà présent a été remplacé par le téléchargement. Il est conservé, car l'ancien contenu ne peut pas être restauré.",
+      "replaced_many": "{{count}} fichiers déjà présents ont été remplacés par des téléchargements. Ils sont conservés, car l'ancien contenu ne peut pas être restauré.",
       "replaced_other": "{{count}} fichiers déjà présents ont été remplacés par des téléchargements. Ils sont conservés, car l'ancien contenu ne peut pas être restauré.",
       "keepOrDelete": "Voulez-vous conserver ou supprimer ces fichiers ?",
       "stillStopping": "Des transferts sont encore en cours d'arrêt, des fichiers peuvent donc encore arriver. Vérifiez à nouveau avant de supprimer.",
@@ -239,11 +241,14 @@
     "filesAndFolders": "Sélection : {{files}}, {{folders}}",
     "filesFoldersAndLinks": "Sélection : {{files}}, {{folders}}, {{links}}",
     "files_one": "{{count}} fichier",
+    "files_many": "{{count}} fichiers",
     "files_other": "{{count}} fichiers",
     "folders_one": "{{count}} dossier",
+    "folders_many": "{{count}} dossiers",
     "folders_other": "{{count}} dossiers",
     "selected": "sélectionné(s)",
     "links_one": "{{count}} lien vers un dossier",
+    "links_many": "{{count}} liens vers des dossiers",
     "links_other": "{{count}} liens vers des dossiers"
   },
   "alerts": {
@@ -393,7 +398,9 @@
       "startFailed": "Impossible de démarrer l'importation du modèle.",
       "cancelFailed": "Échec de l'annulation",
       "cancelFailedMessage": "Impossible d'annuler l'importation.",
-      "noLocations": "Impossible d'importer le modèle — aucune destination de stockage disponible."
+      "noLocations": "Impossible d'importer le modèle — aucune destination de stockage disponible.",
+      "notCancelled": "Rien n'a été annulé",
+      "notCancelledMessage": "L'importation était déjà terminée."
     },
     "connectionError": {
       "title": "Erreur de connexion",
@@ -402,8 +409,10 @@
     "filesDeleted": {
       "title": "Fichiers supprimés",
       "message_one": "{{count}} fichier supprimé.",
+      "message_many": "{{count}} fichiers supprimés.",
       "message_other": "{{count}} fichiers supprimés.",
       "kept_one": "{{count}} fichier a été conservé car il a remplacé un fichier ou a été modifié depuis.",
+      "kept_many": "{{count}} fichiers ont été conservés car ils ont remplacé des fichiers ou ont été modifiés depuis.",
       "kept_other": "{{count}} fichiers ont été conservés car ils ont remplacé des fichiers ou ont été modifiés depuis."
     },
     "cleanupFailed": {

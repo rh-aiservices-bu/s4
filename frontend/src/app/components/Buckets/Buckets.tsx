@@ -537,7 +537,9 @@ const Buckets: React.FunctionComponent = () => {
                   <Table aria-label={t('aria.loadingLocations')} isStickyHeader>
                     <Thead>
                       <Tr>
-                        <Th width={15}>{columnNames.name}</Th>
+                        <Th width={15} className="s4-name-column">
+                          {columnNames.name}
+                        </Th>
                         <Th width={10}>{columnNames.type}</Th>
                         <Th width={10} className="s4-hide-below-sm">
                           {columnNames.status}
@@ -600,7 +602,7 @@ const Buckets: React.FunctionComponent = () => {
                   <Table aria-label={t('aria.locationsList')} isStickyHeader>
                     <Thead>
                       <Tr>
-                        <Th sort={getSortParams(0)} width={15}>
+                        <Th sort={getSortParams(0)} width={15} className="s4-name-column">
                           {columnNames.name}
                         </Th>
                         <Th width={10}>{columnNames.type}</Th>

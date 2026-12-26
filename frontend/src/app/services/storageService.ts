@@ -175,6 +175,7 @@ export interface TransferHistoryJob {
     totalBytes: number;
     loadedBytes: number;
     percentage: number;
+    skippedFiles?: number;
   };
   createdAt: string;
   startedAt?: string;
@@ -247,6 +248,8 @@ class StorageService {
    */
   private s3Locations: StorageLocation[] | null = null;
   private localLocations: StorageLocation[] | null = null;
+  // A request for the buckets that has just run out of time
+  private bucketsTimeout: Promise<never> | null = null;
 
   /**
    * Get all storage locations (S3 + local)
@@ -288,7 +291,17 @@ class StorageService {
 
   private async loadS3Locations(): Promise<StorageLocation[]> {
     if (this.s3Locations) return this.s3Locations;
-    const response = await apiClient.get(`/buckets`);
+    // The page asks again right after the route has: it must not wait the whole time limit a second time
+    if (this.bucketsTimeout) return this.bucketsTimeout;
+    const response = await apiClient.get(`/buckets`).catch((error) => {
+      if (error?.code === 'ECONNABORTED') {
+        const failed = Promise.reject(error);
+        failed.catch(() => undefined);
+        this.bucketsTimeout = failed;
+        window.setTimeout(() => (this.bucketsTimeout = null), 1000);
+      }
+      throw error;
+    });
     this.s3Locations = response.data.buckets.map((bucket: S3Bucket) => ({
       id: bucket.Name,
       name: bucket.Name,
@@ -314,6 +327,7 @@ class StorageService {
 
   /** Forget the cached locations, so that the next call asks the server */
   clearLocations(): void {
+    this.bucketsTimeout = null;
     this.s3Locations = null;
     this.localLocations = null;
   }

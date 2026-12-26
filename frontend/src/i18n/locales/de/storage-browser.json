@@ -393,7 +393,9 @@
       "startFailed": "Modellimport konnte nicht gestartet werden.",
       "cancelFailed": "Abbrechen fehlgeschlagen",
       "cancelFailedMessage": "Import konnte nicht abgebrochen werden.",
-      "noLocations": "Modell kann nicht importiert werden – keine Speicherziele verfügbar."
+      "noLocations": "Modell kann nicht importiert werden – keine Speicherziele verfügbar.",
+      "notCancelled": "Es wurde nichts abgebrochen",
+      "notCancelledMessage": "Der Import war bereits beendet."
     },
     "connectionError": {
       "title": "Verbindungsfehler",

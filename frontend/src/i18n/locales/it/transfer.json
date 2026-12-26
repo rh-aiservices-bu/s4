@@ -54,10 +54,13 @@
       "autoCopy": "{{count}} file verranno copiati automaticamente",
       "total": "Totale: {{count}} file verranno copiati",
       "skip_one": "{{count}} file in conflitto verrà ignorato",
+      "skip_many": "{{count}} file in conflitto verranno ignorati",
       "skip_other": "{{count}} file in conflitto verranno ignorati",
       "overwrite_one": "{{count}} file esistente verrà sovrascritto",
+      "overwrite_many": "{{count}} file esistenti verranno sovrascritti",
       "overwrite_other": "{{count}} file esistenti verranno sovrascritti",
       "rename_one": "{{count}} file in conflitto verrà copiato con un nuovo nome",
+      "rename_many": "{{count}} file in conflitto verranno copiati con nuovi nomi",
       "rename_other": "{{count}} file in conflitto verranno copiati con nuovi nomi"
     },
     "checkError": "Impossibile verificare i conflitti"
@@ -68,6 +71,7 @@
     "fileCount": "{{completed}} / {{total}} file",
     "failedCount": "{{count}} non riusciti",
     "totalFiles_one": "{{count}} file in totale",
+    "totalFiles_many": "{{count}} file in totale",
     "totalFiles_other": "{{count}} file in totale",
     "status": {
       "error": "Errore",
@@ -91,7 +95,8 @@
       },
       "failed": {
         "title": "Trasferimento non riuscito",
-        "message": "Impossibile trasferire {{count}} file"
+        "message": "Impossibile trasferire {{count}} file",
+        "stopped": "Il trasferimento si è interrotto prima della fine."
       },
       "connectionError": {
         "title": "Errore di connessione del trasferimento",
@@ -124,6 +129,7 @@
     "outside": "{{count}} che esce dalla posizione di archiviazione",
     "unreadable": "{{count}} che punta a un elemento non leggibile",
     "unreadableFolders_one": "{{count}} cartella non copiata perché non leggibile",
+    "unreadableFolders_many": "{{count}} cartelle non copiate perché non leggibili",
     "unreadableFolders_other": "{{count}} cartelle non copiate perché non leggibili"
   },
   "actions": {
@@ -212,7 +218,10 @@
     },
     "files": {
       "progress": "{{completed}}/{{total}}",
-      "failed": "{{count}} non riusciti"
+      "failed": "{{count}} non riusciti",
+      "skipped_one": "{{count}} ignorato",
+      "skipped_many": "{{count}} ignorati",
+      "skipped_other": "{{count}} ignorati"
     },
     "retry": "Riprova",
     "type": {

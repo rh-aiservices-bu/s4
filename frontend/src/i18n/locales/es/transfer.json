@@ -54,10 +54,13 @@
       "autoCopy": "{{count}} archivo(s) se copiarán automáticamente",
       "total": "Total: {{count}} archivos se copiarán",
       "skip_one": "Se omitirá {{count}} archivo en conflicto",
+      "skip_many": "Se omitirán {{count}} archivos en conflicto",
       "skip_other": "Se omitirán {{count}} archivos en conflicto",
       "overwrite_one": "Se sobrescribirá {{count}} archivo existente",
+      "overwrite_many": "Se sobrescribirán {{count}} archivos existentes",
       "overwrite_other": "Se sobrescribirán {{count}} archivos existentes",
       "rename_one": "{{count}} archivo en conflicto se copiará con un nombre nuevo",
+      "rename_many": "{{count}} archivos en conflicto se copiarán con nombres nuevos",
       "rename_other": "{{count}} archivos en conflicto se copiarán con nombres nuevos"
     },
     "checkError": "Error al verificar conflictos"
@@ -68,6 +71,7 @@
     "fileCount": "{{completed}} / {{total}} archivos",
     "failedCount": "{{count}} fallidos",
     "totalFiles_one": "{{count}} archivo en total",
+    "totalFiles_many": "{{count}} archivos en total",
     "totalFiles_other": "{{count}} archivos en total",
     "status": {
       "error": "Error",
@@ -91,7 +95,8 @@
       },
       "failed": {
         "title": "Transferencia fallida",
-        "message": "No se pudieron transferir {{count}} archivo(s)"
+        "message": "No se pudieron transferir {{count}} archivo(s)",
+        "stopped": "La transferencia se detuvo antes de terminar."
       },
       "connectionError": {
         "title": "Error de conexión en la transferencia",
@@ -124,6 +129,7 @@
     "outside": "{{count}} que salen de la ubicación de almacenamiento",
     "unreadable": "{{count}} que apuntan a algo que no se puede leer",
     "unreadableFolders_one": "{{count}} carpeta no copiada porque no se puede leer",
+    "unreadableFolders_many": "{{count}} carpetas no copiadas porque no se pueden leer",
     "unreadableFolders_other": "{{count}} carpetas no copiadas porque no se pueden leer"
   },
   "actions": {
@@ -212,7 +218,10 @@
     },
     "files": {
       "progress": "{{completed}}/{{total}}",
-      "failed": "{{count}} con error"
+      "failed": "{{count}} con error",
+      "skipped_one": "{{count}} omitido",
+      "skipped_many": "{{count}} omitidos",
+      "skipped_other": "{{count}} omitidos"
     },
     "retry": "Reintentar",
     "type": {

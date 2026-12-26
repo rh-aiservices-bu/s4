@@ -161,10 +161,10 @@ const DocumentRenderer: React.FC<DocumentRendererProps> = ({ fileData, fileName 
     'dockerignore',
     'dockerfile',
   ];
-  const imageType = imageTypes.get(fileName?.split('.').pop() || '');
+  const imageType = imageTypes.get(fileName?.split('.').pop()?.toLowerCase() || '');
   if (imageType) {
     return <img src={`data:${imageType};base64,${fileData}`} alt={fileName} />;
-  } else if (textFilesExtensions.includes(fileName?.split('.').pop() || '')) {
+  } else if (textFilesExtensions.includes(fileName?.split('.').pop()?.toLowerCase() || '')) {
     return (
       <CodeEditor
         isLineNumbersVisible={true}
@@ -172,7 +172,7 @@ const DocumentRenderer: React.FC<DocumentRendererProps> = ({ fileData, fileName 
         isDarkTheme={isDarkTheme}
         code={decodeText(fileData)}
         isLanguageLabelVisible
-        language={getLanguageFromExtension(fileName.split('.').pop() || '')}
+        language={getLanguageFromExtension(fileName.split('.').pop()?.toLowerCase() || '')}
         height="100%"
       />
     );

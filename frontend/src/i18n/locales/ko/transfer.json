@@ -91,7 +91,8 @@
       },
       "failed": {
         "title": "전송 실패",
-        "message": "{{count}}개 파일 전송에 실패했습니다"
+        "message": "{{count}}개 파일 전송에 실패했습니다",
+        "stopped": "전송이 완료되기 전에 중단되었습니다."
       },
       "connectionError": {
         "title": "전송 연결 오류",
@@ -212,7 +213,9 @@
     },
     "files": {
       "progress": "{{completed}}/{{total}}",
-      "failed": "{{count}}개 실패"
+      "failed": "{{count}}개 실패",
+      "skipped_one": "{{count}}개 건너뜀",
+      "skipped_other": "{{count}}개 건너뜀"
     },
     "retry": "다시 시도",
     "type": {

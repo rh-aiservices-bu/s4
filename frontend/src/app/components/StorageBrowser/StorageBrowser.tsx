@@ -700,7 +700,7 @@ const StorageBrowser: React.FC = () => {
     */
   const [selectedItems, setSelectedItems] = React.useState<Set<string>>(new Set());
   const [lastSelected, setLastSelected] = React.useState<string | null>(null);
-  const [focusedRowIndex, setFocusedRowIndex] = React.useState<number | null>(null);
+  const [focusedPath, setFocusedPath] = React.useState<string | null>(null);
 
   // Combined list of all items for keyboard navigation (directories first, then files)
   const allItems = React.useMemo(() => {
@@ -714,7 +714,7 @@ const StorageBrowser: React.FC = () => {
     placesLeft.current += 1;
     setSelectedItems(new Set());
     setLastSelected(null);
-    setFocusedRowIndex(null);
+    setFocusedPath(null);
   }, [currentPath, locationId]);
 
   // Create item map for efficient selection count calculation (O(1) lookup vs O(n²))
@@ -796,25 +796,22 @@ const StorageBrowser: React.FC = () => {
 
   // Shift+Click range selection
   const handleShiftClick = (path: string) => {
-    if (!lastSelected) {
+    // The range is over the rows as they are on the page. Without the row it started from, it is this one
+    const lastIndex = allItems.findIndex((f) => f.path === lastSelected);
+    const currentIndex = allItems.findIndex((f) => f.path === path);
+
+    if (currentIndex === -1) return;
+    if (lastIndex === -1) {
       handleSelectRow(path, true);
       return;
     }
-
-    // Combine filtered directories and files for range selection
-    const allFilteredItems = [...filteredDirectories, ...filteredFiles];
-
-    const lastIndex = allFilteredItems.findIndex((f) => f.path === lastSelected);
-    const currentIndex = allFilteredItems.findIndex((f) => f.path === path);
-
-    if (lastIndex === -1 || currentIndex === -1) return;
 
     const start = Math.min(lastIndex, currentIndex);
     const end = Math.max(lastIndex, currentIndex);
 
     const updated = new Set(selectedItems);
     for (let i = start; i <= end; i++) {
-      updated.add(allFilteredItems[i].path);
+      updated.add(allItems[i].path);
     }
 
     setSelectedItems(updated);
@@ -825,6 +822,13 @@ const StorageBrowser: React.FC = () => {
   const shiftClickRef = React.useRef(handleShiftClick);
   shiftClickRef.current = handleShiftClick;
 
+  // The rows of the table, by path: rows come and go, so a position says nothing about which row it is
+  const rowRefs = React.useRef<Map<string, HTMLTableRowElement>>(new Map());
+  const rowRef = (path: string) => (el: HTMLTableRowElement | null) => {
+    if (el) rowRefs.current.set(path, el);
+    else rowRefs.current.delete(path);
+  };
+
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // No shortcut acts on the page behind a dialog, or takes a key from a field in it
@@ -832,65 +836,70 @@ const StorageBrowser: React.FC = () => {
 
       // Only handle arrow keys when focus is within the table or on table rows
       const activeElement = document.activeElement;
-      const isInTable = activeElement?.closest('table') !== null;
+      const isInTable = !!activeElement?.closest('table');
       const isTableRow = activeElement?.tagName === 'TR';
       const isInteractiveElement =
         activeElement?.tagName === 'INPUT' ||
         activeElement?.tagName === 'TEXTAREA' ||
         activeElement?.tagName === 'SELECT' ||
         activeElement?.getAttribute('contenteditable') === 'true';
+      // In a text field Ctrl+A selects its text
+      const isTextField =
+        isInteractiveElement && !['checkbox', 'radio'].includes((activeElement as HTMLInputElement).type);
 
       // Ctrl+A: Select all
-      if (e.ctrlKey && e.key === 'a') {
+      if (e.ctrlKey && e.key === 'a' && !isTextField) {
         e.preventDefault();
         handleSelectAll(true);
       }
 
-      // Escape: Clear selection and focus
+      // Escape: Clear selection and the highlight
       if (e.key === 'Escape') {
         setSelectedItems(new Set());
-        setFocusedRowIndex(null);
+        setFocusedPath(null);
       }
 
       // Arrow key navigation (only when not in an interactive element)
       if (!isInteractiveElement && allItems.length > 0) {
+        // The row that has the focus, or else the one that had it last
+        const row = activeElement?.closest<HTMLTableRowElement>('tr[data-row-path]');
+        const current = allItems.findIndex((item) => item.path === (row?.dataset.rowPath ?? focusedPath));
+        const moveTo = (index: number) => {
+          const { path } = allItems[index];
+          setFocusedPath(path);
+          const target = rowRefs.current.get(path);
+          if (target && !target.contains(activeElement)) target.focus();
+        };
+
         if (e.key === 'ArrowDown') {
           e.preventDefault();
-          setFocusedRowIndex((prev) => {
-            if (prev === null) return 0;
-            return Math.min(prev + 1, allItems.length - 1);
-          });
+          moveTo(current === -1 ? 0 : Math.min(current + 1, allItems.length - 1));
         }
 
         if (e.key === 'ArrowUp') {
           e.preventDefault();
-          setFocusedRowIndex((prev) => {
-            if (prev === null) return allItems.length - 1;
-            return Math.max(prev - 1, 0);
-          });
+          moveTo(current === -1 ? allItems.length - 1 : Math.max(current - 1, 0));
         }
 
         // Space: Toggle selection of the focused row, with Shift of the range up to it. On a button or checkbox
         // in a row it does what it does everywhere
-        if (e.key === ' ' && isTableRow && focusedRowIndex !== null) {
+        if (e.key === ' ' && isTableRow && row) {
           e.preventDefault();
-          const focusedItem = allItems[focusedRowIndex];
-          if (focusedItem) {
-            if (e.shiftKey) shiftClickRef.current(focusedItem.path);
-            else handleSelectRow(focusedItem.path, !selectedItems.has(focusedItem.path));
-          }
+          const path = row.dataset.rowPath!;
+          if (e.shiftKey) shiftClickRef.current(path);
+          else handleSelectRow(path, !selectedItems.has(path));
         }
 
         // Home: Jump to first row
         if (e.key === 'Home' && (isInTable || isTableRow)) {
           e.preventDefault();
-          setFocusedRowIndex(0);
+          moveTo(0);
         }
 
         // End: Jump to last row
         if (e.key === 'End' && (isInTable || isTableRow)) {
           e.preventDefault();
-          setFocusedRowIndex(allItems.length - 1);
+          moveTo(allItems.length - 1);
         }
       }
     };
@@ -898,27 +907,19 @@ const StorageBrowser: React.FC = () => {
     // On the way down: an Escape that closes a dialog must find it still there
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [handleSelectAll, allItems, focusedRowIndex, selectedItems, handleSelectRow]);
-
-  // Ref to store row elements for focusing
-  const rowRefs = React.useRef<Map<number, HTMLTableRowElement>>(new Map());
-
-  // Focus row when focusedRowIndex changes
-  React.useEffect(() => {
-    if (focusedRowIndex !== null) {
-      const rowElement = rowRefs.current.get(focusedRowIndex);
-      // A button or checkbox in the row keeps the focus. Taking it would also scroll the list between the press and
-      // the release of the mouse, and lose the click
-      if (rowElement && !rowElement.contains(document.activeElement)) {
-        rowElement.focus();
-      }
-    }
-  }, [focusedRowIndex]);
+  }, [handleSelectAll, allItems, focusedPath, selectedItems, handleSelectRow]);
 
   const searchInputRef = React.useRef<HTMLInputElement>(null);
 
   // What had the focus when a dialog was opened may be gone after it: a deleted row, the bar of the selection
   const [focusCheck, setFocusCheck] = React.useState(0);
+  const firstPath = React.useRef<string | undefined>(undefined);
+  firstPath.current = allItems[0]?.path;
+  const focusRow = (path: string | undefined) => {
+    const row = path === undefined ? undefined : rowRefs.current.get(path);
+    row?.focus();
+    return !!row && document.activeElement === row;
+  };
   const keepFocusOnPage = () => setFocusCheck((count) => count + 1);
   React.useEffect(() => {
     if (!focusCheck) return;
@@ -932,14 +933,28 @@ const StorageBrowser: React.FC = () => {
       }
       const active = document.activeElement;
       if (active && active !== document.body) return;
-      const firstRow = rowRefs.current.get(0);
-      firstRow?.focus();
       // The table is hidden on a narrow screen, or the folder is empty
-      if (!firstRow || document.activeElement !== firstRow) searchInputRef.current?.focus();
+      if (!focusRow(firstPath.current)) searchInputRef.current?.focus();
     };
     timer = window.setTimeout(check, 100);
     return () => window.clearTimeout(timer);
   }, [focusCheck]);
+
+  // Opening a folder takes away what was pressed to open it: the focus goes on into the folder
+  const cardViewRef = React.useRef<HTMLDivElement>(null);
+  const headingRef = React.useRef<HTMLDivElement>(null);
+  const viewLeft = React.useRef(viewKey);
+  React.useEffect(() => {
+    if (viewLeft.current === viewKey || isInitialLoading) return;
+    viewLeft.current = viewKey;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    if (focusRow(firstPath.current)) return;
+    // The cards of a narrow screen, else the title: an empty folder has neither
+    const card = cardViewRef.current?.querySelector<HTMLElement>('button, input');
+    card?.focus();
+    if (!card || document.activeElement !== card) headingRef.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each folder, when it has been listed
+  }, [viewKey, isInitialLoading]);
 
   // Bulk delete selected items - open confirmation modal
   const handleDeleteSelected = () => {
@@ -1042,7 +1057,7 @@ const StorageBrowser: React.FC = () => {
     if (size > 1024 * 1024) {
       return false;
     }
-    if (!allowedExtensions.includes(filename.split('.').pop() || '')) {
+    if (!allowedExtensions.includes(filename.split('.').pop()?.toLowerCase() || '')) {
       return false;
     }
     return true;
@@ -1059,6 +1074,7 @@ const StorageBrowser: React.FC = () => {
   const [isFileViewerOpen, setIsFileViewerOpen] = React.useState(false);
   const handleFileViewerToggle = (_event: KeyboardEvent | React.MouseEvent) => {
     setIsFileViewerOpen(!isFileViewerOpen);
+    if (isFileViewerOpen) keepFocusOnPage();
   };
 
   // Counts the previews asked for. Only the newest is shown, and only where it was asked for.
@@ -2093,7 +2109,13 @@ const StorageBrowser: React.FC = () => {
     let cancelled = false;
     try {
       // Cancel the job via API
-      await apiClient.delete(`/transfer/${jobId}`);
+      const answer = await apiClient.delete(`/transfer/${jobId}`);
+      // It had ended before the request arrived: its end is reported as usual, and there is nothing to clean up
+      if (answer?.data?.cancelled === false) {
+        cancelledHere.current.delete(jobId);
+        notifyInfo(t('notifications.modelImport.notCancelled'), t('notifications.modelImport.notCancelledMessage'));
+        return;
+      }
       cancelled = true;
 
       // Fetch job details to show user what was downloaded
@@ -2282,6 +2304,23 @@ const StorageBrowser: React.FC = () => {
       .finally(() => setIsLoadingMore(false));
   }, [isTruncated, isLoadingMore, selectedLocation, refreshFiles, currentPath, paginationToken]);
 
+  // The rows that were there when "Load more" was pressed
+  const loadedBefore = React.useRef<Set<string> | null>(null);
+  const handleLoadMoreClick = () => {
+    loadedBefore.current = new Set(allItems.map((item) => item.path));
+    handleLoadMore();
+  };
+  // The button is gone with the last page: the focus goes on to the first row that it brought
+  React.useEffect(() => {
+    const before = loadedBefore.current;
+    if (isLoadingMore || !before) return;
+    loadedBefore.current = null;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const added = allItems.find((item) => !before.has(item.path));
+    if (!focusRow(added?.path ?? firstPath.current)) searchInputRef.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the loading has ended
+  }, [isLoadingMore]);
+
   // While a search matches nothing that is loaded, the next page is loaded, one at a time. Each step
   // starts from what is on the page then, so there is nothing to stop but the timer.
   const isAutoLoading =
@@ -2366,7 +2405,9 @@ const StorageBrowser: React.FC = () => {
             <Button
               variant="primary"
               size="sm"
-              isDisabled={!validateFileView(file.name, file.size || 0) || viewingFile === file.path}
+              isDisabled={!validateFileView(file.name, file.size || 0)}
+              // Not isDisabled while busy, which drops the focus
+              isAriaDisabled={viewingFile === file.path}
               isLoading={viewingFile === file.path}
               spinnerAriaValueText={t('translation:common.actions.loading')}
               onClick={
@@ -2385,7 +2426,7 @@ const StorageBrowser: React.FC = () => {
               size="sm"
               isLoading={downloadingFile === file.path}
               spinnerAriaValueText={t('translation:common.actions.loading')}
-              isDisabled={downloadingFile === file.path}
+              isAriaDisabled={downloadingFile === file.path}
               onClick={() => handleFileDownload(file)}
               aria-label={t('aria.downloadFile', { name: file.name })}
             >
@@ -2428,7 +2469,9 @@ const StorageBrowser: React.FC = () => {
   return (
     <div>
       <PageSection hasBodyWrapper={false}>
-        <Content component={ContentVariants.h1}>{t('title')}</Content>
+        <div ref={headingRef} tabIndex={-1}>
+          <Content component={ContentVariants.h1}>{t('title')}</Content>
+        </div>
       </PageSection>
       {hasFailures(locationFailed) && !locationsLoading && (
         <PageSection hasBodyWrapper={false}>
@@ -2724,8 +2767,10 @@ const StorageBrowser: React.FC = () => {
                           <Thead>
                             <Tr>
                               <Th screenReaderText={t('aria.select')} />
-                              <Th width={30}>{columnNames.key}</Th>
-                              <Th width={10} className="s4-hide-below-md">
+                              <Th width={30} className="s4-name-column">
+                                {columnNames.key}
+                              </Th>
+                              <Th width={10} className="s4-hide-below-lg">
                                 {columnNames.lastModified}
                               </Th>
                               <Th width={10} className="s4-hide-below-sm">
@@ -2743,7 +2788,7 @@ const StorageBrowser: React.FC = () => {
                                 <Td className="bucket-column">
                                   <Skeleton width="60%" screenreaderText={t('aria.loadingFiles')} />
                                 </Td>
-                                <Td className="bucket-column s4-hide-below-md">
+                                <Td className="bucket-column s4-hide-below-lg">
                                   <Skeleton width="100px" screenreaderText={t('aria.loadingFiles')} />
                                 </Td>
                                 <Td className="bucket-column s4-hide-below-sm">
@@ -2853,10 +2898,10 @@ const StorageBrowser: React.FC = () => {
                                   onChange={(_event, isSelecting) => handleSelectAll(isSelecting)}
                                 />
                               </Th>
-                              <Th width={30} sort={getSortParams(0)}>
+                              <Th width={30} sort={getSortParams(0)} className="s4-name-column">
                                 {columnNames.key}
                               </Th>
-                              <Th width={10} sort={getSortParams(1)} className="s4-hide-below-md">
+                              <Th width={10} sort={getSortParams(1)} className="s4-hide-below-lg">
                                 {columnNames.lastModified}
                               </Th>
                               <Th width={10} sort={getSortParams(2)} className="s4-hide-below-sm">
@@ -2866,20 +2911,15 @@ const StorageBrowser: React.FC = () => {
                             </Tr>
                           </Thead>
                           <Tbody>
-                            {sortedDirectories.map((dir, rowIndex) => (
+                            {sortedDirectories.map((dir) => (
                               <Tr
                                 key={dir.path}
-                                className={`bucket-row${focusedRowIndex === rowIndex ? ' focused-row' : ''}`}
+                                className={`bucket-row${focusedPath === dir.path ? ' focused-row' : ''}`}
                                 isRowSelected={selectedItems.has(dir.path)}
                                 tabIndex={0}
-                                ref={(el: HTMLTableRowElement | null) => {
-                                  if (el) {
-                                    rowRefs.current.set(rowIndex, el);
-                                  } else {
-                                    rowRefs.current.delete(rowIndex);
-                                  }
-                                }}
-                                onFocus={() => setFocusedRowIndex(rowIndex)}
+                                data-row-path={dir.path}
+                                ref={rowRef(dir.path)}
+                                onFocus={() => setFocusedPath(dir.path)}
                                 // Not onRowClick, which takes Enter and Space away from what is in the row
                                 onClick={(event: React.MouseEvent) => {
                                   if (event.shiftKey) {
@@ -2905,7 +2945,7 @@ const StorageBrowser: React.FC = () => {
                                     {dir.name}
                                   </Button>
                                 </Td>
-                                <Td className="bucket-column s4-hide-below-md">
+                                <Td className="bucket-column s4-hide-below-lg">
                                   {dir.modified ? new Date(dir.modified).toLocaleString() : '-'}
                                 </Td>
                                 <Td className="bucket-column s4-hide-below-sm">-</Td>
@@ -2925,23 +2965,16 @@ const StorageBrowser: React.FC = () => {
                             ))}
                           </Tbody>
                           <Tbody>
-                            {sortedFiles.map((file, rowIndex) => {
-                              // File rows come after directory rows in the combined allItems array
-                              const combinedIndex = sortedDirectories.length + rowIndex;
+                            {sortedFiles.map((file) => {
                               return (
                                 <Tr
                                   key={file.path}
-                                  className={`bucket-row${focusedRowIndex === combinedIndex ? ' focused-row' : ''}`}
+                                  className={`bucket-row${focusedPath === file.path ? ' focused-row' : ''}`}
                                   isRowSelected={selectedItems.has(file.path)}
                                   tabIndex={0}
-                                  ref={(el: HTMLTableRowElement | null) => {
-                                    if (el) {
-                                      rowRefs.current.set(combinedIndex, el);
-                                    } else {
-                                      rowRefs.current.delete(combinedIndex);
-                                    }
-                                  }}
-                                  onFocus={() => setFocusedRowIndex(combinedIndex)}
+                                  data-row-path={file.path}
+                                  ref={rowRef(file.path)}
+                                  onFocus={() => setFocusedPath(file.path)}
                                   onClick={(event: React.MouseEvent) => {
                                     if (event.shiftKey) {
                                       handleShiftClick(file.path);
@@ -2964,7 +2997,7 @@ const StorageBrowser: React.FC = () => {
                                     )}
                                     {file.name}
                                   </Td>
-                                  <Td className="bucket-column s4-hide-below-md">
+                                  <Td className="bucket-column s4-hide-below-lg">
                                     {file.modified ? new Date(file.modified).toLocaleString() : '-'}
                                   </Td>
                                   <Td className="bucket-column s4-hide-below-sm">
@@ -2982,10 +3015,8 @@ const StorageBrowser: React.FC = () => {
                                             <Button
                                               variant="primary"
                                               className="button-file-control"
-                                              isDisabled={
-                                                !validateFileView(file.name, file.size || 0) ||
-                                                viewingFile === file.path
-                                              }
+                                              isDisabled={!validateFileView(file.name, file.size || 0)}
+                                              isAriaDisabled={viewingFile === file.path}
                                               isLoading={viewingFile === file.path}
                                               spinnerAriaValueText={t('translation:common.actions.loading')}
                                               onClick={
@@ -3006,7 +3037,7 @@ const StorageBrowser: React.FC = () => {
                                               className="button-file-control"
                                               isLoading={downloadingFile === file.path}
                                               spinnerAriaValueText={t('translation:common.actions.loading')}
-                                              isDisabled={downloadingFile === file.path}
+                                              isAriaDisabled={downloadingFile === file.path}
                                               onClick={() => handleFileDownload(file)}
                                               aria-label={t('aria.downloadFile', { name: file.name })}
                                             >
@@ -3052,7 +3083,7 @@ const StorageBrowser: React.FC = () => {
                       </ResponsiveTableWrapper>
                     </div>
                     {/* Card view (mobile) */}
-                    <div className="s4-card-view">
+                    <div className="s4-card-view" ref={cardViewRef}>
                       <MobileCardView items={mobileCardItems} ariaLabel={t('aria.filesList')} />
                     </div>
                   </Card>
@@ -3091,8 +3122,8 @@ const StorageBrowser: React.FC = () => {
                     <FlexItem>
                       <Button
                         variant="secondary"
-                        onClick={handleLoadMore}
-                        isDisabled={isLoadingMore || deepSearchActive}
+                        onClick={handleLoadMoreClick}
+                        isAriaDisabled={isLoadingMore || deepSearchActive}
                         ouiaId="LoadMore"
                       >
                         {isLoadingMore

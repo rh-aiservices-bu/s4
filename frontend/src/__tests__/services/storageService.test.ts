@@ -583,4 +583,21 @@ describe('StorageService', () => {
       expect(files.map((f) => f.isLink)).toEqual([true, undefined, undefined]);
     });
   });
+
+  it('does not wait a second time limit right after one has run out, but asks again on request', async () => {
+    storageService.clearLocations();
+    mockedApiClient.get.mockReset();
+    mockedApiClient.get.mockImplementation((url: string) =>
+      url === '/buckets'
+        ? Promise.reject(Object.assign(new Error('timeout of 20000ms exceeded'), { code: 'ECONNABORTED' }))
+        : Promise.resolve({ data: { locations: [] } }),
+    );
+    const asked = () => mockedApiClient.get.mock.calls.filter(([url]) => url === '/buckets').length;
+
+    await storageService.getLocations();
+    expect((await storageService.getLocations()).s3Status.success).toBe(false);
+    expect(asked()).toBe(1);
+    await storageService.refreshLocations();
+    expect(asked()).toBe(2);
+  });
 });

@@ -393,7 +393,9 @@
       "startFailed": "모델 가져오기를 시작하지 못했습니다.",
       "cancelFailed": "취소 실패",
       "cancelFailedMessage": "가져오기를 취소하지 못했습니다.",
-      "noLocations": "모델을 가져올 수 없습니다 - 사용 가능한 저장소 대상이 없습니다."
+      "noLocations": "모델을 가져올 수 없습니다 - 사용 가능한 저장소 대상이 없습니다.",
+      "notCancelled": "취소된 항목이 없습니다",
+      "notCancelledMessage": "가져오기가 이미 종료되었습니다."
     },
     "connectionError": {
       "title": "연결 오류",

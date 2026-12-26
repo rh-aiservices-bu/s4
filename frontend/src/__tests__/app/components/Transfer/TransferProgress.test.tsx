@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { TransferProgress } from '@app/components/Transfer/TransferProgress';
 import { storageService } from '@app/services/storageService';
 import { MockEventSource } from '../../../utils/testHelpers';
-import { notifyInfo, notifySuccess } from '@app/utils/notifications';
+import { notifyError, notifyInfo, notifySuccess } from '@app/utils/notifications';
 
 // Mock the storage service
 jest.mock('@app/services/storageService', () => ({
@@ -184,6 +184,7 @@ describe('TransferProgress', () => {
   });
 
   it('should show confirmation dialog and call cancelTransfer when confirmed', async () => {
+    (storageService.cancelTransfer as jest.Mock).mockResolvedValue({ cancelled: true });
     const user = userEvent.setup();
     const mockOnClose = jest.fn();
 
@@ -528,6 +529,60 @@ describe('TransferProgress', () => {
       expect(screen.getByText('Interrupted by a restart before completion')).toBeInTheDocument();
       expect(screen.queryByText('Transfer cancelled')).not.toBeInTheDocument();
       expect(notifyInfo).not.toHaveBeenCalledWith('Transfer cancelled', expect.anything());
+    });
+  });
+
+  describe('the end of a job, read from its record', () => {
+    const file = (name: string, loaded: number) => ({ file: name, status: 'transferring', loaded, total: 100 });
+    const record = (status: string, progress: object, files: object[] = []) =>
+      (storageService.getTransferJob as jest.Mock).mockResolvedValue({
+        status,
+        files,
+        progress: { totalFiles: 2, completedFiles: 2, failedFiles: 0, ...progress },
+      });
+
+    const lose = async () => {
+      render(<TransferProgress isOpen jobId="job-123" sseUrl={null} onClose={jest.fn()} />);
+      await waitFor(() => expect(mockEventSource?.onmessage).toBeTruthy());
+      act(() => {
+        mockEventSource!.onmessage!({
+          data: JSON.stringify({
+            jobId: 'job-123',
+            status: 'active',
+            progress: { totalFiles: 2, completedFiles: 0, failedFiles: 0, percentage: 5 },
+            files: [file('a', 5), file('b', 5)],
+          }),
+        } as MessageEvent);
+        mockEventSource!.onerror!(new Event('error'));
+      });
+    };
+
+    it('counts all bytes of a completed job, and the skipped files', async () => {
+      record('completed', { skippedFiles: 1 });
+      await lose();
+      await waitFor(() => expect(screen.getAllByText('100%')).not.toHaveLength(0), { timeout: 3000 });
+      expect(screen.queryByText('5%')).not.toBeInTheDocument();
+      expect(notifySuccess).toHaveBeenCalledWith(
+        'Transfer completed',
+        'Successfully transferred 1 file(s). 1 already existed and were skipped',
+      );
+    });
+
+    it('does not say that 0 files failed of a job that was cut off', async () => {
+      record('failed', { completedFiles: 0 });
+      await lose();
+      await waitFor(() => expect(notifyError).toHaveBeenCalled(), { timeout: 3000 });
+      expect(notifyError).toHaveBeenCalledWith('Transfer failed', 'The transfer stopped before it finished.');
+    });
+
+    it('keeps the dialog open when the cancel does not reach the server', async () => {
+      const onClose = jest.fn();
+      (storageService.cancelTransfer as jest.Mock).mockRejectedValue(new Error('Network Error'));
+      render(<TransferProgress isOpen jobId="job-123" sseUrl={null} onClose={onClose} />);
+      await userEvent.click(screen.getByText('Cancel Transfer'));
+      await userEvent.click(screen.getAllByText('Cancel Transfer')[1]);
+      await waitFor(() => expect(notifyError).toHaveBeenCalled());
+      expect(onClose).not.toHaveBeenCalled();
     });
   });
 });

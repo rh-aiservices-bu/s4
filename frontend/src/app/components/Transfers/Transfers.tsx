@@ -157,6 +157,11 @@ const Transfers: React.FunctionComponent = () => {
       <FlexItem>
         {t('history.files.progress', { completed: job.progress.completedFiles, total: job.progress.totalFiles })}
       </FlexItem>
+      {!!job.progress.skippedFiles && (
+        <FlexItem>
+          <Label color="grey">{t('history.files.skipped', { count: job.progress.skippedFiles })}</Label>
+        </FlexItem>
+      )}
       {job.progress.failedFiles > 0 && (
         <FlexItem>
           <Label color="red">{t('history.files.failed', { count: job.progress.failedFiles })}</Label>
@@ -319,8 +324,12 @@ const Transfers: React.FunctionComponent = () => {
                   <Thead>
                     <Tr>
                       <Th width={15}>{t('history.columns.type')}</Th>
-                      <Th width={20}>{t('history.columns.source')}</Th>
-                      <Th width={20}>{t('history.columns.destination')}</Th>
+                      <Th width={20} className="s4-name-column">
+                        {t('history.columns.source')}
+                      </Th>
+                      <Th width={20} className="s4-name-column">
+                        {t('history.columns.destination')}
+                      </Th>
                       <Th width={10}>{t('history.columns.status')}</Th>
                       <Th width={10}>{t('history.columns.files')}</Th>
                       <Th width={15}>{t('history.columns.started')}</Th>
@@ -353,8 +362,12 @@ const Transfers: React.FunctionComponent = () => {
                   <Thead>
                     <Tr>
                       <Th width={15}>{t('history.columns.type')}</Th>
-                      <Th width={20}>{t('history.columns.source')}</Th>
-                      <Th width={20}>{t('history.columns.destination')}</Th>
+                      <Th width={20} className="s4-name-column">
+                        {t('history.columns.source')}
+                      </Th>
+                      <Th width={20} className="s4-name-column">
+                        {t('history.columns.destination')}
+                      </Th>
                       <Th width={10}>{t('history.columns.status')}</Th>
                       <Th width={10}>{t('history.columns.files')}</Th>
                       <Th width={15}>{t('history.columns.started')}</Th>

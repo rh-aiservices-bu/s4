@@ -91,7 +91,8 @@
       },
       "failed": {
         "title": "Transfer failed",
-        "message": "Failed to transfer {{count}} file(s)"
+        "message": "Failed to transfer {{count}} file(s)",
+        "stopped": "The transfer stopped before it finished."
       },
       "connectionError": {
         "title": "Transfer connection error",
@@ -212,7 +213,9 @@
     },
     "files": {
       "progress": "{{completed}}/{{total}}",
-      "failed": "{{count}} failed"
+      "failed": "{{count}} failed",
+      "skipped_one": "{{count}} skipped",
+      "skipped_other": "{{count}} skipped"
     },
     "retry": "Try again",
     "type": {
