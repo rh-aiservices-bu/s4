@@ -48,3 +48,8 @@ it.each(['abc', '0', '70000', '5000.5'])('refuses PORT=%s', (value) => {
 it('takes a good PORT', () => {
   expect(constants({ PORT: '5000' })).toMatchObject({ PORT: 5000, PORT_PROBLEM: null });
 });
+
+// As in the container image and the documentation; an empty value is no value
+it.each([undefined, ''])('listens on 5000 with PORT=%j', (value) => {
+  expect(constants({ PORT: value as string })).toMatchObject({ PORT: 5000, PORT_PROBLEM: null });
+});

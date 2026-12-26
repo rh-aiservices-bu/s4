@@ -3,6 +3,7 @@ import {
   S3Client,
   ListObjectsV2Command,
   GetObjectCommand,
+  HeadBucketCommand,
   DeleteObjectCommand,
   DeleteObjectsCommand,
   S3ServiceException,
@@ -1024,6 +1025,59 @@ describe('Object Routes', () => {
           payload: { destinationType: 's3', modelId: 'org/model', bucketName: 'b' },
         });
         expect(withoutToken.statusCode).toBe(403);
+      });
+
+      // Also what a private model gets, with or without a token
+      it.each([401, 403])('answers 403 when the question about the model gets %d', async (status) => {
+        (axios.get as jest.Mock).mockRejectedValue(
+          Object.assign(new Error('refused'), {
+            response: { status, data: { error: 'Invalid username or password.' } },
+          }),
+        );
+        const response = await start();
+        expect(response.statusCode).toBe(403);
+        expect(response.json().error).toBe('HuggingFaceAccessDenied');
+      });
+
+      it('does not take the 403 page of something in between for a refusal of the model', async () => {
+        (axios.get as jest.Mock).mockRejectedValue(
+          Object.assign(new Error('refused'), { response: { status: 403, data: '<html>Blocked</html>' } }),
+        );
+        expect((await start()).statusCode).toBe(502);
+      });
+
+      it.each([{ gated: false }, '<html>Sign in</html>'])(
+        'answers 502 to an answer without files (%j)',
+        async (data) => {
+          (axios.get as jest.Mock).mockResolvedValue({ data });
+          const response = await start();
+          expect(response.statusCode).toBe(502);
+          expect(response.json().message).toContain('no list of files');
+          expect(transferQueue.queueJob).not.toHaveBeenCalled();
+        },
+      );
+
+      it('answers 404 for a bucket that is not there, without asking Hugging Face', async () => {
+        s3Mock
+          .on(HeadBucketCommand)
+          .rejects(Object.assign(new Error('UnknownError'), { name: 'NotFound', $metadata: { httpStatusCode: 404 } }));
+        const response = await start();
+        expect(response.statusCode).toBe(404);
+        expect(response.json().error).toBe('NoSuchBucket');
+        expect(axios.get).not.toHaveBeenCalled();
+      });
+
+      it('does not wait for storage that does not answer the question about the bucket', async () => {
+        jest.spyOn(AbortSignal, 'timeout').mockImplementation(() => AbortSignal.abort());
+        const send = jest
+          .spyOn(S3Client.prototype, 'send')
+          .mockImplementation(((_: unknown, options: any) =>
+            options?.abortSignal?.aborted
+              ? Promise.reject(new Error('aborted'))
+              : new Promise(() => undefined)) as any);
+        (axios.get as jest.Mock).mockResolvedValue({ data: { gated: false, siblings: [{ rfilename: 'f' }] } });
+        expect((await start()).statusCode).toBe(200);
+        expect(send).toHaveBeenCalledTimes(1);
       });
 
       it.each(['model', 'token'])('answers 504 when the question about the %s gets no answer', async (question) => {

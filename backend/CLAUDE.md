@@ -23,7 +23,7 @@
 - Frontend built as static files served by Fastify from `frontend/dist/`
 - S3 API always on port 7480 (Ceph RGW, both dev and production)
 
-**Code default** (no env var): Port 8080 (from `constants.ts`)
+**Code default** (no env var): Port 5000 (from `constants.ts`)
 
 **Why this matters**: When developing, connect to 8888 for backend, 9000 for frontend. When running the container, always use port 5000.
 
@@ -517,7 +517,7 @@ Key configuration for backend development (see [Configuration Reference](../docs
 
 **Proxy**: `HTTP_PROXY`, `HTTPS_PROXY` - Corporate proxy support
 
-**Development**: `PORT` (default: 8080 from code, 8888 in dev script, 5000 in container), `NODE_ENV` (default: production)
+**Development**: `PORT` (default: 5000 from code, 8888 in dev script, 5000 in container), `NODE_ENV` (default: production)
 
 ## Known Limitations
 

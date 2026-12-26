@@ -416,7 +416,9 @@ curl -X POST http://localhost:5000/api/objects/huggingface-import \
 **Errors**:
 
 - `400` with `{ "error": "ValidationError", "message": "..." }` when `include`/`exclude` is not a list of at most 100 non-empty patterns of at most 512 characters, without negation and without brace expansion (the message starts with the offending field name), or when no file matches: `No files in <modelId> match the include/exclude filters`.
-- `403` with `{ "error": "HuggingFaceAccessDenied", "message": "..." }` when the model is gated and no valid HuggingFace token is available.
+- `403` with `{ "error": "HuggingFaceAccessDenied", "message": "..." }` when the model is gated and no valid HuggingFace token is available, or when Hugging Face refuses the question about the model, as for a private one. Hugging Face can answer a model that does not exist in the same way.
+- `404` with `{ "error": "NoSuchBucket", "message": "The bucket does not exist" }` when the destination bucket is not there.
+- `502` when the answer from Hugging Face about the model has no list of files.
 - `504` when Hugging Face does not answer the questions before the download within 15 seconds.
 - `429` with `{ "error": "RateLimitExceeded", "message": "...", "retryAfter": <seconds> }` when a client exceeds 5 import requests per minute.
 

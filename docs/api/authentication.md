@@ -122,6 +122,15 @@ Set-Cookie: s4_auth_token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...; Path=/; HttpO
 }
 ```
 
+**503 Service Unavailable** - A login is demanded (`DISABLE_AUTH=false`) and none is configured:
+
+```json
+{
+  "error": "LoginNotConfigured",
+  "message": "No login is configured: set UI_USERNAME and UI_PASSWORD"
+}
+```
+
 **400 Bad Request** - Missing credentials:
 
 ```json

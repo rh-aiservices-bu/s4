@@ -11,9 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Helm: with `s3.existingSecret` set and `auth.enabled=true` (the default), a Secret without `UI_USERNAME` and
   `UI_PASSWORD`, as in the README's earlier example, left the web UI and its API open without login. Upgrading closes
-  it: the web UI then refuses every request until both keys are in the Secret (restart the pod after adding them). To
-  run without a login, set `auth.enabled=false`. The manifests in `kubernetes/` demand a login in the same way.
-  The S3 API is not affected.
+  it: the web UI then refuses every request, a login attempt with `503 LoginNotConfigured`, until both keys are in the
+  Secret (restart the pod after adding them). To run without a login, set `auth.enabled=false`. The manifests
+  in `kubernetes/` demand a login in the same way. The S3 API is not affected.
   **Before upgrading, if S4 sits behind an OAuth proxy** or another login of its own, with `auth.enabled` left at
   `true` and an existing Secret without the two keys: set `auth.enabled=false`, or the web UI refuses every request.
   With the raw manifests, remove `DISABLE_AUTH` from the ConfigMap.
@@ -104,7 +104,14 @@ Upgrading from 0.4.x or 0.5.0: read
 - A Hugging Face import whose download stops arriving now fails after 5 minutes of silence; before, it never ended.
   Without an answer to the questions before the download, it fails after 15 seconds.
 - Importing a protected Hugging Face model without a valid token no longer logs you out: the API answers `403` instead
-  of `401`.
+  of `401`. A private model without a token that may read it gets the same `403 HuggingFaceAccessDenied`.
+- A Hugging Face import without a proxy no longer breaks off a download after a few seconds without data, as with a
+  file that is slow to start, a pause in the middle of one, or slow storage.
+- A redirect to an invalid address during a Hugging Face import no longer stops the server, with every running
+  transfer: that file fails.
+- A Hugging Face import into a bucket that is not there answers `404 NoSuchBucket`; before, each file failed with
+  "UnknownError". An answer from Hugging Face without a list of files is reported as such, with `502`.
+- An empty `PORT` now means port 5000, as documented, not 8080.
 - Cancelling a copy or an import that had just ended no longer reports it as cancelled, and its files can no longer be
   deleted by the cleanup that follows a cancellation.
 - In the file list, Space, the arrow keys and ranges act on the row that has the focus, also after rows were added.
