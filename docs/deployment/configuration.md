@@ -128,6 +128,8 @@ AWS_S3_ENDPOINT=https://rgw.example.com
 - `UI_USERNAME` and `UI_PASSWORD` not set
 - No authentication required
 - Suitable for development and trusted environments
+- With `DISABLE_AUTH=false` (set by the Helm chart when `auth.enabled=true`) every request is refused instead, until
+  both are set
 
 **Enabled**:
 
@@ -153,6 +155,10 @@ JWT_SECRET=your-random-secret-key  # Optional but recommended for production
 | `LOCAL_STORAGE_PATHS`      | (disabled)   | No       | Local storage paths (comma-separated)             |
 | `MAX_FILE_SIZE_GB`         | `20`         | No       | Maximum upload file size in GB                    |
 | `MAX_CONCURRENT_TRANSFERS` | `2`          | No       | Maximum concurrent file transfers                 |
+
+`MAX_FILE_SIZE_GB` may be a fraction, such as `0.5`. An invalid `MAX_FILE_SIZE_GB`, `MAX_CONCURRENT_TRANSFERS` (a
+whole number from 1) or `LOG_LEVEL` is reported in the log, and the default is used. With an invalid `PORT` the server
+says so and does not start.
 
 #### Local Storage Configuration
 
@@ -355,6 +361,7 @@ S4 implements in-memory rate limiting for abuse prevention. **Rate limits are ha
 **Current Rate Limits** (per IP address):
 
 - **Login attempts**: 5 per minute
+- **Starting a transfer (copy)**: 10 per minute
 - **SSE ticket generation**: 20 per minute
 - **Object contains search**: 5 per minute
 - **Local file uploads**: 1000 per minute. The web page waits for `retryAfter` and continues by itself

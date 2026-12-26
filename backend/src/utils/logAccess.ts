@@ -57,8 +57,9 @@ async function readLastLine(filePath: string): Promise<string> {
     // Split by newlines and find the last non-empty line
     const lines = joined.split('\n');
 
-    // Look for the last non-empty line from the end
-    for (let i = lines.length - 1; i >= 0; i--) {
+    // Look for the last non-empty line from the end. Its start may still be further back, unless there is a
+    // line break before it or the file begins here
+    for (let i = lines.length - 1; i >= (position === 0 ? 0 : 1); i--) {
       const line = lines[i].trim();
       if (line.length > 0) {
         lastLine = line;
@@ -94,12 +95,11 @@ async function readLastLine(filePath: string): Promise<string> {
  * - method: HTTP method (GET, POST, etc.)
  *
  * File Operations:
- * - Synchronous append to LOG_DIR/access.log
+ * - Synchronous append to LOG_DIR/access.log, so that the lines stay in order
+ * - At 10 MB the file becomes access.log.1, in place of the one before
+ * - A file that cannot be written is left out, with one warning: no request fails for it
  * - Creates file if it doesn't exist
  * - One JSON object per line (newline-delimited JSON)
- *
- * IMPORTANT: Logs are appended to LOG_DIR/access.log. Ensure LOG_DIR
- * exists and has write permissions, or logging will fail silently.
  *
  * @param req - Fastify request object
  *
@@ -112,6 +112,9 @@ async function readLastLine(filePath: string): Promise<string> {
  * });
  * ```
  */
+const MAX_LOG_BYTES = 10 * 1024 * 1024;
+let warned = false;
+
 export const logAccess = (req: FastifyRequest): void => {
   const logEntry = {
     id: 's4',
@@ -123,7 +126,17 @@ export const logAccess = (req: FastifyRequest): void => {
     method: req.method,
   };
   const logFilePath = path.join(LOG_DIR, 'access.log');
-  fs.appendFileSync(logFilePath, JSON.stringify(logEntry) + '\n');
+  const line = JSON.stringify(logEntry) + '\n';
+  try {
+    const size = fs.statSync(logFilePath, { throwIfNoEntry: false })?.size ?? 0;
+    if (size > 0 && size + Buffer.byteLength(line) > MAX_LOG_BYTES) {
+      fs.renameSync(logFilePath, `${logFilePath}.1`);
+    }
+    fs.appendFileSync(logFilePath, line);
+  } catch (err) {
+    if (!warned) req.log.warn({ err }, `Cannot write ${logFilePath}: no access log is kept`);
+    warned = true;
+  }
 };
 
 /**

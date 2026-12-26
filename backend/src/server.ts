@@ -1,6 +1,15 @@
 import { fastify } from 'fastify';
 import fastifyMultipart from '@fastify/multipart';
-import { APP_ENV, PORT, IP, LOG_LEVEL, LOG_HEALTH_CHECKS, MAX_PARAM_LENGTH } from './utils/constants';
+import {
+  APP_ENV,
+  PORT,
+  PORT_PROBLEM,
+  IP,
+  LOG_LEVEL,
+  LOG_LEVEL_PROBLEM,
+  LOG_HEALTH_CHECKS,
+  MAX_PARAM_LENGTH,
+} from './utils/constants';
 import { initializeApp } from './app';
 import { AddressInfo } from 'net';
 import cors from '@fastify/cors';
@@ -34,6 +43,14 @@ const app = fastify({
   pluginTimeout: 10000,
   maxParamLength: MAX_PARAM_LENGTH,
 });
+
+if (LOG_LEVEL_PROBLEM) {
+  app.log.warn(LOG_LEVEL_PROBLEM);
+}
+if (PORT_PROBLEM) {
+  app.log.fatal(PORT_PROBLEM);
+  process.exit(1); // eslint-disable-line
+}
 
 // Custom request logging hook - filters out health check requests
 app.addHook('onRequest', async (request, _reply) => {

@@ -24,7 +24,14 @@ let region = process.env.AWS_DEFAULT_REGION || 'us-east-1';
 let endpoint = process.env.AWS_S3_ENDPOINT || 'http://localhost:7480';
 let defaultBucket = process.env.AWS_S3_BUCKET || '';
 let hfToken = process.env.HF_TOKEN || '';
-let maxConcurrentTransfers = parseInt(process.env.MAX_CONCURRENT_TRANSFERS || '2', 10);
+let maxConcurrentTransfers = Number(process.env.MAX_CONCURRENT_TRANSFERS || '2');
+if (!Number.isInteger(maxConcurrentTransfers) || maxConcurrentTransfers < 1) {
+  logger.warn(
+    { value: process.env.MAX_CONCURRENT_TRANSFERS, default: 2 },
+    'Invalid MAX_CONCURRENT_TRANSFERS, using default',
+  );
+  maxConcurrentTransfers = 2;
+}
 let maxFilesPerPage = parseInt(process.env.MAX_FILES_PER_PAGE || '100', 10);
 if (!PAGE_SIZE_PRESETS.includes(maxFilesPerPage as (typeof PAGE_SIZE_PRESETS)[number])) {
   const snapped = snapToNearestPreset(maxFilesPerPage);
@@ -47,7 +54,7 @@ let localStoragePaths: string[] = process.env.LOCAL_STORAGE_PATHS
 
 // Parse MAX_FILE_SIZE_GB from environment
 // Default: 20GB
-let maxFileSizeGB: number = parseInt(process.env.MAX_FILE_SIZE_GB || '20', 10);
+let maxFileSizeGB: number = parseFloat(process.env.MAX_FILE_SIZE_GB || '20');
 
 // Validate maxFileSizeGB
 if (isNaN(maxFileSizeGB) || maxFileSizeGB <= 0) {
@@ -551,7 +558,8 @@ export const getMaxFileSizeGB = (): number => {
  * @returns Maximum file size in bytes
  */
 export const getMaxFileSizeBytes = (): number => {
-  return maxFileSizeGB * 1024 * 1024 * 1024;
+  // Whole bytes, also for a fraction of a GB
+  return Math.floor(maxFileSizeGB * 1024 * 1024 * 1024);
 };
 
 /**

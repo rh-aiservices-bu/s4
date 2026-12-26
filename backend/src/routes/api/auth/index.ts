@@ -4,6 +4,7 @@ import jwt, { SignOptions } from 'jsonwebtoken';
 import {
   getAuthMode,
   isAuthEnabled,
+  isLoginRequired,
   validateCredentials,
   getJwtSecret,
   getJwtExpirationSeconds,
@@ -31,12 +32,14 @@ export default async (fastify: FastifyInstance): Promise<void> => {
   fastify.get('/info', async (req: FastifyRequest, reply: FastifyReply) => {
     logAccess(req);
 
-    const authMode = getAuthMode();
-    const authRequired = isAuthEnabled();
+    const authRequired = isLoginRequired();
+    // A login page, also while nobody can log in: see loginConfigured
+    const authMode = authRequired ? 'simple' : getAuthMode();
 
     reply.send({
       authMode,
       authRequired,
+      ...(authRequired && !isAuthEnabled() && { loginConfigured: false }),
     });
   });
 

@@ -21,6 +21,8 @@ data:
   IP: {{ .Values.server.ip | quote }}
   {{- if .Values.auth.enabled }}
   # Authentication Settings
+  # Never without a login: with credentials missing, as in an existing secret without them, every request is refused
+  DISABLE_AUTH: "false"
   JWT_EXPIRATION_HOURS: {{ .Values.auth.jwtExpirationHours | quote }}
   {{- if not .Values.auth.cookieRequireHttps }}
   COOKIE_REQUIRE_HTTPS: "false"

@@ -14,6 +14,7 @@
     "passwordRequired": "Password is required"
   },
   "errors": {
+    "notConfigured": "No login is configured on this server, so nobody can log in. Its administrator has to set UI_USERNAME and UI_PASSWORD, or turn authentication off (Helm: auth.enabled=false).",
     "invalidCredentials": "Invalid username or password",
     "sessionExpired": "Your session has expired. Please log in again.",
     "connectionError": "Unable to connect to server",

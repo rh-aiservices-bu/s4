@@ -14,6 +14,7 @@
     "passwordRequired": "パスワードは必須です"
   },
   "errors": {
+    "notConfigured": "このサーバーにはログインが設定されていないため、誰もログインできません。管理者が UI_USERNAME と UI_PASSWORD を設定するか、認証を無効にする必要があります (Helm: auth.enabled=false)。",
     "invalidCredentials": "ユーザー名またはパスワードが正しくありません",
     "sessionExpired": "セッションが期限切れです。もう一度ログインしてください。",
     "connectionError": "サーバーに接続できません",

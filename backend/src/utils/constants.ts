@@ -20,9 +20,22 @@ function normalizePathPrefix(prefix: string | undefined): string {
   return `/${trimmed}`;
 }
 
-export const PORT = Number(process.env.PORT) || Number(process.env.BACKEND_PORT) || 8080;
+const portValue = process.env.PORT || process.env.BACKEND_PORT;
+export const PORT = portValue ? Number(portValue) : 8080;
+// Nothing else is safe to listen on: the web page would be nowhere that anyone looks
+export const PORT_PROBLEM =
+  Number.isInteger(PORT) && PORT >= 1 && PORT <= 65535
+    ? null
+    : `${process.env.PORT ? 'PORT' : 'BACKEND_PORT'} is "${portValue}": it has to be a port number from 1 to 65535`;
 export const IP = process.env.IP || '0.0.0.0';
-export const LOG_LEVEL = process.env.FASTIFY_LOG_LEVEL || process.env.LOG_LEVEL || 'info';
+const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'];
+const logLevelValue = process.env.FASTIFY_LOG_LEVEL || process.env.LOG_LEVEL || 'info';
+const isLogLevel = LOG_LEVELS.includes(logLevelValue.toLowerCase());
+export const LOG_LEVEL = isLogLevel ? logLevelValue.toLowerCase() : 'info';
+export const LOG_LEVEL_PROBLEM = isLogLevel
+  ? null
+  : `${process.env.FASTIFY_LOG_LEVEL ? 'FASTIFY_LOG_LEVEL' : 'LOG_LEVEL'} is "${logLevelValue}", which is not one of ` +
+    `${LOG_LEVELS.join(', ')}: using info`;
 export const LOG_DIR = path.join(__dirname, '../../../logs');
 export const APP_ENV = process.env.APP_ENV;
 

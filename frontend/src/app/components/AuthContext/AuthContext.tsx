@@ -26,6 +26,8 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
   authMode: AuthMode;
+  /** False while the server asks for a login and has none configured */
+  loginConfigured: boolean;
   user: AuthUser | null;
   error: string | null;
 
@@ -45,6 +47,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [authMode, setAuthMode] = useState<AuthMode>('none');
+  const [loginConfigured, setLoginConfigured] = useState(true);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -59,9 +62,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       // First, check what auth mode the server is using
       const infoResponse = await apiClient.get('/auth/info');
-      const { authMode: serverAuthMode, authRequired } = infoResponse.data;
+      const { authMode: serverAuthMode, authRequired, loginConfigured: configured } = infoResponse.data;
 
       setAuthMode(serverAuthMode);
+      setLoginConfigured(configured !== false);
 
       // If auth is not required, user is considered authenticated
       if (!authRequired) {
@@ -180,6 +184,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     isAuthenticated,
     isLoading,
     authMode,
+    loginConfigured,
     user,
     error,
     login,

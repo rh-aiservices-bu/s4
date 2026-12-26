@@ -321,16 +321,31 @@ securityContext:
 
 **Consider Read-Only Filesystem**:
 
+S4 writes to the data volume, to `/tmp`, to its log folder and to the local storage locations. Everything else can be
+read-only:
+
 ```yaml
+# Container
 securityContext:
   readOnlyRootFilesystem: true
 volumeMounts:
-  # Mount writable paths as volumes
+  - name: s4-data # as in the chart and the manifests
+    mountPath: /var/lib/ceph/radosgw
   - name: tmp
     mountPath: /tmp
+  - name: logs # the access log; without it S4 starts and keeps none
+    mountPath: /opt/app-root/bin/s4/logs
+  # and one for each path of LOCAL_STORAGE_PATHS
+
+# Pod
+volumes:
+  - name: tmp
+    emptyDir: {}
   - name: logs
-    mountPath: /var/log
+    emptyDir: {}
 ```
+
+The Helm chart has no values for these two extra volumes: add them to the Deployment.
 
 ## Kubernetes/OpenShift Security
 

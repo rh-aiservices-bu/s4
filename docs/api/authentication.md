@@ -48,8 +48,10 @@ GET /api/auth/info
 
 **Field Descriptions**:
 
-- `authMode`: `"simple"` when credentials configured, `"none"` otherwise
-- `authRequired`: `true` when authentication is enabled
+- `authMode`: `"simple"` when a login is demanded, `"none"` otherwise
+- `authRequired`: `true` when a login is demanded
+- `loginConfigured`: only present, as `false`, when a login is demanded (`DISABLE_AUTH=false`) and `UI_USERNAME` or
+  `UI_PASSWORD` is missing, so that nobody can log in
 
 **Example**:
 

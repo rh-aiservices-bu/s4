@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Helm: with `s3.existingSecret` set and `auth.enabled=true` (the default), a Secret without `UI_USERNAME` and
+  `UI_PASSWORD`, as in the README's earlier example, left the web UI and its API open without login. Upgrading closes
+  it: the web UI then refuses every request until both keys are in the Secret (restart the pod after adding them). To
+  run without a login, set `auth.enabled=false`. The manifests in `kubernetes/` demand a login in the same way.
+  The S3 API is not affected.
 - **Authentication bypass**: with login enabled, some API routes (including settings, buckets and notifications)
   could be reached without a token, through alternative spellings of the URL and through malformed request
   parameters. SSE tickets were also not reliably limited to the progress endpoint they were issued for. All releases
@@ -85,6 +90,14 @@ Upgrading from 0.4.x or 0.5.0: read
 
 ### Fixed
 
+- With only one of `UI_USERNAME` and `UI_PASSWORD` set, the log now says once, at start, that there is no login.
+- A log folder that cannot be written, as on a read-only root file system, no longer stops the server. The access log
+  is limited to 10 MB and one older file.
+- A bad `LOG_LEVEL` or `MAX_CONCURRENT_TRANSFERS` is reported and the default used, a bad `PORT` stops the server with
+  a message, and `MAX_FILE_SIZE_GB` accepts fractions (`0.05` did not limit anything).
+- Copies between S3 buckets or folders keep the content type, the user metadata and, where the service allows it, the
+  tags.
+- The notes printed by Helm name the route of the S3 API correctly.
 - The labels of the container image name S4's own commit, version and build date instead of those of its base image.
 - **Storage browser search**: clearing a search brings the whole list back; before, the page could say that the
   folder was empty, or keep only the matches. A search of one or two characters now loads each further page of a
