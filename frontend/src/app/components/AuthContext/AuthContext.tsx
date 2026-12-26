@@ -142,7 +142,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (err) {
       // Handle login errors
       const axiosError = err as { response?: { status?: number } };
-      setError(axiosError.response?.status === 401 ? 'invalidCredentials' : 'loginFailed');
+      const status = axiosError.response?.status;
+      setError(status === 401 ? 'invalidCredentials' : status === 429 ? 'tooManyAttempts' : 'loginFailed');
 
       return false;
     }

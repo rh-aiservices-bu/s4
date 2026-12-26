@@ -18,7 +18,8 @@
     "invalidCredentials": "Invalid username or password",
     "sessionExpired": "Your session has expired. Please log in again.",
     "connectionError": "Unable to connect to server",
-    "loginFailed": "Login failed. Please try again."
+    "loginFailed": "Login failed. Please try again.",
+    "tooManyAttempts": "Too many login attempts. Wait a minute and try again."
   },
   "brandAlt": "S4 - Super Simple Storage Service"
 }

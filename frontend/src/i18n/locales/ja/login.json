@@ -18,7 +18,8 @@
     "invalidCredentials": "ユーザー名またはパスワードが正しくありません",
     "sessionExpired": "セッションが期限切れです。もう一度ログインしてください。",
     "connectionError": "サーバーに接続できません",
-    "loginFailed": "ログインに失敗しました。もう一度お試しください。"
+    "loginFailed": "ログインに失敗しました。もう一度お試しください。",
+    "tooManyAttempts": "ログインの試行回数が多すぎます。1分待ってから再試行してください。"
   },
   "brandAlt": "S4 - Super Simple Storage Service"
 }

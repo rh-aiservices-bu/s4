@@ -362,7 +362,12 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
         totalBytes: acc.totalBytes + (transfer.total || 0),
         transferredBytes: acc.transferredBytes + (transfer.loaded || 0),
         completedFiles: acc.completedFiles + (transfer.status === 'completed' ? 1 : 0),
-        failedFiles: acc.failedFiles + (transfer.status === 'error' ? 1 : 0),
+        // What a cancel left out has not failed
+        failedFiles:
+          acc.failedFiles +
+          (transfer.status === 'error' && !['Cancelled by user', 'Job cancelled'].includes(transfer.error ?? '')
+            ? 1
+            : 0),
       }),
       {
         totalBytes: 0,
