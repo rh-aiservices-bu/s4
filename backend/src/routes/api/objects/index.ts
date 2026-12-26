@@ -14,7 +14,7 @@ import { Upload } from '@aws-sdk/lib-storage';
 import axios, { AxiosRequestConfig } from 'axios';
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { request as httpsRequest } from 'https';
-import { request as httpRequest } from 'http';
+import { IncomingMessage, request as httpRequest } from 'http';
 import { HttpProxyAgent } from 'http-proxy-agent';
 import { HttpsProxyAgent } from 'https-proxy-agent';
 import { Readable, pipeline, PassThrough, Transform } from 'stream';
@@ -41,7 +41,12 @@ import {
   multipartSettings,
   discardBody,
 } from '../../../utils/streamHelpers';
-import { cancellableUpload, UploadOutcome, EarlierUploadPendingError } from '../../../utils/cancellableUpload';
+import {
+  abortableParts,
+  cancellableUpload,
+  UploadOutcome,
+  EarlierUploadPendingError,
+} from '../../../utils/cancellableUpload';
 import { sanitizeErrorForLogging } from '../../../utils/errorLogging';
 import { destroyOnAbort, recordS3Write, s3ObjectExists, writeLocalFile } from '../../../utils/transferWrites';
 import {
@@ -78,6 +83,9 @@ type Siblings = Sibling[];
 // How long the outcome of an upload is kept for a stream that has yet to read it, and how
 // long a stream waits for an upload that it knows nothing about
 const PROGRESS_TTL_MS = 60_000;
+
+/** How long a Hugging Face download may be silent, as long as a request to S3 */
+const HF_IDLE_TIMEOUT_MS = 300_000;
 
 interface ActiveUpload {
   bucket: string;
@@ -1090,6 +1098,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         headers:
           hfToken && url.protocol === 'https:' && url.host === tokenHost ? { Authorization: `Bearer ${hfToken}` } : {},
         signal: abortSignal, // Add abort signal to cancel HTTP request
+        timeout: HF_IDLE_TIMEOUT_MS,
       };
 
       // Add proxy agent if configured. Decided per request, as redirects change the host
@@ -1101,7 +1110,9 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       }
 
       return new Promise<{ stream: Readable; contentLength: number }>((resolve, reject) => {
+        let response: IncomingMessage | undefined;
         const req = (url.protocol === 'https:' ? httpsRequest : httpRequest)(requestOptions, (res) => {
+          response = res;
           const statusCode = res.statusCode || 0;
 
           // Handle redirects (301, 302, 307, 308)
@@ -1140,6 +1151,12 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         req.on('error', (error) => {
           const refused = describeCertificateError(error);
           reject(refused ? new Error(refused.message) : error);
+        });
+        // A server that stops sending would otherwise hold the import for good
+        req.on('timeout', () => {
+          const silent = new Error('Hugging Face sent nothing for 5 minutes');
+          response?.destroy(silent);
+          req.destroy(silent);
         });
         req.end();
       });
@@ -1181,7 +1198,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
 
         // Upload reads from passthrough with proper backpressure
         const upload = new Upload({
-          client: s3Client,
+          client: abortableParts(s3Client, abortSignal),
           ...multipartSettings(contentLength),
           params: {
             Bucket: destLoc,

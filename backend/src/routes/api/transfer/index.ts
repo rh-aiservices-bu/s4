@@ -37,6 +37,7 @@ import {
   TransferHistoryRecord,
 } from '../../../utils/transferHistoryStore';
 import { uploadWithCleanup, multipartSettings } from '../../../utils/streamHelpers';
+import { abortableParts } from '../../../utils/cancellableUpload';
 import {
   invalidBucketNameError,
   isInvalidBucketSegment,
@@ -489,7 +490,7 @@ async function transferLocalToS3(
   const fileStream = createReadStream(absolutePath);
 
   const upload = new Upload({
-    client: s3Client,
+    client: abortableParts(s3Client, abortSignal),
     params: { Bucket: bucket, Key: key, Body: fileStream },
   });
 
@@ -686,7 +687,7 @@ async function transferS3ToS3(
 
   // Upload to destination bucket using stream-through pattern
   const upload = new Upload({
-    client: s3Client,
+    client: abortableParts(s3Client, abortSignal),
     params: {
       Bucket: destBucket,
       Key: destKey,

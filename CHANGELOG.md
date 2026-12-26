@@ -93,6 +93,12 @@ Upgrading from 0.4.x or 0.5.0: read
 
 ### Fixed
 
+- A copy, upload or import of a large file could sit in "transferring" for 5 minutes or more, with other jobs queued
+  behind it, when the storage answered a part before taking it, for example with `503 Slow Down`. The answer is now
+  acted on at once.
+- Cancelling a copy while the storage was not answering a part left the upload in parts, and its connection, until the
+  request timed out.
+- A Hugging Face import whose download stops arriving now fails after 5 minutes of silence; before, it never ended.
 - With only one of `UI_USERNAME` and `UI_PASSWORD` set, the log now says once, at start, that there is no login.
 - A log folder that cannot be written, as on a read-only root file system, no longer stops the server. The access log
   is limited to 10 MB and one older file.

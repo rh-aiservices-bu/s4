@@ -5,12 +5,16 @@
  */
 jest.mock('../../../../utils/logAccess', () => ({ logAccess: jest.fn() }));
 jest.mock('axios');
+jest.mock('../../../../utils/rateLimit', () => ({ checkRateLimit: () => false, getRateLimitResetTime: () => 0 }));
 
 const mockSeen: { url: string; token?: string }[] = [];
 let mockPort = 0;
 
 // Set to make every request fail with this code, as a refused certificate does
 let mockFailure: string | undefined;
+
+// Shortens the time a request may be silent
+let mockIdleMs: number | undefined;
 
 const mockRequest = (protocol: string) => (options: any, onResponse: any) => {
   if (mockFailure) {
@@ -21,6 +25,7 @@ const mockRequest = (protocol: string) => (options: any, onResponse: any) => {
   return jest.requireActual('http').request(
     {
       ...options,
+      timeout: mockIdleMs ?? options.timeout,
       agent: undefined,
       hostname: '127.0.0.1',
       port: mockPort,
@@ -69,6 +74,9 @@ describe('Hugging Face token on redirects', () => {
       // A gated model: Hugging Face itself answers only with the token
       if (url.startsWith('https://huggingface.co:443/') && req.headers.authorization !== `Bearer ${TOKEN}`) {
         res.writeHead(401).end();
+      } else if (url.endsWith('/stall.bin')) {
+        // Half of the file, then nothing
+        res.writeHead(200, { 'content-length': '7' }).write('wei');
       } else if (REDIRECTS[url]) {
         res.writeHead(302, { location: REDIRECTS[url] }).end();
       } else {
@@ -142,6 +150,7 @@ describe('Hugging Face token on redirects', () => {
 
   afterEach(() => {
     mockFailure = undefined;
+    mockIdleMs = undefined;
   });
 
   it.each(['model info', 'token check'])('says that a certificate was refused (%s)', async (call) => {
@@ -184,4 +193,25 @@ describe('Hugging Face token on redirects', () => {
 
     await app.close();
   });
+
+  it('fails a download that stops arriving', async () => {
+    (axios.get as jest.Mock).mockResolvedValue({ data: { gated: false, siblings: [{ rfilename: 'stall.bin' }] } });
+    s3.on(HeadObjectCommand).rejects(Object.assign(new Error('NotFound'), { name: 'NotFound' }));
+    const queued = jest.spyOn(transferQueue, 'queueJob').mockClear().mockReturnValue('job');
+    const app = Fastify();
+    await app.register(objectsRoutes);
+    await app.inject({
+      method: 'POST',
+      url: '/huggingface-import',
+      payload: { bucketName: 'b', modelId: 'org/model', hfToken: TOKEN },
+    });
+    const [, files, download] = queued.mock.calls[0];
+    mockIdleMs = 200;
+
+    await expect(download(files[0] as any, jest.fn(), new AbortController().signal)).rejects.toThrow(
+      'Hugging Face sent nothing for 5 minutes',
+    );
+
+    await app.close();
+  }, 5000);
 });

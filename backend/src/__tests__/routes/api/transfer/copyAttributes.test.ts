@@ -28,6 +28,7 @@ let app: FastifyInstance;
 let seen: Seen[];
 let sourceHeaders: Record<string, string>;
 let size: number;
+let hangParts: boolean;
 let tagging: 'ok' | 'hang' | 501 | 503;
 
 const hmac = (key: crypto.BinaryLike, value: string) => crypto.createHmac('sha256', key).update(value).digest();
@@ -89,6 +90,7 @@ function answer(request: IncomingMessage, response: ServerResponse): void {
       response.writeHead(200, { ...headers, 'content-length': String(size) });
       return response.end(Buffer.alloc(size, 'x'));
     }
+    if (hangParts && url.includes('partNumber=')) return;
     if (request.method === 'HEAD') return send(404);
     if (url.includes('uploads')) {
       return send(200, {}, '<InitiateMultipartUploadResult><UploadId>u</UploadId></InitiateMultipartUploadResult>');
@@ -118,6 +120,7 @@ beforeEach(() => {
   size = 6;
   sourceHeaders = {};
   tagging = 'ok';
+  hangParts = false;
   // A new client for each test: what one has learned of the service is not kept
   updateS3Config('key', 'secret', 'us-east-1', `http://127.0.0.1:${(server.address() as AddressInfo).port}`, '');
 });
@@ -243,4 +246,26 @@ describe('tags', () => {
 
     expect(Date.now() - before).toBeLessThan(2000);
   }, 30000);
+});
+
+describe('Cancelling a copy whose parts are not answered', () => {
+  it('cuts the parts off and removes the upload at once', async () => {
+    size = 7 * 1024 * 1024;
+    hangParts = true;
+    const jobId = await start(['a']);
+    const sent = (test: (request: Seen) => boolean) =>
+      new Promise<void>((resolve) => {
+        const poll = setInterval(() => {
+          if (!seen.some(test)) return;
+          clearInterval(poll);
+          resolve();
+        }, 20);
+        poll.unref();
+      });
+    await sent(({ url }) => url.includes('partNumber=2'));
+
+    await app.inject({ method: 'DELETE', url: `/transfer/${jobId}` });
+
+    await sent(({ method, url }) => method === 'DELETE' && url.includes('uploadId=u'));
+  }, 5000);
 });
