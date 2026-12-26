@@ -28,7 +28,6 @@ import {
   MenuToggleElement,
   ModalBody,
   ModalFooter,
-  ModalHeader,
   Nav,
   NavExpandable,
   NavItem,
@@ -53,6 +52,7 @@ import {
   ToolbarGroup,
   ToolbarItem,
 } from '@patternfly/react-core';
+import { ModalHeader } from '@app/components/Modal/ModalHeader';
 import { Alert } from '@app/components/Alert/Alert';
 import { Modal } from '@app/components/Modal/Modal';
 import { BarsIcon, EllipsisVIcon, QuestionCircleIcon, SearchIcon, SignOutAltIcon } from '@patternfly/react-icons';

@@ -11,9 +11,9 @@ import {
   ExpandableSection,
   ModalBody,
   ModalFooter,
-  ModalHeader,
   Skeleton,
 } from '@patternfly/react-core';
+import { ModalHeader } from '@app/components/Modal/ModalHeader';
 import { Alert } from '@app/components/Alert/Alert';
 import { Modal } from '@app/components/Modal/Modal';
 import { BellIcon } from '@patternfly/react-icons';

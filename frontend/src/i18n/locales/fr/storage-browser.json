@@ -150,6 +150,7 @@
     "failed": "Échec de la création du dossier",
     "exists": "« {{folderName}} » existe déjà.",
     "problems": {
+      "encoded": "Le stockage local refuse les noms qui, une fois décodés, commencent par « / » ou sortent du dossier avec « .. ».",
       "relative": "« . » et « .. » ne peuvent pas être utilisés comme noms de dossier.",
       "emptyPart": "Un nom de dossier ne peut pas être vide : supprimez le « / » en trop.",
       "unsupported": "Le nom contient un caractère qui ne peut pas être enregistré.",

@@ -150,6 +150,7 @@
     "failed": "Creazione cartella non riuscita",
     "exists": "\"{{folderName}}\" esiste già.",
     "problems": {
+      "encoded": "L'archiviazione locale rifiuta i nomi che, decodificati, iniziano con \"/\" o escono dalla cartella con \"..\".",
       "relative": "\".\" e \"..\" non possono essere usati come nomi di cartella.",
       "emptyPart": "Il nome di una cartella non può essere vuoto: rimuovere la \"/\" in più.",
       "unsupported": "Il nome contiene un carattere che non può essere memorizzato.",

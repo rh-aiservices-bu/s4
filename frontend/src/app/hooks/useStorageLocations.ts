@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
+// Not useTranslation: its t changes with the language, and the locations would be loaded again
+import i18n from 'i18next';
 import { StorageLocation, storageService } from '@app/services/storageService';
 import { notifyError, notifyWarning } from '@app/utils/notifications';
+
+const warn = (status: 'notConfigured' | 's3Failed' | 'noBuckets' | 'allUnavailable') =>
+  notifyWarning(i18n.t(`storageStatus.${status}.title`), i18n.t(`storageStatus.${status}.message`));
 
 /**
  * Options for useStorageLocations hook
@@ -77,30 +82,24 @@ export const useStorageLocations = (options: UseStorageLocationsOptions = {}): U
           // No storage locations at all
           if (!s3Status.success && !localStatus.success) {
             // Both failed
-            notifyWarning(
-              'No storage configured',
-              'Configure S3 connection settings and/or LOCAL_STORAGE_PATHS to enable storage operations',
-            );
+            warn('notConfigured');
           } else if (!s3Status.success) {
             // S3 failed, local might be empty
-            notifyWarning('S3 connection failed', 'Please configure S3 settings to enable storage operations');
+            warn('s3Failed');
           } else if (s3Status.success) {
             // S3 succeeded but returned no buckets
-            notifyWarning('No buckets available', 'Please create an S3 bucket first to enable storage operations');
+            warn('noBuckets');
           }
         } else if (availableCount === 0) {
           // Have locations but all unavailable
-          notifyWarning(
-            'All storage locations unavailable',
-            'Please check your S3 connection settings and local storage paths',
-          );
+          warn('allUnavailable');
         }
       }
     } catch (err) {
-      const errorMsg = err instanceof Error ? err.message : 'Failed to load storage locations';
+      const errorMsg = err instanceof Error ? err.message : i18n.t('storageStatus.loadFailed.message');
       setError(errorMsg);
       if (!suppressNotifications) {
-        notifyError('Error loading storage locations', errorMsg);
+        notifyError(i18n.t('storageStatus.loadFailed.title'), errorMsg);
       }
     } finally {
       setLoading(false);

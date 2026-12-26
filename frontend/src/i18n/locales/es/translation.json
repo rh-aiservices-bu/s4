@@ -1,4 +1,26 @@
 {
+  "storageStatus": {
+    "notConfigured": {
+      "title": "No hay almacenamiento configurado",
+      "message": "Configure la conexión S3 y/o LOCAL_STORAGE_PATHS para usar el almacenamiento"
+    },
+    "s3Failed": {
+      "title": "Error de conexión S3",
+      "message": "Configure los ajustes de S3 para usar el almacenamiento"
+    },
+    "noBuckets": {
+      "title": "No hay buckets",
+      "message": "Cree primero un bucket S3"
+    },
+    "allUnavailable": {
+      "title": "Ninguna ubicación de almacenamiento disponible",
+      "message": "Compruebe los ajustes de S3 y las rutas de almacenamiento local"
+    },
+    "loadFailed": {
+      "title": "Error al cargar las ubicaciones",
+      "message": "No se pudieron cargar las ubicaciones de almacenamiento"
+    }
+  },
   "app_title": "S4",
   "app_header": {
     "powered_by": "Desarrollado por",

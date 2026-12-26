@@ -1,4 +1,26 @@
 {
+  "storageStatus": {
+    "notConfigured": {
+      "title": "No storage configured",
+      "message": "Configure S3 connection settings and/or LOCAL_STORAGE_PATHS to enable storage operations"
+    },
+    "s3Failed": {
+      "title": "S3 connection failed",
+      "message": "Please configure S3 settings to enable storage operations"
+    },
+    "noBuckets": {
+      "title": "No buckets available",
+      "message": "Please create an S3 bucket first to enable storage operations"
+    },
+    "allUnavailable": {
+      "title": "All storage locations unavailable",
+      "message": "Please check your S3 connection settings and local storage paths"
+    },
+    "loadFailed": {
+      "title": "Error loading storage locations",
+      "message": "Failed to load storage locations"
+    }
+  },
   "app_title": "S4",
   "app_header": {
     "powered_by": "Powered by",

@@ -1,4 +1,26 @@
 {
+  "storageStatus": {
+    "notConfigured": {
+      "title": "구성된 스토리지가 없습니다",
+      "message": "스토리지를 사용하려면 S3 연결 설정 또는 LOCAL_STORAGE_PATHS를 구성하세요"
+    },
+    "s3Failed": {
+      "title": "S3 연결 실패",
+      "message": "스토리지를 사용하려면 S3 설정을 구성하세요"
+    },
+    "noBuckets": {
+      "title": "사용 가능한 버킷 없음",
+      "message": "먼저 S3 버킷을 만드세요"
+    },
+    "allUnavailable": {
+      "title": "모든 스토리지를 사용할 수 없음",
+      "message": "S3 연결 설정과 로컬 스토리지 경로를 확인하세요"
+    },
+    "loadFailed": {
+      "title": "스토리지 로드 오류",
+      "message": "스토리지 목록을 불러오지 못했습니다"
+    }
+  },
   "app_title": "S4",
   "app_header": {
     "powered_by": "제공",

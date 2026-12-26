@@ -53,8 +53,8 @@ const getLanguageFromExtension = (extension: string) => {
 
 /**
  * The text of a file: UTF-8, or UTF-16 if it starts with its byte order mark. A file that is not UTF-8
- * is taken for Windows-1252, the usual encoding of older Western files, unless only a little of it is
- * wrong: a damaged byte, or a character cut in two, then shows as a replacement character.
+ * is taken for Windows-1252, the usual encoding of older Western files, unless at least as much of it is
+ * good UTF-8 as not: a damaged byte, or a character cut in two, then shows as replacement characters.
  */
 const decodeText = (fileData: string): string => {
   const bytes = Uint8Array.from(atob(fileData), (character) => character.charCodeAt(0));
@@ -65,8 +65,8 @@ const decodeText = (fileData: string): string => {
   const beyondAscii = utf8.match(/\P{ASCII}/gu) ?? [];
   const bad = beyondAscii.filter((character) => character === '\ufffd').length;
   const good = beyondAscii.length - bad;
-  const isUtf8 = bad === 0 || (good > 0 && (bad === 1 || bad * 10 <= good));
-  return isUtf8 ? utf8 : new TextDecoder('windows-1252').decode(bytes);
+  // One damaged byte can make two or three replacement characters
+  return bad <= good ? utf8 : new TextDecoder('windows-1252').decode(bytes);
 };
 
 const DocumentRenderer: React.FC<DocumentRendererProps> = ({ fileData, fileName }) => {

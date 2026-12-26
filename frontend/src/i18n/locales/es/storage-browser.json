@@ -150,6 +150,7 @@
     "failed": "Error al crear la carpeta",
     "exists": "«{{folderName}}» ya existe.",
     "problems": {
+      "encoded": "El almacenamiento local rechaza nombres que, decodificados, empiezan por \"/\" o salen de la carpeta con \"..\".",
       "relative": "\".\" y \"..\" no se pueden usar como nombres de carpeta.",
       "emptyPart": "El nombre de una carpeta no puede estar vacío: quite la \"/\" sobrante.",
       "unsupported": "El nombre contiene un carácter que no se puede almacenar.",

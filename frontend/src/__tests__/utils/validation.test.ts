@@ -26,7 +26,8 @@ describe('a name for a new folder', () => {
   it('follows the rules of local storage there', () => {
     expect(getFolderNameProblem('a\\b', 's3')).toBeNull();
     expect(getFolderNameProblem('a\\b', 'local')).toBe('backslash');
-    expect(getFolderNameProblem('%2e%2e', 'local')).toBe('relative');
+    expect(getFolderNameProblem('%2e%2e', 'local')).toBe('encoded');
+    expect(getFolderNameProblem('%2fabs', 'local')).toBe('encoded');
     expect(getFolderNameProblem('%2e%2e', 'local', 'sub/')).toBeNull();
     expect(getFolderNameProblem('я'.repeat(127), 'local')).toBeNull();
     expect(getFolderNameProblem('я'.repeat(128), 'local')).toBe('tooLong');
@@ -36,7 +37,7 @@ describe('a name for a new folder', () => {
     'follows the check that local storage makes of each level, as for %j',
     (name) => {
       // The last one is refused as a whole path only if it leads out
-      expect(getFolderNameProblem(name, 'local')).toBe(name === 'a/%2f' ? null : 'relative');
+      expect(getFolderNameProblem(name, 'local')).toBe(name === 'a/%2f' ? null : 'encoded');
       expect(getFolderNameProblem(name, 's3')).toBeNull();
     },
   );

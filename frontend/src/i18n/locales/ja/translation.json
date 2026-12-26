@@ -1,4 +1,26 @@
 {
+  "storageStatus": {
+    "notConfigured": {
+      "title": "ストレージが設定されていません",
+      "message": "ストレージを使うには、S3 接続設定または LOCAL_STORAGE_PATHS を設定してください"
+    },
+    "s3Failed": {
+      "title": "S3 への接続に失敗しました",
+      "message": "ストレージを使うには S3 を設定してください"
+    },
+    "noBuckets": {
+      "title": "バケットがありません",
+      "message": "まず S3 バケットを作成してください"
+    },
+    "allUnavailable": {
+      "title": "利用できるストレージがありません",
+      "message": "S3 の接続設定とローカルストレージのパスを確認してください"
+    },
+    "loadFailed": {
+      "title": "ストレージの読み込みエラー",
+      "message": "ストレージの一覧を読み込めませんでした"
+    }
+  },
   "app_title": "S4",
   "app_header": {
     "powered_by": "Powered by",

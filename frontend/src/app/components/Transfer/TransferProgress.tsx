@@ -8,9 +8,9 @@ import {
   Label,
   ModalBody,
   ModalFooter,
-  ModalHeader,
   Progress,
 } from '@patternfly/react-core';
+import { ModalHeader } from '@app/components/Modal/ModalHeader';
 import { Alert } from '@app/components/Alert/Alert';
 import { Modal } from '@app/components/Modal/Modal';
 import * as React from 'react';

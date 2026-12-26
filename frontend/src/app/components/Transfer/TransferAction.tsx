@@ -42,7 +42,8 @@ interface TransferActionProps {
   sourcePath: string;
   selectedFiles: string[];
   isOpen: boolean;
-  onClose: () => void;
+  /** started: a copy was asked for and accepted */
+  onClose: (started: boolean) => void;
   currentListing?: FileEntry[]; // New optional prop
 }
 
@@ -270,7 +271,7 @@ export const TransferAction: React.FC<TransferActionProps> = ({ isOpen, onClose,
       // With nothing but skipped links in the folders, there is nothing to start: say why
       const skipped = (error as { response?: { data?: { skippedLinks?: SkippedLinks } } }).response?.data?.skippedLinks;
       notifyError(t('notifications.startError'), skipped ? describeSkippedLinks(t, skipped) : serverMessage(error, t));
-      onClose();
+      onClose(false);
     }
   };
 
@@ -283,7 +284,7 @@ export const TransferAction: React.FC<TransferActionProps> = ({ isOpen, onClose,
     setDestinationPath('');
     setJobId(null);
     setSseUrl(null);
-    onClose();
+    onClose(step === 'progress');
   };
 
   // "Back" in the browser: a copy that has not been asked for is given up. One that runs stays in view

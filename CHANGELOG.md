@@ -115,7 +115,8 @@ Upgrading from 0.4.x or 0.5.0: read
 - **Names too long for the built-in storage** are also reported for large files and for copies and imports. An
   external S3 server's errors are passed on as they are.
 - **Search** also ignores case for the Greek final sigma, "İ" and "ß".
-- **New folder** in local storage: the dialog refuses the same percent-encoded names as the server.
+- **New folder** in local storage: the dialog refuses the same percent-encoded names as the server, and says that the
+  encoding is the reason.
 - **File preview** shows non-ASCII text correctly, and opens `.bash` files.
 - **Deleting a symbolic link on local storage deleted the file or folder it pointed to** and left the link behind
   (#190). Only the link is deleted now.
@@ -134,7 +135,8 @@ Upgrading from 0.4.x or 0.5.0: read
 - Mistakes such as a name that is already taken, a path below a file or a refused transfer are answered with the
   matching `4xx` status instead of `500`.
 - Uploading onto a symbolic link says that the name is taken.
-- Copying an empty S3 folder to local storage creates the folder, also for empty folders inside a larger copy.
+- Copying a folder keeps its empty subfolders between all storage types: they were dropped from local to local
+  storage, and an empty S3 folder was not copied to local storage, or, as a bare `name/` object, to a bucket.
 - A `.s3keep` file with content is copied as it is. Copying it from S3 to local storage left it out, and from local
   storage to S3 emptied it.
 - One subfolder of local storage that may not be read no longer stops the copy of the whole folder: it is left out, and
@@ -148,13 +150,18 @@ Upgrading from 0.4.x or 0.5.0: read
   changed and changed back, and is not loaded again by itself when "Load more" has added rows: it offers "Reload".
   A preview of a UTF-8 file with a damaged or cut-off character no longer turns its whole text unreadable, and an
   unavailable location no longer shows the failure of the list before it.
-- Notification messages no longer cover the "X" of an open dialog: while one is open they appear at the bottom.
+- Cancelling "Copy to", or a copy that could not be started, keeps the selection.
+- "Delete selected" in local storage counts an item that was gone already as deleted instead of reporting a failure;
+  the API marks such a `404` with `"gone": true`.
+- Notification messages no longer cover the "X" or the buttons of an open dialog: while one is open they appear at
+  the bottom, and on a narrower window the dialog makes room for them.
 - Hugging Face import: no empty bars are left after a failure or cancellation while the dialog was closed, a job
   cancelled elsewhere no longer warns for every file or blocks the next import, two imports are both followed, and
   a progress stream that fails is tried again instead of ending the following.
 - Also translated: the notification drawer with its dates, the navigation and breadcrumb names, the words said
-  before an alert, and the "Logged Out" and "No storage available" messages. The page's `lang` follows the chosen
-  language. The row checkboxes are named after their file or folder.
+  before an alert or a dialog title, the warnings about storage that cannot be reached, and the "Logged Out" and
+  "No storage available" messages. The page's `lang` follows the chosen language. The row checkboxes are named after
+  their file or folder.
 - Names that stayed English in other languages: the checkboxes of the file table, the "X" of dialogs, the
   notification button, drawer and alerts, the help button, the names of loading spinners and tables of storage
   locations, and "Unknown error" in the copy dialogs.

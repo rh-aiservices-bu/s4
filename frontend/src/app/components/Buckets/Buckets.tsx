@@ -21,7 +21,6 @@ import {
   Label,
   ModalBody,
   ModalFooter,
-  ModalHeader,
   PageSection,
   Popover,
   Skeleton,
@@ -31,6 +30,7 @@ import {
   ToolbarItem,
   Tooltip,
 } from '@patternfly/react-core';
+import { ModalHeader } from '@app/components/Modal/ModalHeader';
 import { Modal } from '@app/components/Modal/Modal';
 import { Table, Tbody, Td, Th, ThProps, Thead, Tr } from '@patternfly/react-table';
 import {

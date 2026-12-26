@@ -1,4 +1,26 @@
 {
+  "storageStatus": {
+    "notConfigured": {
+      "title": "未配置存储",
+      "message": "请配置 S3 连接设置和/或 LOCAL_STORAGE_PATHS 以启用存储"
+    },
+    "s3Failed": {
+      "title": "S3 连接失败",
+      "message": "请配置 S3 设置以启用存储"
+    },
+    "noBuckets": {
+      "title": "没有可用的存储桶",
+      "message": "请先创建 S3 存储桶"
+    },
+    "allUnavailable": {
+      "title": "所有存储位置均不可用",
+      "message": "请检查 S3 连接设置和本地存储路径"
+    },
+    "loadFailed": {
+      "title": "加载存储位置出错",
+      "message": "无法加载存储位置"
+    }
+  },
   "app_title": "S4",
   "app_header": {
     "powered_by": "技术支持",

@@ -150,6 +150,7 @@
     "failed": "Ordnererstellung fehlgeschlagen",
     "exists": "„{{folderName}}“ ist bereits vorhanden.",
     "problems": {
+      "encoded": "Namen, die dekodiert mit „/“ beginnen oder mit „..“ aus dem Ordner führen, lehnt der lokale Speicher ab.",
       "relative": "„.“ und „..“ können nicht als Ordnernamen verwendet werden.",
       "emptyPart": "Ein Ordnername darf nicht leer sein: Entfernen Sie den überzähligen „/“.",
       "unsupported": "Der Name enthält ein Zeichen, das nicht gespeichert werden kann.",

@@ -144,3 +144,9 @@ it('sends a folder for a new folder dialog while an earlier one is unanswered', 
     ['bbb', 'second'],
   ]);
 });
+
+it('tells the page that nothing was started when it is cancelled', async () => {
+  await open();
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(onClose).toHaveBeenCalledWith(false);
+});
