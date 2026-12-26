@@ -40,6 +40,8 @@
     "deepSearchActive": "ディープサーチ実行中... {{count}} ページ追加スキャン中...",
     "cancel": "キャンセル",
     "outdated": {
+      "manualMessage": "検索の上限により再読み込みできませんでした。{{seconds}} 秒後に再読み込みできますが、最初のページのみが表示されます。",
+      "reload": "再読み込み",
       "title": "この一覧は最新でない可能性があります",
       "message": "検索回数の制限のため再読み込みできませんでした。{{seconds}} 秒後に自動で再読み込みします。"
     },
@@ -105,6 +107,7 @@
       "title": "ファイルをアップロード",
       "dragDropText": "ファイルをドラッグ＆ドロップまたはアップロード",
       "browseFiles": "参照",
+      "clear": "クリア",
       "uploading": "アップロード中...",
       "progress": {
         "toBackend": "サーバーへのアップロード進捗"
@@ -131,6 +134,7 @@
     },
     "status": {
       "queued": "待機中",
+      "transferring": "転送中",
       "uploading": "アップロード中",
       "completed": "完了",
       "failed": "失敗"
@@ -144,6 +148,7 @@
     "success": "フォルダを作成しました",
     "successMessage": "フォルダ \"{{folderName}}\" が正常に作成されました。",
     "failed": "フォルダの作成に失敗しました",
+    "exists": "「{{folderName}}」はすでに存在します。",
     "problems": {
       "relative": "\".\" と \"..\" はフォルダ名に使用できません。",
       "emptyPart": "フォルダ名は空にできません。余分な \"/\" を削除してください。",
@@ -278,8 +283,31 @@
   },
   "notes": {
     "fileViewerLimit": "ファイルビューアーは1MB未満のファイルおよびサポートされている形式でのみ有効です。",
-    "lastItemDeletesFolder": "フォルダ内の最後のアイテムを削除すると、フォルダも削除されます。",
+    "lastItemDeletesFolder": "S3 では、「フォルダを作成」で作成したフォルダは、最後のファイルを削除しても残ります。その他のフォルダはファイルと一緒になくなります。",
     "largeDownloadWarning": "大容量ファイルのダウンロードは失敗する場合があります。"
+  },
+  "aria": {
+    "link": "リンク",
+    "breadcrumb": "パンくずリスト",
+    "selectFile": "ファイル {{name}} を選択",
+    "selectFolder": "フォルダー {{name}} を選択",
+    "selectAllRows": "すべての行を選択",
+    "folder": "フォルダ",
+    "deleteFolder": "フォルダ {{name}} を削除",
+    "viewFile": "ファイル {{name}} を表示",
+    "downloadFile": "ファイル {{name}} をダウンロード",
+    "viewDetails": "{{name}} の詳細を表示",
+    "deleteFile": "ファイル {{name}} を削除",
+    "loadingLocations": "保存場所を読み込み中",
+    "searchMode": "検索モード",
+    "filesPerPage": "1ページあたりのファイル数",
+    "loadingFiles": "ファイルを読み込み中",
+    "select": "選択",
+    "actions": "操作",
+    "filesList": "ファイル一覧",
+    "typeToConfirm": "削除を確認するには名前を入力してください",
+    "currentUploads": "現在のアップロード",
+    "removeFromList": "一覧から削除"
   },
   "accessibility": {
     "loadingFilePreview": "ファイルプレビューを読み込み中",
@@ -362,7 +390,6 @@
     },
     "connectionError": {
       "title": "接続エラー",
-      "message": "インポート進捗の接続を確立できませんでした",
       "lost": "インポート進捗ストリームへの接続が切断されました。状態は転送キューで確認してください。"
     },
     "filesDeleted": {

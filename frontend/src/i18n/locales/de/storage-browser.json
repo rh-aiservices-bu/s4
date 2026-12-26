@@ -40,6 +40,8 @@
     "deepSearchActive": "Tiefensuche aktiv... {{count}} zusätzliche Seite(n) durchsucht...",
     "cancel": "Abbrechen",
     "outdated": {
+      "manualMessage": "Sie konnte wegen des Suchlimits nicht neu geladen werden. Neu laden, möglich in {{seconds}} Sekunden, zeigt nur die erste Seite.",
+      "reload": "Neu laden",
       "title": "Diese Liste ist möglicherweise veraltet",
       "message": "Sie konnte wegen der Suchbegrenzung nicht neu geladen werden. Das geschieht in {{seconds}} Sekunden automatisch."
     },
@@ -105,6 +107,7 @@
       "title": "Datei hochladen",
       "dragDropText": "Datei hierher ziehen und ablegen oder klicken zum Durchsuchen",
       "browseFiles": "Dateien durchsuchen",
+      "clear": "Leeren",
       "uploading": "Wird hochgeladen...",
       "progress": {
         "toBackend": "Wird zum Server hochgeladen"
@@ -131,6 +134,7 @@
     },
     "status": {
       "queued": "in Warteschlange",
+      "transferring": "wird übertragen",
       "uploading": "wird hochgeladen",
       "completed": "abgeschlossen",
       "failed": "fehlgeschlagen"
@@ -144,6 +148,7 @@
     "success": "Ordner erstellt",
     "successMessage": "Ordner \"{{folderName}}\" wurde erfolgreich erstellt.",
     "failed": "Ordnererstellung fehlgeschlagen",
+    "exists": "„{{folderName}}“ ist bereits vorhanden.",
     "problems": {
       "relative": "„.“ und „..“ können nicht als Ordnernamen verwendet werden.",
       "emptyPart": "Ein Ordnername darf nicht leer sein: Entfernen Sie den überzähligen „/“.",
@@ -278,8 +283,31 @@
   },
   "notes": {
     "fileViewerLimit": "Die Dateivorschau ist nur für Dateien kleiner als 1 MB und unterstützte Dateitypen aktiviert.",
-    "lastItemDeletesFolder": "Das Löschen des letzten Elements in einem Ordner löscht den Ordner.",
+    "lastItemDeletesFolder": "Auf S3 bleibt ein mit „Ordner erstellen“ angelegter Ordner bestehen, wenn seine letzte Datei gelöscht wird. Andere Ordner verschwinden mit ihr.",
     "largeDownloadWarning": "Der Download großer Dateien kann fehlschlagen."
+  },
+  "aria": {
+    "link": "Verknüpfung",
+    "breadcrumb": "Pfad",
+    "selectFile": "Datei {{name}} auswählen",
+    "selectFolder": "Ordner {{name}} auswählen",
+    "selectAllRows": "Alle Zeilen auswählen",
+    "folder": "Ordner",
+    "deleteFolder": "Ordner {{name}} löschen",
+    "viewFile": "Datei {{name}} anzeigen",
+    "downloadFile": "Datei {{name}} herunterladen",
+    "viewDetails": "Details zu {{name}} anzeigen",
+    "deleteFile": "Datei {{name}} löschen",
+    "loadingLocations": "Speicherorte werden geladen",
+    "searchMode": "Suchmodus",
+    "filesPerPage": "Dateien pro Seite",
+    "loadingFiles": "Dateien werden geladen",
+    "select": "Auswählen",
+    "actions": "Aktionen",
+    "filesList": "Dateiliste",
+    "typeToConfirm": "Zum Bestätigen des Löschens den Namen eingeben",
+    "currentUploads": "Aktuelle Uploads",
+    "removeFromList": "Aus der Liste entfernen"
   },
   "accessibility": {
     "loadingFilePreview": "Dateivorschau wird geladen",
@@ -362,7 +390,6 @@
     },
     "connectionError": {
       "title": "Verbindungsfehler",
-      "message": "Verbindung zum Import-Fortschritt konnte nicht hergestellt werden",
       "lost": "Verbindung zum Import-Fortschrittsstrom verloren. Bitte überprüfen Sie die Übertragungswarteschlange für den Status."
     },
     "filesDeleted": {

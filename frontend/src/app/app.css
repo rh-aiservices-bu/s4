@@ -606,3 +606,14 @@ tr:focus-visible {
   font-size: var(--pf-t--global--font--size--lg) !important;
   color: red;
 }
+
+/* ===== TOASTS AND DIALOGS ===== */
+
+/* At the top, toasts would lie over the "X" of a dialog. While one is open they stack up from the bottom,
+   low enough to leave it free; the rest is reached by scrolling. */
+body.pf-v6-c-backdrop__open .pf-v6-c-alert-group.pf-m-toast {
+  inset-block-start: auto;
+  inset-block-end: var(--pf-t--global--spacer--md);
+  max-block-size: 30vh;
+  overflow-y: auto;
+}

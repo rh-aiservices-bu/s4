@@ -40,6 +40,8 @@
     "deepSearchActive": "Ricerca approfondita attiva... {{count}} pagina/e aggiuntiva/e analizzata/e...",
     "cancel": "Annulla",
     "outdated": {
+      "manualMessage": "Non è stato possibile ricaricarlo per il limite di ricerca. Ricaricando, possibile tra {{seconds}} secondi, si vede solo la prima pagina.",
+      "reload": "Ricarica",
       "title": "Questo elenco potrebbe non essere aggiornato",
       "message": "Non è stato possibile ricaricarlo per il limite delle ricerche. Avverrà automaticamente tra {{seconds}} secondi."
     },
@@ -105,6 +107,7 @@
       "title": "Upload file",
       "dragDropText": "Trascina e rilascia un file o caricane uno",
       "browseFiles": "Sfoglia",
+      "clear": "Cancella",
       "uploading": "Upload in corso...",
       "progress": {
         "toBackend": "Progresso caricamento verso il server"
@@ -131,6 +134,7 @@
     },
     "status": {
       "queued": "in coda",
+      "transferring": "trasferimento in corso",
       "uploading": "caricamento in corso",
       "completed": "completato",
       "failed": "non riuscito"
@@ -144,6 +148,7 @@
     "success": "Cartella creata",
     "successMessage": "La cartella \"{{folderName}}\" è stata creata con successo.",
     "failed": "Creazione cartella non riuscita",
+    "exists": "\"{{folderName}}\" esiste già.",
     "problems": {
       "relative": "\".\" e \"..\" non possono essere usati come nomi di cartella.",
       "emptyPart": "Il nome di una cartella non può essere vuoto: rimuovere la \"/\" in più.",
@@ -278,8 +283,31 @@
   },
   "notes": {
     "fileViewerLimit": "Il visualizzatore di file è abilitato solo per file inferiori a 1 MB e tipi supportati.",
-    "lastItemDeletesFolder": "L'eliminazione dell'ultimo elemento in una cartella eliminerà la cartella.",
+    "lastItemDeletesFolder": "Su S3, una cartella creata con «Crea cartella» resta quando si elimina il suo ultimo file. Le altre cartelle scompaiono con esso.",
     "largeDownloadWarning": "Il download di file di grandi dimensioni potrebbe non riuscire."
+  },
+  "aria": {
+    "link": "Collegamento",
+    "breadcrumb": "Percorso di navigazione",
+    "selectFile": "Seleziona il file {{name}}",
+    "selectFolder": "Seleziona la cartella {{name}}",
+    "selectAllRows": "Seleziona tutte le righe",
+    "folder": "Cartella",
+    "deleteFolder": "Elimina la cartella {{name}}",
+    "viewFile": "Visualizza il file {{name}}",
+    "downloadFile": "Scarica il file {{name}}",
+    "viewDetails": "Visualizza i dettagli di {{name}}",
+    "deleteFile": "Elimina il file {{name}}",
+    "loadingLocations": "Caricamento delle posizioni di archiviazione",
+    "searchMode": "Modalità di ricerca",
+    "filesPerPage": "File per pagina",
+    "loadingFiles": "Caricamento dei file",
+    "select": "Seleziona",
+    "actions": "Azioni",
+    "filesList": "Elenco dei file",
+    "typeToConfirm": "Digita il nome per confermare l'eliminazione",
+    "currentUploads": "Caricamenti in corso",
+    "removeFromList": "Rimuovi dall'elenco"
   },
   "accessibility": {
     "loadingFilePreview": "Caricamento anteprima file",
@@ -362,7 +390,6 @@
     },
     "connectionError": {
       "title": "Errore di connessione",
-      "message": "Impossibile stabilire la connessione per il progresso dell'importazione",
       "lost": "Connessione persa con il flusso di progresso dell'importazione. Controlla la coda dei trasferimenti per lo stato."
     },
     "filesDeleted": {

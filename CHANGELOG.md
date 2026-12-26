@@ -118,7 +118,7 @@ Upgrading from 0.4.x or 0.5.0: read
 - **New folder** in local storage: the dialog refuses the same percent-encoded names as the server.
 - **File preview** shows non-ASCII text correctly, and opens `.bash` files.
 - **Deleting a symbolic link on local storage deleted the file or folder it pointed to** and left the link behind
-  (#190). Only the link is deleted now. New folders can also be created several levels deep.
+  (#190). Only the link is deleted now.
 - **Symbolic links on local storage were missing from the file browser.** They are shown now: a link to a folder inside
   the storage location opens like a folder, and view, download and copy of a broken link or one that leads outside
   say why they fail.
@@ -140,6 +140,50 @@ Upgrading from 0.4.x or 0.5.0: read
 - One subfolder of local storage that may not be read no longer stops the copy of the whole folder: it is left out, and
   the transfer dialog says so.
 - A name that is too long is answered `400` instead of `500`.
+- The dialogs act on exactly what they show: keyboard shortcuts such as Ctrl+A no longer work on the page behind a
+  dialog, and "Delete selected" deletes what its dialog listed. A second click no longer starts a second copy or
+  import, a new "Create Folder" dialog is no longer ignored while an earlier request is unanswered, and Escape in the
+  folder dialog of "Copy to" closes only that. Of several requests for the same new local folder, one succeeds.
+- A list that may be out of date after a deletion during a search stays marked so while the search text or mode is
+  changed and changed back, and is not loaded again by itself when "Load more" has added rows: it offers "Reload".
+  A preview of a UTF-8 file with a damaged or cut-off character no longer turns its whole text unreadable, and an
+  unavailable location no longer shows the failure of the list before it.
+- Notification messages no longer cover the "X" of an open dialog: while one is open they appear at the bottom.
+- Hugging Face import: no empty bars are left after a failure or cancellation while the dialog was closed, a job
+  cancelled elsewhere no longer warns for every file or blocks the next import, two imports are both followed, and
+  a progress stream that fails is tried again instead of ending the following.
+- Also translated: the notification drawer with its dates, the navigation and breadcrumb names, the words said
+  before an alert, and the "Logged Out" and "No storage available" messages. The page's `lang` follows the chosen
+  language. The row checkboxes are named after their file or folder.
+- Names that stayed English in other languages: the checkboxes of the file table, the "X" of dialogs, the
+  notification button, drawer and alerts, the help button, the names of loading spinners and tables of storage
+  locations, and "Unknown error" in the copy dialogs.
+- The progress bars of a Hugging Face import are named by the path in the repository: files of the same name in
+  different folders, such as `unet/config.json` and `vae/config.json`, no longer share one bar.
+- A Hugging Face import that was cancelled from elsewhere is no longer asked for, or announced as cancelled, each
+  time its dialog is closed.
+- "Back" in the browser closes the "Copy to" dialog, with its folder dialog and questions, unless the copy has
+  already been started; it no longer goes on with another folder and an empty selection, and closing it while the
+  files are checked starts nothing.
+- "Create Folder" no longer replaces an existing `.s3keep` object in S3 storage: it says that the folder already
+  exists, as it now does for local storage too.
+- The names that screen readers hear for the storage browser's buttons, tables and fields, the "Folder" label of the
+  card view and the "Clear" button of the upload dialog are translated. The breadcrumb buttons are announced by
+  their location and folder names instead of "location-name" and "folder-name".
+- Uploads of the same name to two buckets no longer share their progress or get cancelled together: the upload
+  progress and abort API take an optional `bucket` (without it they behave as before), and the page keeps a single
+  upload's progress apart from that of the multiple upload queue.
+- The dialogs for creating a folder, uploading a single file and importing a Hugging Face model close when the
+  browser goes back or forward, instead of staying open over another folder. A running upload or import goes on, to
+  the folder it was started in, and its dialog shows it when opened again.
+- The status of each file in the Hugging Face import dialog, and the file count in the heading of the transfer
+  progress dialog, are shown in the chosen language.
+- The progress streams of the Hugging Face import and of the transfer dialog are closed with their dialog, when the
+  page is left and after the job has ended, and are not opened again. Opening the import dialog again shows the
+  progress; while it is closed, the end of the import is still reported.
+- Watching a transfer that the server no longer knows no longer breaks the page.
+- A folder made on S3 with "Create Folder" no longer shows its `.s3keep` marker as a file when opened. The API still
+  lists it, and a `.s3keep` file with content is still shown.
 - **Files went missing from lists after many multipart uploads** (the way large files are sent), or with
   more than about 100 buckets: a bucket could list only some of its files or look empty, even one you had
   not uploaded to, so copying a folder could leave files out. The files were safe, and a restart brought

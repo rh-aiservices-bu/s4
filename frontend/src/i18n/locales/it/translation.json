@@ -129,5 +129,21 @@
   "auth": {
     "logOut": "Esci",
     "logIn": "Accedi"
+  },
+  "appFrame": {
+    "read": "letta",
+    "mainNavigation": "Navigazione principale",
+    "loggedOut": "Disconnesso",
+    "loggedOutMessage": "Disconnessione eseguita.",
+    "noStorage": "Nessuna archiviazione disponibile",
+    "noStorageMessage": "Crea un bucket per iniziare",
+    "notifications": "Notifiche",
+    "unread": "non lette",
+    "closeNotifications": "Chiudi le notifiche",
+    "notificationActions": "Azioni per la notifica {{number}}",
+    "help": "Aiuto",
+    "masthead": "Intestazione della pagina",
+    "alertLabel": "Avviso ({{variant}}):",
+    "closeAlert": "Chiudi l'avviso: {{title}}"
   }
 }

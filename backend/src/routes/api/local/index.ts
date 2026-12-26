@@ -8,6 +8,8 @@ import {
   validateEntryPath,
   createDirectoryInside,
   createParentDirectories,
+  createDirectory,
+  FolderExistsError,
   planNewFile,
   nameOnDisk,
   getStorageLocations,
@@ -52,6 +54,9 @@ function handleError(error: any, reply: FastifyReply) {
   }
   if (error instanceof BadRequestError) {
     return reply.code(HttpStatus.BAD_REQUEST).send({ error: 'Bad Request', message: error.message });
+  }
+  if (error instanceof FolderExistsError) {
+    return reply.code(HttpStatus.CONFLICT).send({ error: 'FolderExists', message: error.message });
   }
   if (error instanceof ConflictError) {
     return reply.code(HttpStatus.CONFLICT).send({ error: 'Conflict', message: error.message });
@@ -627,10 +632,12 @@ export default async (fastify: FastifyInstance): Promise<void> => {
 
   /**
    * POST /api/local/directories/:locationId/*
-   * Create a directory (mkdir -p behavior)
+   * Create a directory (mkdir -p behavior). With `?exclusive=true` the request is refused when the
+   * name is taken, so that the user can be told: of two requests at the same time, one succeeds
    */
   fastify.post<{
     Params: LocalStorageParams;
+    Querystring: { exclusive?: string };
   }>('/directories/:locationId/*', async (req, reply) => {
     logAccess(req);
     const { locationId } = req.params;
@@ -640,7 +647,12 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       // Decode base64-encoded path from frontend
       const relativePath = encodedPath ? base64Decode(encodedPath) : '';
 
-      await createDirectoryInside(locationId, relativePath);
+      if (req.query.exclusive === 'true') {
+        await createParentDirectories(locationId, relativePath);
+        await createDirectory(await validateEntryPath(locationId, relativePath), true);
+      } else {
+        await createDirectoryInside(locationId, relativePath);
+      }
 
       return { created: true, path: relativePath };
     } catch (error: any) {

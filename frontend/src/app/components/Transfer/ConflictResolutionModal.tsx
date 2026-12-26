@@ -1,16 +1,16 @@
 import {
-  Alert,
   Button,
   Form,
   FormGroup,
   List,
   ListItem,
-  Modal,
   ModalBody,
   ModalFooter,
   ModalHeader,
   Radio,
 } from '@patternfly/react-core';
+import { Alert } from '@app/components/Alert/Alert';
+import { Modal } from '@app/components/Modal/Modal';
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 import { ExclamationTriangleIcon } from '@patternfly/react-icons';

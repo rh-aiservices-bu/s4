@@ -141,6 +141,9 @@ reached through.
 
 **POST /api/local/directories/:locationId/_encodedPath_**
 
+A folder that exists counts as created. Add `?exclusive=true` to get `409` with
+`"error": "FolderExists"` instead when a file or folder already has the name.
+
 ```bash
 path=$(echo -n "new-folder" | base64 | tr '+/' '-_' | tr -d '=\n')
 curl -X POST "http://localhost:5000/api/local/directories/local-0/$path" \

@@ -229,5 +229,12 @@
     "deleteBucket": "Delete this bucket.",
     "editNotification": "Edit this notification.",
     "deleteNotification": "Remove this notification."
+  },
+  "aria": {
+    "loadingLocations": "Loading storage locations",
+    "loadingLocationsTable": "Loading storage locations table",
+    "locationsList": "Storage locations list",
+    "locationsListTable": "Storage locations list table",
+    "namingRules": "Naming rules"
   }
 }

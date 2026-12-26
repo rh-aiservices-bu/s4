@@ -717,7 +717,7 @@ describe('Object Routes', () => {
       await app.register(objectsRoutes);
       const response = await app.inject({
         method: 'POST',
-        // eslint-disable-next-line no-restricted-syntax
+        // eslint-disable-next-line no-restricted-syntax -- the API takes keys in this form
         url: `/upload/test-bucket/${Buffer.from(name).toString('base64url')}`,
         payload: `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="f"\r\n\r\nx\r\n--${boundary}--\r\n`,
         headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },

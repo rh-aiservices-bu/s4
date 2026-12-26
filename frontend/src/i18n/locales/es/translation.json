@@ -129,5 +129,21 @@
   "auth": {
     "logOut": "Cerrar sesión",
     "logIn": "Iniciar sesión"
+  },
+  "appFrame": {
+    "read": "leída",
+    "mainNavigation": "Navegación principal",
+    "loggedOut": "Sesión cerrada",
+    "loggedOutMessage": "Ha cerrado la sesión correctamente.",
+    "noStorage": "No hay almacenamiento disponible",
+    "noStorageMessage": "Cree un bucket para empezar",
+    "notifications": "Notificaciones",
+    "unread": "sin leer",
+    "closeNotifications": "Cerrar las notificaciones",
+    "notificationActions": "Acciones de la notificación {{number}}",
+    "help": "Ayuda",
+    "masthead": "Cabecera de la página",
+    "alertLabel": "Alerta ({{variant}}):",
+    "closeAlert": "Cerrar la alerta: {{title}}"
   }
 }

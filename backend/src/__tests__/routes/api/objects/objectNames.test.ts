@@ -43,7 +43,7 @@ const server = http.createServer((req, res) => {
         `<ListBucketResult>${listed.map((k) => `<Contents><Key>${k}</Key></Contents>`).join('')}</ListBucketResult>`,
       );
     } else if (query.startsWith('delete')) {
-      const body = Buffer.concat(chunks).toString();
+      const body = String(Buffer.concat(chunks));
       bulkDeleted.push(...[...body.matchAll(/<Key>(.*?)<\/Key>/g)].map((m) => m[1]));
       res.end('<DeleteResult/>');
     } else if (req.method === 'DELETE') {

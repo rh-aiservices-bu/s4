@@ -40,6 +40,8 @@
     "deepSearchActive": "심층 검색 진행 중... {{count}}개 추가 페이지 스캔 중...",
     "cancel": "취소",
     "outdated": {
+      "manualMessage": "검색 제한 때문에 다시 불러오지 못했습니다. {{seconds}}초 후에 다시 불러올 수 있으며 첫 페이지만 표시됩니다.",
+      "reload": "다시 불러오기",
       "title": "이 목록은 최신 상태가 아닐 수 있습니다",
       "message": "검색 제한 때문에 다시 불러올 수 없었습니다. {{seconds}}초 후에 자동으로 다시 불러옵니다."
     },
@@ -105,6 +107,7 @@
       "title": "파일 업로드",
       "dragDropText": "파일을 드래그 앤 드롭하거나 업로드하세요",
       "browseFiles": "찾아보기",
+      "clear": "지우기",
       "uploading": "업로드 중...",
       "progress": {
         "toBackend": "서버 업로드 진행률"
@@ -131,6 +134,7 @@
     },
     "status": {
       "queued": "대기 중",
+      "transferring": "전송 중",
       "uploading": "업로드 중",
       "completed": "완료",
       "failed": "실패"
@@ -144,6 +148,7 @@
     "success": "폴더 생성됨",
     "successMessage": "폴더 \"{{folderName}}\"이(가) 성공적으로 생성되었습니다.",
     "failed": "폴더 생성 실패",
+    "exists": "\"{{folderName}}\"이(가) 이미 있습니다.",
     "problems": {
       "relative": "\".\" 및 \"..\"는 폴더 이름으로 사용할 수 없습니다.",
       "emptyPart": "폴더 이름은 비어 있을 수 없습니다. 불필요한 \"/\"를 삭제하세요.",
@@ -278,8 +283,31 @@
   },
   "notes": {
     "fileViewerLimit": "파일 뷰어는 1MB 미만의 파일과 지원되는 형식에서만 사용할 수 있습니다.",
-    "lastItemDeletesFolder": "폴더의 마지막 항목을 삭제하면 폴더도 삭제됩니다.",
+    "lastItemDeletesFolder": "S3에서 \"폴더 생성\"으로 만든 폴더는 마지막 파일을 삭제해도 남습니다. 다른 폴더는 파일과 함께 사라집니다.",
     "largeDownloadWarning": "대용량 파일 다운로드는 실패할 수 있습니다."
+  },
+  "aria": {
+    "link": "링크",
+    "breadcrumb": "탐색 경로",
+    "selectFile": "{{name}} 파일 선택",
+    "selectFolder": "{{name}} 폴더 선택",
+    "selectAllRows": "모든 행 선택",
+    "folder": "폴더",
+    "deleteFolder": "폴더 {{name}} 삭제",
+    "viewFile": "파일 {{name}} 보기",
+    "downloadFile": "파일 {{name}} 다운로드",
+    "viewDetails": "{{name}} 세부 정보 보기",
+    "deleteFile": "파일 {{name}} 삭제",
+    "loadingLocations": "저장 위치 로드 중",
+    "searchMode": "검색 모드",
+    "filesPerPage": "페이지당 파일 수",
+    "loadingFiles": "파일 로드 중",
+    "select": "선택",
+    "actions": "작업",
+    "filesList": "파일 목록",
+    "typeToConfirm": "삭제를 확인하려면 이름을 입력하세요",
+    "currentUploads": "현재 업로드",
+    "removeFromList": "목록에서 제거"
   },
   "accessibility": {
     "loadingFilePreview": "파일 미리보기 로딩 중",
@@ -362,7 +390,6 @@
     },
     "connectionError": {
       "title": "연결 오류",
-      "message": "가져오기 진행 연결을 설정하지 못했습니다",
       "lost": "가져오기 진행 스트림과의 연결이 끊겼습니다. 전송 대기열에서 상태를 확인하세요."
     },
     "filesDeleted": {

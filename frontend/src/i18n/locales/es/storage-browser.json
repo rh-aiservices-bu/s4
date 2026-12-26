@@ -40,6 +40,8 @@
     "deepSearchActive": "Búsqueda profunda activa... {{count}} página(s) adicional(es) escaneada(s)...",
     "cancel": "Cancelar",
     "outdated": {
+      "manualMessage": "No se pudo volver a cargar por el límite de búsquedas. Al recargar, posible en {{seconds}} segundos, se muestra solo la primera página.",
+      "reload": "Recargar",
       "title": "Esta lista puede estar desactualizada",
       "message": "No se pudo volver a cargar por el límite de búsquedas. Se hará automáticamente en {{seconds}} segundos."
     },
@@ -105,6 +107,7 @@
       "title": "Subir archivo",
       "dragDropText": "Arrastra y suelta un archivo o sube uno",
       "browseFiles": "Examinar",
+      "clear": "Borrar",
       "uploading": "Subiendo...",
       "progress": {
         "toBackend": "Progreso de subida al servidor"
@@ -131,6 +134,7 @@
     },
     "status": {
       "queued": "en cola",
+      "transferring": "transfiriendo",
       "uploading": "subiendo",
       "completed": "completado",
       "failed": "error"
@@ -144,6 +148,7 @@
     "success": "Carpeta creada",
     "successMessage": "La carpeta \"{{folderName}}\" se ha creado correctamente.",
     "failed": "Error al crear la carpeta",
+    "exists": "«{{folderName}}» ya existe.",
     "problems": {
       "relative": "\".\" y \"..\" no se pueden usar como nombres de carpeta.",
       "emptyPart": "El nombre de una carpeta no puede estar vacío: quite la \"/\" sobrante.",
@@ -278,8 +283,31 @@
   },
   "notes": {
     "fileViewerLimit": "El visor de archivos solo está habilitado para archivos menores de 1 MB y tipos compatibles.",
-    "lastItemDeletesFolder": "Eliminar el último elemento de una carpeta eliminará la carpeta.",
+    "lastItemDeletesFolder": "En S3, una carpeta creada con «Crear carpeta» permanece al eliminar su último archivo. Las demás carpetas desaparecen con él.",
     "largeDownloadWarning": "La descarga de archivos grandes puede fallar."
+  },
+  "aria": {
+    "link": "Enlace",
+    "breadcrumb": "Ruta de navegación",
+    "selectFile": "Seleccionar el archivo {{name}}",
+    "selectFolder": "Seleccionar la carpeta {{name}}",
+    "selectAllRows": "Seleccionar todas las filas",
+    "folder": "Carpeta",
+    "deleteFolder": "Eliminar la carpeta {{name}}",
+    "viewFile": "Ver el archivo {{name}}",
+    "downloadFile": "Descargar el archivo {{name}}",
+    "viewDetails": "Ver los detalles de {{name}}",
+    "deleteFile": "Eliminar el archivo {{name}}",
+    "loadingLocations": "Cargando ubicaciones de almacenamiento",
+    "searchMode": "Modo de búsqueda",
+    "filesPerPage": "Archivos por página",
+    "loadingFiles": "Cargando archivos",
+    "select": "Seleccionar",
+    "actions": "Acciones",
+    "filesList": "Lista de archivos",
+    "typeToConfirm": "Escriba el nombre para confirmar la eliminación",
+    "currentUploads": "Cargas actuales",
+    "removeFromList": "Quitar de la lista"
   },
   "accessibility": {
     "loadingFilePreview": "Cargando vista previa del archivo",
@@ -362,7 +390,6 @@
     },
     "connectionError": {
       "title": "Error de conexión",
-      "message": "No se pudo establecer la conexión de progreso de importación",
       "lost": "Se perdió la conexión con el flujo de progreso de importación. Verifique la cola de transferencias para conocer el estado."
     },
     "filesDeleted": {

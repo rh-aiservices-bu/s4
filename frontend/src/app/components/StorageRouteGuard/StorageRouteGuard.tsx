@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bullseye, Spinner } from '@patternfly/react-core';
@@ -19,6 +20,7 @@ import StorageBrowser from '@app/components/StorageBrowser/StorageBrowser';
  */
 const StorageRouteGuard: React.FC = () => {
   const navigate = useNavigate();
+  const { t } = useTranslation('buckets');
   const hasHandledRedirect = React.useRef(false);
 
   // Suppress notifications from hook - we handle them here
@@ -35,17 +37,17 @@ const StorageRouteGuard: React.FC = () => {
       hasHandledRedirect.current = true;
 
       // Single consolidated notification
-      notifyWarning('No storage available', 'Please create a bucket to get started');
+      notifyWarning(t('translation:appFrame.noStorage'), t('translation:appFrame.noStorageMessage'));
 
       // Redirect to Storage Management
       navigate('/buckets', { replace: true });
     }
-  }, [loading, locations, navigate]);
+  }, [loading, locations, navigate, t]);
 
   if (loading) {
     return (
       <Bullseye>
-        <Spinner size="lg" aria-label="Loading storage locations" />
+        <Spinner size="lg" aria-label={t('aria.loadingLocations')} />
       </Bullseye>
     );
   }

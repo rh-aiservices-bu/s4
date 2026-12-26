@@ -40,6 +40,8 @@
     "deepSearchActive": "Recherche approfondie en cours... {{count}} page(s) supplémentaire(s) analysée(s)...",
     "cancel": "Annuler",
     "outdated": {
+      "manualMessage": "Elle n'a pas pu être rechargée à cause de la limite de recherche. Le rechargement, possible dans {{seconds}} secondes, n'affiche que la première page.",
+      "reload": "Recharger",
       "title": "Cette liste n’est peut-être plus à jour",
       "message": "Elle n’a pas pu être rechargée à cause de la limite de recherches. Ce sera fait automatiquement dans {{seconds}} secondes."
     },
@@ -105,6 +107,7 @@
       "title": "Upload de fichier",
       "dragDropText": "Glissez-déposez un fichier ou uploadez-en un",
       "browseFiles": "Parcourir",
+      "clear": "Effacer",
       "uploading": "Upload en cours...",
       "progress": {
         "toBackend": "Progression de l'upload vers le serveur"
@@ -131,6 +134,7 @@
     },
     "status": {
       "queued": "en attente",
+      "transferring": "transfert en cours",
       "uploading": "envoi en cours",
       "completed": "terminé",
       "failed": "échec"
@@ -144,6 +148,7 @@
     "success": "Dossier créé",
     "successMessage": "Le dossier « {{folderName}} » a été créé avec succès.",
     "failed": "Échec de la création du dossier",
+    "exists": "« {{folderName}} » existe déjà.",
     "problems": {
       "relative": "« . » et « .. » ne peuvent pas être utilisés comme noms de dossier.",
       "emptyPart": "Un nom de dossier ne peut pas être vide : supprimez le « / » en trop.",
@@ -278,8 +283,31 @@
   },
   "notes": {
     "fileViewerLimit": "La visionneuse de fichiers est activée uniquement pour les fichiers de moins de 1 Mo et les types pris en charge.",
-    "lastItemDeletesFolder": "Supprimer le dernier élément d'un dossier supprimera le dossier.",
+    "lastItemDeletesFolder": "Sur S3, un dossier créé avec « Créer un dossier » reste quand son dernier fichier est supprimé. Les autres dossiers disparaissent avec lui.",
     "largeDownloadWarning": "Le téléchargement de fichiers volumineux peut échouer."
+  },
+  "aria": {
+    "link": "Lien",
+    "breadcrumb": "Fil d'Ariane",
+    "selectFile": "Sélectionner le fichier {{name}}",
+    "selectFolder": "Sélectionner le dossier {{name}}",
+    "selectAllRows": "Sélectionner toutes les lignes",
+    "folder": "Dossier",
+    "deleteFolder": "Supprimer le dossier {{name}}",
+    "viewFile": "Afficher le fichier {{name}}",
+    "downloadFile": "Télécharger le fichier {{name}}",
+    "viewDetails": "Afficher les détails de {{name}}",
+    "deleteFile": "Supprimer le fichier {{name}}",
+    "loadingLocations": "Chargement des emplacements de stockage",
+    "searchMode": "Mode de recherche",
+    "filesPerPage": "Fichiers par page",
+    "loadingFiles": "Chargement des fichiers",
+    "select": "Sélectionner",
+    "actions": "Actions",
+    "filesList": "Liste des fichiers",
+    "typeToConfirm": "Saisissez le nom pour confirmer la suppression",
+    "currentUploads": "Envois en cours",
+    "removeFromList": "Retirer de la liste"
   },
   "accessibility": {
     "loadingFilePreview": "Chargement de l'aperçu du fichier",
@@ -362,7 +390,6 @@
     },
     "connectionError": {
       "title": "Erreur de connexion",
-      "message": "Impossible d'établir la connexion pour le suivi de l'importation",
       "lost": "Connexion au flux de progression de l'importation perdue. Veuillez vérifier la file de transfert pour le statut."
     },
     "filesDeleted": {

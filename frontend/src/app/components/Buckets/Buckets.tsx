@@ -19,7 +19,6 @@ import {
   HelperText,
   HelperTextItem,
   Label,
-  Modal,
   ModalBody,
   ModalFooter,
   ModalHeader,
@@ -32,6 +31,7 @@ import {
   ToolbarItem,
   Tooltip,
 } from '@patternfly/react-core';
+import { Modal } from '@app/components/Modal/Modal';
 import { Table, Tbody, Td, Th, ThProps, Thead, Tr } from '@patternfly/react-table';
 import {
   AngleLeftIcon,
@@ -501,6 +501,7 @@ const Buckets: React.FunctionComponent = () => {
               variant="secondary"
               onClick={handleRefreshLocations}
               isLoading={isRefreshing}
+              spinnerAriaValueText={t('translation:common.actions.loading')}
               isDisabled={isLoadingBuckets || isRefreshing}
               icon={<SyncIcon />}
               aria-label={t('actions.refresh')}
@@ -521,8 +522,8 @@ const Buckets: React.FunctionComponent = () => {
             <>
               {/* Table view for loading (desktop) */}
               <div className="s4-table-view">
-                <ResponsiveTableWrapper ariaLabel="Loading storage locations table">
-                  <Table aria-label="Loading storage locations" isStickyHeader>
+                <ResponsiveTableWrapper ariaLabel={t('aria.loadingLocationsTable')}>
+                  <Table aria-label={t('aria.loadingLocations')} isStickyHeader>
                     <Thead>
                       <Tr>
                         <Th width={15}>{columnNames.name}</Th>
@@ -568,7 +569,7 @@ const Buckets: React.FunctionComponent = () => {
               </div>
               {/* Card view for loading (mobile) */}
               <div className="s4-card-view">
-                <MobileCardView items={[]} isLoading={true} skeletonCount={3} ariaLabel="Loading storage locations" />
+                <MobileCardView items={[]} isLoading={true} skeletonCount={3} ariaLabel={t('aria.loadingLocations')} />
               </div>
             </>
           ) : sortedRows.length === 0 ? (
@@ -584,8 +585,8 @@ const Buckets: React.FunctionComponent = () => {
             <>
               {/* Table view (desktop) */}
               <div className="s4-table-view">
-                <ResponsiveTableWrapper ariaLabel="Storage locations list table">
-                  <Table aria-label="Storage locations list" isStickyHeader>
+                <ResponsiveTableWrapper ariaLabel={t('aria.locationsListTable')}>
+                  <Table aria-label={t('aria.locationsList')} isStickyHeader>
                     <Thead>
                       <Tr>
                         <Th sort={getSortParams(0)} width={15}>
@@ -684,7 +685,7 @@ const Buckets: React.FunctionComponent = () => {
               </div>
               {/* Card view (mobile) */}
               <div className="s4-card-view">
-                <MobileCardView items={mobileCardItems} ariaLabel="Storage locations list" />
+                <MobileCardView items={mobileCardItems} ariaLabel={t('aria.locationsList')} />
               </div>
             </>
           )}
@@ -742,7 +743,7 @@ const Buckets: React.FunctionComponent = () => {
                           </ul>
                         }
                       >
-                        <Button variant="plain" aria-label="Naming rules" style={{ padding: 0 }}>
+                        <Button variant="plain" aria-label={t('aria.namingRules')} style={{ padding: 0 }}>
                           <QuestionCircleIcon />
                         </Button>
                       </Popover>

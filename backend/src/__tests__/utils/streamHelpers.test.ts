@@ -1,4 +1,4 @@
-import { Transform, PassThrough, Readable } from 'stream';
+import { Transform, PassThrough } from 'stream';
 import { Upload } from '@aws-sdk/lib-storage';
 import { EventEmitter } from 'events';
 import { createProgressTransform, uploadWithCleanup } from '../../utils/streamHelpers';
@@ -29,7 +29,7 @@ describe('Stream Helpers Utility', () => {
       });
 
       const output = Buffer.concat(chunks);
-      expect(output.toString()).toBe('Hello, World!');
+      expect(String(output)).toBe('Hello, World!');
     });
 
     it('should call onProgress when threshold is reached', async () => {
@@ -199,7 +199,7 @@ describe('Stream Helpers Utility', () => {
         source.end();
       });
 
-      const output = Buffer.concat(chunks).toString();
+      const output = String(Buffer.concat(chunks));
       expect(output).toBe('HelloWorld');
       expect(onProgress).toHaveBeenCalled();
     });

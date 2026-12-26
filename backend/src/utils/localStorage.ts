@@ -68,6 +68,9 @@ export class ConflictError extends StorageError {
   }
 }
 
+/** The name of a folder that was to be new is taken */
+export class FolderExistsError extends ConflictError {}
+
 /** Something that cannot be done with what the path names, such as viewing a folder */
 export class BadRequestError extends StorageError {
   constructor(message: string) {
@@ -799,10 +802,13 @@ export async function listDirectory(
  *
  * @param absolutePath - Validated absolute path
  */
-export async function createDirectory(absolutePath: string): Promise<void> {
+export async function createDirectory(absolutePath: string, exclusive = false): Promise<void> {
   try {
-    await fs.mkdir(absolutePath, { recursive: true });
+    await fs.mkdir(absolutePath, { recursive: !exclusive });
   } catch (error: any) {
+    if (exclusive && error.code === 'EEXIST') {
+      throw new FolderExistsError('A file or folder with this name already exists');
+    }
     if (error.code === 'EACCES') {
       throw new PermissionError(`Permission denied: ${absolutePath}`);
     }

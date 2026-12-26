@@ -40,7 +40,7 @@ jest.mock('fs', () => {
 });
 
 jest.mock('@fastify/static', () => {
-  const plugin = async () => {};
+  const plugin = async (): Promise<void> => undefined;
   (plugin as any)[Symbol.for('skip-override')] = true;
   return { __esModule: true, default: plugin };
 });
@@ -230,7 +230,7 @@ describe('names in S3 routes', () => {
       const { nextContinuationToken } = JSON.parse(page.text);
       expect(nextContinuationToken).toBe(token);
       // As the UI encodes it, and as curl --data-urlencode does
-      const query = new URLSearchParams({ continuationToken: nextContinuationToken }).toString();
+      const query = String(new URLSearchParams({ continuationToken: nextContinuationToken }));
       for (const encoded of [query, `continuationToken=${encodeURIComponent(token)}`]) {
         const response = await call('GET', `/api/objects/bucket?maxKeys=2&${encoded}`);
         expect([token, response.status]).toEqual([token, 200]);

@@ -6,6 +6,7 @@ import {
   GetObjectTaggingCommand,
   HeadObjectCommand,
   ListObjectsV2Command,
+  PutObjectCommand,
   PutObjectTaggingCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
@@ -79,6 +80,7 @@ type Siblings = Sibling[];
 const PROGRESS_TTL_MS = 60_000;
 
 interface ActiveUpload {
+  bucket: string;
   /** Whether the request that stores the object has been sent */
   commitSent: () => boolean;
   cancel: () => void;
@@ -696,10 +698,35 @@ export default async (fastify: FastifyInstance): Promise<void> => {
 
   // Progress tracking for uploads
   // A Map, since a key may be any name, such as "constructor"
-  const uploadProgresses = new Map<string, UploadProgress>();
+  // By key, then by bucket. The bucket written last is last: that one answers when no bucket is named
+  const uploadProgresses = new Map<string, Map<string, UploadProgress>>();
+
+  const setProgress = (key: string, bucket: string, progress: UploadProgress) => {
+    const byBucket = uploadProgresses.get(key) ?? new Map<string, UploadProgress>();
+    byBucket.delete(bucket);
+    uploadProgresses.set(key, byBucket.set(bucket, progress));
+  };
+
+  /** The progress of an upload, with the bucket it is to. Without a bucket, of the upload that reported last */
+  const getProgress = (key: string, bucket?: string): [string, UploadProgress] | undefined => {
+    const byBucket = uploadProgresses.get(key);
+    if (bucket === undefined) return [...(byBucket ?? [])].pop();
+    const progress = byBucket?.get(bucket);
+    return progress && [bucket, progress];
+  };
+
+  /** Forgets this very report, unless a newer one has taken its place */
+  const forgetProgress = (key: string, bucket: string, progress: UploadProgress) => {
+    const byBucket = uploadProgresses.get(key);
+    if (byBucket?.get(bucket) !== progress) return;
+    byBucket.delete(bucket);
+    if (byBucket.size === 0) uploadProgresses.delete(key);
+  };
+
+  const bucketQuery = { querystring: { type: 'object', properties: { bucket: { type: 'string' } } } };
 
   /**
-   * GET /upload-progress/:encodedKey
+   * GET /upload-progress/:encodedKey[?bucket=name]
    * SSE endpoint for real-time upload progress updates
    *
    * AUTHENTICATION:
@@ -711,87 +738,134 @@ export default async (fastify: FastifyInstance): Promise<void> => {
    * - Tickets are scoped to specific encodedKey (cannot be reused for different uploads)
    * - EventSource cannot set custom headers, so authentication is via query parameter
    */
-  fastify.get<{ Params: { encodedKey: string } }>('/upload-progress/:encodedKey', (req, reply) => {
-    const { encodedKey } = req.params;
-    const key = base64Decode(encodedKey);
+  fastify.get<{ Params: { encodedKey: string }; Querystring: { bucket?: string } }>(
+    '/upload-progress/:encodedKey',
+    { schema: bucketQuery },
+    (req, reply) => {
+      const { encodedKey } = req.params;
+      const { bucket } = req.query;
+      const key = base64Decode(encodedKey);
 
-    setStreamCorsHeaders(reply);
+      setStreamCorsHeaders(reply);
 
-    // Set SSE headers
-    reply.raw.setHeader('Content-Type', 'text/event-stream');
-    reply.raw.setHeader('Cache-Control', 'no-cache');
-    reply.raw.setHeader('Connection', 'keep-alive');
+      // Set SSE headers
+      reply.raw.setHeader('Content-Type', 'text/event-stream');
+      reply.raw.setHeader('Cache-Control', 'no-cache');
+      reply.raw.setHeader('Connection', 'keep-alive');
 
-    const sendEvent = (data: any) => {
-      reply.raw.write(`data: ${JSON.stringify(data)}\n\n`);
-    };
+      const sendEvent = (data: any) => {
+        reply.raw.write(`data: ${JSON.stringify(data)}\n\n`);
+      };
 
-    let waited = 0;
-    let seen = false;
+      let waited = 0;
+      let seen = false;
 
-    // Every stream ends: with the upload's outcome, or as unknown when there is none to report
-    const interval = setInterval(() => {
-      const progress = uploadProgresses.get(key);
-      if (progress) {
-        seen = true;
-        sendEvent({ loaded: progress.loaded, status: progress.status });
-        if (progress.status === 'uploading') return;
-        req.log.info({ key: encodedKey, status: progress.status }, 'Upload ended');
-        uploadProgresses.delete(key);
-      } else {
-        waited += 1000;
-        if (!seen && waited < PROGRESS_TTL_MS) return;
-        sendEvent({ loaded: 0, status: 'unknown' });
-      }
-      clearInterval(interval);
-      reply.raw.end();
-    }, 1000);
+      // Every stream ends: with the upload's outcome, or as unknown when there is none to report
+      const interval = setInterval(() => {
+        const found = getProgress(key, bucket);
+        if (found) {
+          const [foundBucket, progress] = found;
+          seen = true;
+          sendEvent({ loaded: progress.loaded, status: progress.status });
+          if (progress.status === 'uploading') return;
+          req.log.info({ key: encodedKey, status: progress.status }, 'Upload ended');
+          forgetProgress(key, foundBucket, progress);
+        } else {
+          waited += 1000;
+          if (!seen && waited < PROGRESS_TTL_MS) return;
+          sendEvent({ loaded: 0, status: 'unknown' });
+        }
+        clearInterval(interval);
+        reply.raw.end();
+      }, 1000);
 
-    // Handle client disconnect
-    reply.raw.on('close', () => clearInterval(interval));
-  });
+      // Handle client disconnect
+      reply.raw.on('close', () => clearInterval(interval));
+    },
+  );
 
   // Keeps an upload's outcome for a while, then forgets it whether or not anyone asked
-  const finishProgress = (key: string, status: 'completed' | 'failed' | 'unknown') => {
+  const finishProgress = (key: string, bucket: string, status: 'completed' | 'failed' | 'unknown') => {
     const outcome: UploadProgress = { loaded: 0, status };
-    uploadProgresses.set(key, outcome);
-    setTimeout(() => {
-      if (uploadProgresses.get(key) === outcome) uploadProgresses.delete(key);
-    }, PROGRESS_TTL_MS).unref();
+    setProgress(key, bucket, outcome);
+    setTimeout(() => forgetProgress(key, bucket, outcome), PROGRESS_TTL_MS).unref();
   };
 
   // Abort an ongoing upload, and answer once it is known what became of it
-  fastify.get<{ Params: { encodedKey: string } }>('/abort-upload/:encodedKey', async (req, reply) => {
-    const uploads = [...(activeUploads.get(base64Decode(req.params.encodedKey)) ?? [])];
-    if (uploads.length === 0) {
-      return reply.send({ message: 'No upload to abort' });
-    }
+  fastify.get<{ Params: { encodedKey: string }; Querystring: { bucket?: string } }>(
+    '/abort-upload/:encodedKey',
+    { schema: bucketQuery },
+    async (req, reply) => {
+      const { bucket } = req.query;
+      const uploads = [...(activeUploads.get(base64Decode(req.params.encodedKey)) ?? [])].filter(
+        (upload) => bucket === undefined || upload.bucket === bucket,
+      );
+      if (uploads.length === 0) {
+        return reply.send({ message: 'No upload to abort' });
+      }
 
-    uploads.forEach((upload) => upload.cancel());
-    // A storing request can hang for as long as the client's retries last
-    const outcomes = await Promise.all(
-      uploads.map((upload) => {
-        let timer: NodeJS.Timeout | undefined;
-        const tooLong = new Promise<UploadOutcome>((resolve) => {
-          // Cancelled before its storing request was sent, an upload can no longer send it
-          timer = setTimeout(() => resolve(upload.commitSent() ? 'unknown' : 'not stored'), ABORT_WAIT_MS);
+      uploads.forEach((upload) => upload.cancel());
+      // A storing request can hang for as long as the client's retries last
+      const outcomes = await Promise.all(
+        uploads.map((upload) => {
+          let timer: NodeJS.Timeout | undefined;
+          const tooLong = new Promise<UploadOutcome>((resolve) => {
+            // Cancelled before its storing request was sent, an upload can no longer send it
+            timer = setTimeout(() => resolve(upload.commitSent() ? 'unknown' : 'not stored'), ABORT_WAIT_MS);
+          });
+          return Promise.race([upload.outcome, tooLong]).finally(() => clearTimeout(timer));
+        }),
+      );
+      if (outcomes.includes('stored')) {
+        return reply.code(HttpStatus.CONFLICT).send({
+          error: 'UploadCompleted',
+          message: 'Too late to abort: the object has been stored',
         });
-        return Promise.race([upload.outcome, tooLong]).finally(() => clearTimeout(timer));
-      }),
-    );
-    if (outcomes.includes('stored')) {
-      return reply.code(HttpStatus.CONFLICT).send({
-        error: 'UploadCompleted',
-        message: 'Too late to abort: the object has been stored',
-      });
+      }
+      if (outcomes.includes('unknown')) {
+        return reply.code(HttpStatus.BAD_GATEWAY).send({
+          error: 'UploadOutcomeUnknown',
+          message: 'The storage has not confirmed either way: the object may or may not be stored',
+        });
+      }
+      return reply.send({ message: 'Upload aborted' });
+    },
+  );
+
+  // Create an empty folder, which S3 only knows through a marker object in it. Nothing that exists
+  // is replaced: a folder with any object in it is reported as existing
+  fastify.post<{ Params: ObjectParams }>('/folder/:bucketName/:encodedKey', async (req, reply) => {
+    logAccess(req);
+    const { bucketName, encodedKey } = req.params;
+    const { s3Client } = getS3Config();
+    const prefix = `${base64Decode(encodedKey).replace(/\/+$/, '')}/`;
+    const exists = () =>
+      reply.code(HttpStatus.CONFLICT).send({ error: 'FolderExists', message: 'This folder already exists' });
+    const marker = { Bucket: bucketName, Key: `${prefix}.s3keep`, Body: '', ContentLength: 0 };
+
+    try {
+      const found = await s3Client.send(new ListObjectsV2Command({ Bucket: bucketName, Prefix: prefix, MaxKeys: 1 }));
+      if (found.KeyCount || found.Contents?.length) return exists();
+
+      try {
+        // Only one of two requests at the same time stores it
+        await s3Client.send(new PutObjectCommand({ ...marker, IfNoneMatch: '*' }));
+      } catch (error: any) {
+        // Not every S3 service has conditional writes: the check above is all there is then
+        if (error.name !== 'NotImplemented' && error.$metadata?.httpStatusCode !== 501) throw error;
+        await s3Client.send(new PutObjectCommand(marker));
+      }
+      return reply.send({ message: 'Folder created' });
+    } catch (error: any) {
+      const status = error.$metadata?.httpStatusCode;
+      // ConditionalRequestConflict: another request for the same key is being stored
+      if (status === 412 || error.name === 'ConditionalRequestConflict') return exists();
+      if (isNameTooLong(error, marker.Key)) {
+        return reply.code(HttpStatus.BAD_REQUEST).send({ error: 'KeyTooLong', message: LONG_NAME_MESSAGE });
+      }
+      await handleS3Error(error, reply, req.log);
+      return reply;
     }
-    if (outcomes.includes('unknown')) {
-      return reply.code(HttpStatus.BAD_GATEWAY).send({
-        error: 'UploadOutcomeUnknown',
-        message: 'The storage has not confirmed either way: the object may or may not be stored',
-      });
-    }
-    return reply.send({ message: 'Upload aborted' });
   });
 
   // Upload an object to a bucket
@@ -807,6 +881,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     let receiving = false;
     let settle: (outcome: UploadOutcome) => void = () => undefined;
     const active: ActiveUpload = {
+      bucket: bucketName,
       cancel: () => {
         cancellation.abort();
         // With no file yet there is nothing that could still be stored
@@ -857,7 +932,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       cancellation.signal.addEventListener('abort', endFile);
       if (cancellation.signal.aborted) endFile();
 
-      uploadProgresses.set(key, { loaded: 0, status: 'uploading' });
+      setProgress(key, bucketName, { loaded: 0, status: 'uploading' });
 
       const target = {
         Bucket: bucketName,
@@ -880,7 +955,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         const throttledProgress = (loaded: number) => {
           // Only update progress every 1MB
           if (loaded - lastReported >= PROGRESS_THRESHOLD) {
-            uploadProgresses.set(key, { loaded, status: 'uploading' });
+            setProgress(key, bucketName, { loaded, status: 'uploading' });
             lastReported = loaded;
           }
         };
@@ -888,7 +963,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         // Use uploadWithCleanup to ensure event listeners are removed
         await uploadWithCleanup(upload, throttledProgress);
         settle('stored');
-        finishProgress(key, 'completed');
+        finishProgress(key, bucketName, 'completed');
         // Only the first file of a request is stored. Any further one has to be read, or a client
         // that is still sending it never sees the answer
         discardBody(req.raw);
@@ -897,7 +972,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         req.log.error({ error: sanitizeErrorForLogging(e) }, 'Upload failed');
         const outcome = outcomeOfFailure(e);
         settle(outcome);
-        finishProgress(key, outcome === 'unknown' ? 'unknown' : 'failed');
+        finishProgress(key, bucketName, outcome === 'unknown' ? 'unknown' : 'failed');
         discardBody(req.raw);
         if (data.file.truncated) {
           await reply.code(HttpStatus.PAYLOAD_TOO_LARGE).send({

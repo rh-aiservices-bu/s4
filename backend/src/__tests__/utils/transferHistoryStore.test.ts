@@ -56,9 +56,9 @@ let storePath: string;
 function loadStore(): StoreModule {
   let loaded: StoreModule | undefined;
   jest.isolateModules(() => {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     loaded = require('../../utils/transferHistoryStore') as StoreModule;
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     isolatedFs = require('fs/promises') as FsWriteMocks;
   });
   return loaded!;
@@ -316,7 +316,14 @@ describe('transferHistoryStore', () => {
     const createdAt = new Date(Date.now() - 60_000).toISOString();
     const startedAt = new Date(Date.now() - 59_000).toISOString();
     const completedAt = new Date(Date.now() - 58_000).toISOString();
-    const progress = { totalFiles: 3, completedFiles: 3, failedFiles: 0, totalBytes: 30, loadedBytes: 30, percentage: 100 };
+    const progress = {
+      totalFiles: 3,
+      completedFiles: 3,
+      failedFiles: 0,
+      totalBytes: 30,
+      loadedBytes: 30,
+      percentage: 100,
+    };
     fsSync.writeFileSync(
       storePath,
       JSON.stringify({
@@ -328,7 +335,15 @@ describe('transferHistoryStore', () => {
             progress: { ...progress, completedFiles: 0, loadedBytes: 0, percentage: 0 },
             createdAt,
           },
-          { id: 'transfer-terminal', type: 'huggingface', status: 'completed', progress, createdAt, startedAt, completedAt },
+          {
+            id: 'transfer-terminal',
+            type: 'huggingface',
+            status: 'completed',
+            progress,
+            createdAt,
+            startedAt,
+            completedAt,
+          },
         ],
       }),
       'utf-8',

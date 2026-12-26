@@ -62,6 +62,8 @@
     "titleWithSummary": "Progresso del trasferimento file: {{summary}}",
     "fileCount": "{{completed}} / {{total}} file",
     "failedCount": "{{count}} non riusciti",
+    "totalFiles_one": "{{count}} file in totale",
+    "totalFiles_other": "{{count}} file in totale",
     "status": {
       "error": "Errore",
       "complete": "Completato",
@@ -138,6 +140,7 @@
     "totalSize": "Dimensione totale: {{size}}"
   },
   "errors": {
+    "unknown": "Errore sconosciuto",
     "noDestination": "Seleziona una destinazione",
     "sameLocation": "Origine e destinazione non possono essere uguali",
     "transferFailed": "Trasferimento non riuscito",

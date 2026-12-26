@@ -62,6 +62,8 @@
     "titleWithSummary": "ファイル転送の進捗: {{summary}}",
     "fileCount": "{{completed}} / {{total}} ファイル",
     "failedCount": "{{count}} 件失敗",
+    "totalFiles_one": "合計 {{count}} ファイル",
+    "totalFiles_other": "合計 {{count}} ファイル",
     "status": {
       "error": "エラー",
       "complete": "完了",
@@ -138,6 +140,7 @@
     "totalSize": "合計サイズ: {{size}}"
   },
   "errors": {
+    "unknown": "不明なエラー",
     "noDestination": "保存先を選択してください",
     "sameLocation": "転送元と保存先を同じにすることはできません",
     "transferFailed": "転送に失敗しました",

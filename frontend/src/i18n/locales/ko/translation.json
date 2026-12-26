@@ -129,5 +129,21 @@
   "auth": {
     "logOut": "로그아웃",
     "logIn": "로그인"
+  },
+  "appFrame": {
+    "read": "읽음",
+    "mainNavigation": "주 탐색",
+    "loggedOut": "로그아웃됨",
+    "loggedOutMessage": "로그아웃되었습니다.",
+    "noStorage": "사용할 수 있는 스토리지가 없습니다",
+    "noStorageMessage": "시작하려면 버킷을 만드세요",
+    "notifications": "알림",
+    "unread": "개 읽지 않음",
+    "closeNotifications": "알림 닫기",
+    "notificationActions": "알림 {{number}} 작업",
+    "help": "도움말",
+    "masthead": "페이지 머리글",
+    "alertLabel": "{{variant}} 알림:",
+    "closeAlert": "알림 닫기: {{title}}"
   }
 }

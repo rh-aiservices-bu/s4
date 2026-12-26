@@ -40,6 +40,8 @@
     "deepSearchActive": "深度搜索进行中... 已扫描 {{count}} 个额外页面...",
     "cancel": "取消",
     "outdated": {
+      "manualMessage": "由于搜索限制，无法重新加载。{{seconds}} 秒后可重新加载，但只显示第一页。",
+      "reload": "重新加载",
       "title": "此列表可能不是最新的",
       "message": "由于搜索次数限制，无法重新加载。{{seconds}} 秒后将自动重新加载。"
     },
@@ -105,6 +107,7 @@
       "title": "上传文件",
       "dragDropText": "拖放文件或上传一个文件",
       "browseFiles": "浏览",
+      "clear": "清除",
       "uploading": "上传中...",
       "progress": {
         "toBackend": "上传到服务器进度"
@@ -131,6 +134,7 @@
     },
     "status": {
       "queued": "排队中",
+      "transferring": "传输中",
       "uploading": "上传中",
       "completed": "已完成",
       "failed": "失败"
@@ -144,6 +148,7 @@
     "success": "文件夹已创建",
     "successMessage": "文件夹 \"{{folderName}}\" 已成功创建。",
     "failed": "文件夹创建失败",
+    "exists": "“{{folderName}}”已存在。",
     "problems": {
       "relative": "\".\" 和 \"..\" 不能用作文件夹名称。",
       "emptyPart": "文件夹名称不能为空：请删除多余的 \"/\"。",
@@ -278,8 +283,31 @@
   },
   "notes": {
     "fileViewerLimit": "文件查看器仅对小于 1MB 的文件和受支持的类型启用。",
-    "lastItemDeletesFolder": "删除文件夹中的最后一个项目将删除该文件夹。",
+    "lastItemDeletesFolder": "在 S3 上，使用“创建文件夹”创建的文件夹在删除其最后一个文件后仍会保留。其他文件夹会随之消失。",
     "largeDownloadWarning": "大文件的下载可能会失败。"
+  },
+  "aria": {
+    "link": "链接",
+    "breadcrumb": "面包屑导航",
+    "selectFile": "选择文件 {{name}}",
+    "selectFolder": "选择文件夹 {{name}}",
+    "selectAllRows": "选择所有行",
+    "folder": "文件夹",
+    "deleteFolder": "删除文件夹 {{name}}",
+    "viewFile": "查看文件 {{name}}",
+    "downloadFile": "下载文件 {{name}}",
+    "viewDetails": "查看 {{name}} 的详细信息",
+    "deleteFile": "删除文件 {{name}}",
+    "loadingLocations": "正在加载存储位置",
+    "searchMode": "搜索模式",
+    "filesPerPage": "每页文件数",
+    "loadingFiles": "正在加载文件",
+    "select": "选择",
+    "actions": "操作",
+    "filesList": "文件列表",
+    "typeToConfirm": "输入名称以确认删除",
+    "currentUploads": "当前上传",
+    "removeFromList": "从列表中移除"
   },
   "accessibility": {
     "loadingFilePreview": "正在加载文件预览",
@@ -362,7 +390,6 @@
     },
     "connectionError": {
       "title": "连接错误",
-      "message": "无法建立导入进度连接",
       "lost": "与导入进度流的连接已断开。请检查传输队列了解状态。"
     },
     "filesDeleted": {

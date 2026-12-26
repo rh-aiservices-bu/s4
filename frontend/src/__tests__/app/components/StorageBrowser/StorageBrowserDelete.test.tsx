@@ -3,7 +3,7 @@
  * server deletes everything under the former and one object for the latter.
  */
 import React from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import StorageBrowser from '@app/components/StorageBrowser/StorageBrowser';
@@ -150,6 +150,34 @@ describe('StorageBrowser deletion', () => {
     await confirmDeletion('config.json', 'Delete link');
 
     expect(service.deleteFile.mock.calls).toEqual([['bucket1', 'config.json']]);
+  });
+
+  it('keeps the words of an open dialog when the list is read again without the link', async () => {
+    service.listFiles.mockResolvedValue({
+      files: [{ name: 'config.json', path: 'config.json', type: 'symlink' }],
+      nextContinuationToken: null,
+      isTruncated: false,
+    });
+    render(
+      <MemoryRouter initialEntries={['/browse/bucket1']}>
+        <Routes>
+          <Route path="/browse/:locationId?/:path?" element={<StorageBrowser />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await screen.findAllByRole('button', { name: 'Delete file config.json' });
+    await press('Delete file config.json');
+
+    // A page of files chosen behind the dialog reads the list again, which no longer has the link
+    service.listFiles.mockResolvedValue({ files: [], nextContinuationToken: null, isTruncated: false });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Files per page', hidden: true }), {
+      target: { value: '50' },
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Delete file config.json', hidden: true })).not.toBeInTheDocument(),
+    );
+
+    expect(within(screen.getByRole('dialog')).getByText('Delete link?')).toBeInTheDocument();
   });
 
   it('sends each selected name as it is listed', async () => {

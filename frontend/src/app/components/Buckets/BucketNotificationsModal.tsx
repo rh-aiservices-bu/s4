@@ -3,19 +3,19 @@ import { useTranslation } from 'react-i18next';
 import apiClient from '@app/utils/apiClient';
 import { notifyError, notifySuccess } from '@app/utils/notifications';
 import {
-  Alert,
   AlertActionLink,
   Button,
   Content,
   EmptyState,
   EmptyStateBody,
   ExpandableSection,
-  Modal,
   ModalBody,
   ModalFooter,
   ModalHeader,
   Skeleton,
 } from '@patternfly/react-core';
+import { Alert } from '@app/components/Alert/Alert';
+import { Modal } from '@app/components/Modal/Modal';
 import { BellIcon } from '@patternfly/react-icons';
 import NotificationRuleForm from './NotificationRuleForm';
 import NotificationRulesTable from './NotificationRulesTable';

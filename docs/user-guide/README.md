@@ -89,7 +89,7 @@ S4 supports multiple upload methods:
 2. Drop them anywhere in the file listing area
 3. Uploads begin automatically
 
-Cancelling, removing a file or closing the multiple upload dialog stops the upload, but a file whose bytes have all been sent may still be stored: the page then says so and reloads the list. Changing folder stops the multiple upload queue, and leaving the page stops all uploads.
+Cancelling, removing a file or closing the multiple upload dialog stops the upload, but a file whose bytes have all been sent may still be stored: the page then says so and reloads the list. Changing folder stops the multiple upload queue, and leaving the page stops all uploads. A single upload goes on when you change folder, to the folder it was started in; the browser's Back button closes its dialog, which shows the upload again when opened. Back also closes the "Copy to" dialog, unless the copy has been started.
 
 > **Note**: Maximum file size is configurable (default: 20GB). Contact your administrator if you need to upload larger files.
 
@@ -117,6 +117,10 @@ Cancelling, removing a file or closing the multiple upload dialog stops the uplo
    - names that are too long (in the built-in S3 storage the whole path is limited to about 245 characters, and
      spaces, most punctuation and non-Latin letters count several times)
 3. Click **Create** to create the folder
+
+On S3, the new folder holds an empty object named `.s3keep`, which keeps it in place while it has no files. The
+page does not show it, but other S3 clients and the API do. A `.s3keep` file with content is shown like any other
+file.
 
 ### Deleting Files and Folders
 
@@ -452,6 +456,9 @@ S4 can import models directly from HuggingFace Hub.
    `*.safetensors, *.json` (root files only) or `**/*.safetensors` (any depth)
 6. **Exclude patterns (optional)**: comma-separated globs dropped from the download,
    e.g. `*.bin, *.pth`; exclude patterns win over include patterns
+
+Closing the dialog does not stop the import. Open it again to see the progress or to cancel; the end of the import
+is reported either way, and the Transfers view lists it.
 
 > **Note**: When patterns are used, the import notification reports how many of the model's files were selected; the Transfers view shows the same counts per job.
 

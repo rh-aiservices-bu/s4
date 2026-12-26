@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import apiClient, { clearAuthToken, getAuthToken, setAuthToken } from '@app/utils/apiClient';
 import Emitter from '@app/utils/emitter';
 import { notifySuccess } from '@app/utils/notifications';
+import i18n from 'i18next';
 
 /**
  * Authentication mode types
@@ -152,7 +153,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(null);
     setError(null);
 
-    notifySuccess('Logged Out', 'You have been logged out successfully.');
+    notifySuccess(i18n.t('appFrame.loggedOut'), i18n.t('appFrame.loggedOutMessage'));
   }, []);
 
   // Check auth status on mount

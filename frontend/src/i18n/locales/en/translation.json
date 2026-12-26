@@ -129,5 +129,21 @@
   "auth": {
     "logOut": "Log out",
     "logIn": "Log in"
+  },
+  "appFrame": {
+    "read": "read",
+    "mainNavigation": "Global",
+    "loggedOut": "Logged Out",
+    "loggedOutMessage": "You have been logged out successfully.",
+    "noStorage": "No storage available",
+    "noStorageMessage": "Please create a bucket to get started",
+    "notifications": "Notifications",
+    "unread": "unread",
+    "closeNotifications": "Close notifications",
+    "notificationActions": "Actions for notification {{number}}",
+    "help": "Help",
+    "masthead": "page masthead",
+    "alertLabel": "{{variant}} alert:",
+    "closeAlert": "Close alert: {{title}}"
   }
 }

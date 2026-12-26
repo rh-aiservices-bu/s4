@@ -129,5 +129,21 @@
   "auth": {
     "logOut": "ログアウト",
     "logIn": "ログイン"
+  },
+  "appFrame": {
+    "read": "既読",
+    "mainNavigation": "メインナビゲーション",
+    "loggedOut": "ログアウトしました",
+    "loggedOutMessage": "正常にログアウトしました。",
+    "noStorage": "利用できるストレージがありません",
+    "noStorageMessage": "開始するにはバケットを作成してください",
+    "notifications": "通知",
+    "unread": "件の未読",
+    "closeNotifications": "通知を閉じる",
+    "notificationActions": "通知 {{number}} の操作",
+    "help": "ヘルプ",
+    "masthead": "ページヘッダー",
+    "alertLabel": "{{variant}}アラート:",
+    "closeAlert": "アラートを閉じる: {{title}}"
   }
 }

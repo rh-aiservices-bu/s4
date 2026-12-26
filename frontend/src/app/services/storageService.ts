@@ -227,6 +227,12 @@ function assertUploaded(confirmed: boolean): void {
   }
 }
 
+/** The empty object that keeps an empty S3 folder in place */
+const FOLDER_MARKER = '.s3keep';
+
+const isFolderMarker = (object: { Key: string; Size?: number }) =>
+  object.Size === 0 && object.Key.split('/').pop() === FOLDER_MARKER;
+
 /**
  * Unified Storage Service
  *
@@ -402,7 +408,11 @@ class StorageService {
         // Normalize both objects (files) and prefixes (folders)
         // A folder's marker object (key "name/") is listed inside the folder. It is the folder itself:
         // shown as a subfolder, its delete button would delete the folder the user is in
-        const objects = response.data.objects?.filter((o: S3Object) => !(path.endsWith('/') && o.Key === path));
+        // The empty ".s3keep" that keeps an empty folder in place is not shown either. One with content is a
+        // file like any other
+        const objects = response.data.objects?.filter(
+          (o: S3Object) => !(path.endsWith('/') && o.Key === path) && !isFolderMarker(o),
+        );
         const objectFiles = objects?.map(this.normalizeS3Object) || [];
         const prefixDirs = response.data.prefixes?.map(this.normalizeS3Prefix) || [];
 
@@ -516,21 +526,17 @@ class StorageService {
 
     try {
       if (location.type === 's3') {
-        // S3 folders are virtual - create a .s3keep marker file
-        // This approach works reliably across all S3-compatible systems
-        const formData = new FormData();
-        const emptyFile = new File([''], '.s3keep');
-        formData.append('file', emptyFile);
-        const encodedKey = base64Encode(`${path}/.s3keep`);
-        const response = await apiClient.post(`/objects/upload/${locationId}/${encodedKey}`, formData, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-        });
+        // S3 folders are virtual: the server creates a marker object in it, and refuses when the
+        // folder exists
+        const response = await apiClient.post(`/objects/folder/${locationId}/${base64Encode(path)}`);
         assertUploaded(typeof response.data?.message === 'string');
       } else {
         // The server creates one level at a time: it refuses a folder whose parent is missing
         const parts = path.split('/').filter(Boolean);
         for (let depth = 1; depth <= parts.length; depth++) {
-          await apiClient.post(`/local/directories/${locationId}/${base64Encode(parts.slice(0, depth).join('/'))}`);
+          const url = `/local/directories/${locationId}/${base64Encode(parts.slice(0, depth).join('/'))}`;
+          // The parents exist: only the folder itself must be new
+          await apiClient.post(depth === parts.length ? `${url}?exclusive=true` : url);
         }
       }
     } catch (error) {

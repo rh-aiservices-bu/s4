@@ -40,6 +40,8 @@
     "deepSearchActive": "Deep search active... scanned {{count}} additional page(s)...",
     "cancel": "Cancel",
     "outdated": {
+      "manualMessage": "It could not be loaded again because of the search limit. Reloading, possible in {{seconds}} seconds, shows the first page only.",
+      "reload": "Reload",
       "title": "This list may be out of date",
       "message": "It could not be loaded again because of the search limit. That happens by itself in {{seconds}} seconds."
     },
@@ -105,6 +107,7 @@
       "title": "Upload file",
       "dragDropText": "Drag and drop a file or upload one",
       "browseFiles": "Browse",
+      "clear": "Clear",
       "uploading": "Uploading...",
       "progress": {
         "toBackend": "Upload to backend progress"
@@ -131,6 +134,7 @@
     },
     "status": {
       "queued": "queued",
+      "transferring": "transferring",
       "uploading": "uploading",
       "completed": "completed",
       "failed": "failed"
@@ -144,6 +148,7 @@
     "success": "Folder created",
     "successMessage": "Folder \"{{folderName}}\" has been successfully created.",
     "failed": "Folder Creation Failed",
+    "exists": "\"{{folderName}}\" already exists.",
     "problems": {
       "relative": "\".\" and \"..\" cannot be used as folder names.",
       "emptyPart": "A folder name cannot be empty: remove the extra \"/\".",
@@ -278,8 +283,31 @@
   },
   "notes": {
     "fileViewerLimit": "File viewer is only enabled for files smaller than 1MB and supported types.",
-    "lastItemDeletesFolder": "Deleting the last item in a folder will delete the folder.",
+    "lastItemDeletesFolder": "On S3, a folder made with \"Create Folder\" stays when its last file is deleted. Other folders disappear with it.",
     "largeDownloadWarning": "Download of large files may fail."
+  },
+  "aria": {
+    "link": "Link",
+    "breadcrumb": "Breadcrumb",
+    "selectFile": "Select file {{name}}",
+    "selectFolder": "Select folder {{name}}",
+    "selectAllRows": "Select all rows",
+    "folder": "Folder",
+    "deleteFolder": "Delete folder {{name}}",
+    "viewFile": "View file {{name}}",
+    "downloadFile": "Download file {{name}}",
+    "viewDetails": "View details for {{name}}",
+    "deleteFile": "Delete file {{name}}",
+    "loadingLocations": "Loading storage locations",
+    "searchMode": "Search mode",
+    "filesPerPage": "Files per page",
+    "loadingFiles": "Loading files",
+    "select": "Select",
+    "actions": "Actions",
+    "filesList": "Files list",
+    "typeToConfirm": "Type the name to confirm deletion",
+    "currentUploads": "Current uploads",
+    "removeFromList": "Remove from list"
   },
   "accessibility": {
     "loadingFilePreview": "Loading file preview",
@@ -362,7 +390,6 @@
     },
     "connectionError": {
       "title": "Connection error",
-      "message": "Failed to establish import progress connection",
       "lost": "Lost connection to import progress stream. Please check the transfer queue for status."
     },
     "filesDeleted": {

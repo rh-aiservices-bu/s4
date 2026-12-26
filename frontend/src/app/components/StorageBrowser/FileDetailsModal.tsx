@@ -1,7 +1,6 @@
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Alert,
   Button,
   DescriptionList,
   DescriptionListDescription,
@@ -11,7 +10,6 @@ import {
   FlexItem,
   Form,
   FormGroup,
-  Modal,
   ModalBody,
   ModalFooter,
   ModalHeader,
@@ -22,6 +20,8 @@ import {
   Tabs,
   TextInput,
 } from '@patternfly/react-core';
+import { Alert } from '@app/components/Alert/Alert';
+import { Modal } from '@app/components/Modal/Modal';
 import { PlusCircleIcon, TimesIcon } from '@patternfly/react-icons';
 import apiClient from '@app/utils/apiClient';
 import { base64Encode } from '@app/utils/encoding';
@@ -386,6 +386,7 @@ const FileDetails: React.FC<FileDetailsModalProps> = ({ isOpen, onClose, bucketN
             onClick={handleSaveTags}
             isDisabled={!hasTagChanges || isSavingTags}
             isLoading={isSavingTags}
+            spinnerAriaValueText={t('translation:common.actions.loading')}
           >
             {isSavingTags ? t('fileDetails.tags.saving') : t('fileDetails.tags.saveTags')}
           </Button>

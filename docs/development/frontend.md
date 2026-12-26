@@ -93,11 +93,16 @@ ALL PatternFly classes MUST use `pf-v6-` prefix:
 Import from `@patternfly/react-core` v6:
 
 ```typescript
-import { Button, Card, Modal, Page, PageSection, Toolbar, ToolbarContent, ToolbarItem } from '@patternfly/react-core';
+import { Button, Card, Page, PageSection, Toolbar, ToolbarContent, ToolbarItem } from '@patternfly/react-core';
 
 import { Table, Thead, Tbody, Tr, Th, Td } from '@patternfly/react-table';
 import { TrashIcon, UploadIcon } from '@patternfly/react-icons';
 ```
+
+PatternFly names some of its own controls in English only, so give them translated names:
+
+- import `Modal` from `@app/components/Modal/Modal`, not from PatternFly (the name of its "X" button)
+- render a `Checkbox` with an `aria-label` for row selection, not the `select` property of a table cell
 
 ### Design Tokens
 

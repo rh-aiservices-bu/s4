@@ -1,5 +1,4 @@
 import {
-  Alert,
   Button,
   Card,
   CardBody,
@@ -7,12 +6,13 @@ import {
   Flex,
   FlexItem,
   Label,
-  Modal,
   ModalBody,
   ModalFooter,
   ModalHeader,
   Progress,
 } from '@patternfly/react-core';
+import { Alert } from '@app/components/Alert/Alert';
+import { Modal } from '@app/components/Modal/Modal';
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 import { storageService } from '@app/services/storageService';
@@ -78,44 +78,65 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
   const [jobStatus, setJobStatus] = React.useState<'active' | 'completed' | 'failed' | 'cancelled'>('active');
   const [showCancelConfirmation, setShowCancelConfirmation] = React.useState(false);
 
+  // Read when the stream needs them: a new function from the parent must not open another stream
+  const onCloseRef = React.useRef(onClose);
+  onCloseRef.current = onClose;
+  const tRef = React.useRef(t);
+  tRef.current = t;
+
   // Calculate selection summary with expanded file count
   // Uses React.useMemo to recalculate when transfers update (reactive to SSE events)
   const selectionSummary = React.useMemo(() => {
     const folderCount = originalItems.filter((item) => item.type === 'directory').length;
     const fileCount = originalItems.filter((item) => item.type === 'file').length;
 
-    let summary = '';
+    const selected: string[] = [];
     if (folderCount > 0) {
-      summary += `${folderCount} folder${folderCount !== 1 ? 's' : ''}`;
+      selected.push(t('storage-browser:selection.folders', { count: folderCount }));
     }
     if (fileCount > 0) {
-      if (folderCount > 0) summary += ', ';
-      summary += `${fileCount} file${fileCount !== 1 ? 's' : ''}`;
+      selected.push(t('storage-browser:selection.files', { count: fileCount }));
     }
+    const parts = selected.length > 0 ? [selected.join(', ')] : [];
 
     // Add expanded total file count if available and different from selection
     // transfers.size represents the expanded count (all files from folders + individual files)
     const expandedCount = transfers.size;
     if (expandedCount > 0 && (folderCount > 0 || expandedCount !== fileCount)) {
-      summary += ` → ${expandedCount} total files`;
+      parts.push(t('progress.totalFiles', { count: expandedCount }));
     }
 
-    return summary;
-  }, [originalItems, transfers.size]);
+    return parts.join(' → ');
+  }, [originalItems, transfers.size, t]);
 
   React.useEffect(() => {
     if (!jobId) return;
 
     // Use one-time ticket for SSE authentication (secure, prevents URL logging)
     let eventSource: EventSource | null = null;
+    let isLeft = false;
+    let autoClose: number | undefined;
+    const translate = (key: string, options?: Record<string, unknown>) => tRef.current(key, options ?? {});
 
     createAuthenticatedEventSource(jobId, 'transfer')
       .then((es) => {
+        // The dialog or the page may have gone while the ticket was asked for
+        if (isLeft) {
+          es.close();
+          return;
+        }
         eventSource = es;
 
         eventSource.onmessage = (event) => {
           try {
-            const data: JobProgressEvent = JSON.parse(event.data);
+            const data: JobProgressEvent & { error?: string } = JSON.parse(event.data);
+
+            // The server's answer for a job that it does not have
+            if (data.error && !data.files) {
+              eventSource?.close();
+              notifyError(translate('progress.notifications.connectionError.title'), data.error);
+              return;
+            }
 
             // Update all files from the job update
             setTransfers((prev) => {
@@ -140,21 +161,19 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
               // Emit notification for job completion
               if (data.status === 'completed') {
                 notifySuccess(
-                  t('progress.notifications.completed.title'),
-                  t('progress.notifications.completed.message', { count: data.progress.completedFiles }),
+                  translate('progress.notifications.completed.title'),
+                  translate('progress.notifications.completed.message', { count: data.progress.completedFiles }),
                 );
 
                 // Auto-close modal on successful completion (all files transferred, no failures)
                 // With links left out, it stays open to say so
                 if (data.progress.failedFiles === 0 && !skippedLinks) {
-                  setTimeout(() => {
-                    onClose();
-                  }, 2000);
+                  autoClose = window.setTimeout(() => onCloseRef.current(), 2000);
                 }
               } else if (data.status === 'failed') {
                 notifyError(
-                  t('progress.notifications.failed.title'),
-                  t('progress.notifications.failed.message', { count: data.progress.failedFiles }),
+                  translate('progress.notifications.failed.title'),
+                  translate('progress.notifications.failed.message', { count: data.progress.failedFiles }),
                 );
               }
             }
@@ -169,8 +188,8 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
           console.error('[TransferProgress] EventSource URL:', eventSource?.url);
 
           notifyError(
-            t('progress.notifications.connectionError.title'),
-            t('progress.notifications.connectionError.message'),
+            translate('progress.notifications.connectionError.title'),
+            translate('progress.notifications.connectionError.message'),
           );
           eventSource?.close();
         };
@@ -180,14 +199,20 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
         };
       })
       .catch((error) => {
+        if (isLeft) return;
         console.error('[TransferProgress] Failed to create SSE connection:', error);
-        notifyError('Connection error', error.message || 'Failed to establish transfer progress connection');
+        notifyError(
+          translate('progress.notifications.connectionError.title'),
+          translate('progress.notifications.connectionError.message'),
+        );
       });
 
     return () => {
+      isLeft = true;
+      window.clearTimeout(autoClose);
       eventSource?.close();
     };
-  }, [jobId, onClose, t, skippedLinks]);
+  }, [jobId, skippedLinks]);
 
   const handleCancelClick = () => {
     setShowCancelConfirmation(true);
@@ -202,7 +227,10 @@ export const TransferProgress: React.FC<TransferProgressProps> = ({
         notifyInfo(t('progress.notifications.cancelled.title'), t('progress.notifications.cancelled.message'));
       } catch (error) {
         console.error('Failed to cancel transfer:', error);
-        notifyError(t('progress.notifications.cancelError'), error instanceof Error ? error.message : 'Unknown error');
+        notifyError(
+          t('progress.notifications.cancelError'),
+          error instanceof Error ? error.message : t('errors.unknown'),
+        );
       }
     }
     // Always close the modal

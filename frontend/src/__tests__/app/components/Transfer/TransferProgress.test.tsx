@@ -363,4 +363,59 @@ describe('TransferProgress', () => {
     expect(onClose).not.toHaveBeenCalled();
     jest.useRealTimers();
   });
+
+  describe('the progress stream', () => {
+    const state = (status: string) => ({
+      jobId: 'job-123',
+      status,
+      progress: { totalFiles: 1, completedFiles: 1, failedFiles: 0, percentage: 100 },
+      files: [],
+    });
+    const connected = () => waitFor(() => expect(mockEventSource?.onmessage).toBeTruthy());
+
+    it('is not opened again for a new onClose function', async () => {
+      const view = render(<TransferProgress isOpen jobId="job-123" sseUrl={null} onClose={() => undefined} />);
+      await connected();
+      view.rerender(<TransferProgress isOpen jobId="job-123" sseUrl={null} onClose={() => undefined} />);
+      expect(mockCreateAuthenticatedEventSource).toHaveBeenCalledTimes(1);
+    });
+
+    it('is closed when it arrives after the dialog has gone', async () => {
+      let arrive: (source: EventSource) => void = () => undefined;
+      mockCreateAuthenticatedEventSource.mockImplementationOnce(() => new Promise((resolve) => (arrive = resolve)));
+      const view = render(<TransferProgress isOpen jobId="job-123" sseUrl={null} onClose={jest.fn()} />);
+      view.unmount();
+      const late = { close: jest.fn() };
+      await act(async () => arrive(late as unknown as EventSource));
+      expect(late.close).toHaveBeenCalled();
+    });
+
+    it('does not close a later dialog after the dialog has gone', async () => {
+      const onClose = jest.fn();
+      const view = render(<TransferProgress isOpen jobId="job-123" sseUrl={null} onClose={onClose} />);
+      await connected();
+      jest.useFakeTimers();
+      act(() => mockEventSource.simulateMessage(state('completed')));
+      view.unmount();
+      jest.advanceTimersByTime(5000);
+      jest.useRealTimers();
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('counts the files of the job in the heading', async () => {
+      render(<TransferProgress isOpen jobId="job-123" sseUrl={null} onClose={jest.fn()} />);
+      await connected();
+      const files = ['a', 'b'].map((file) => ({ file, status: 'queued', loaded: 0, total: 1 }));
+      act(() => mockEventSource.simulateMessage({ ...state('active'), files }));
+      expect(screen.getByText('File Transfer Progress: 2 total files')).toBeInTheDocument();
+    });
+
+    it('is closed for a job that the server does not have', async () => {
+      render(<TransferProgress isOpen jobId="job-123" sseUrl={null} onClose={jest.fn()} />);
+      await connected();
+      act(() => mockEventSource.simulateMessage({ error: 'Job not found' }));
+      expect(mockEventSource.readyState).toBe(mockEventSource.CLOSED);
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+  });
 });
