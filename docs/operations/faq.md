@@ -178,7 +178,7 @@ Bucket and object metadata is kept in `user.*` extended attributes, which a plai
 
 ### How do I upgrade S4?
 
-Coming from 0.4.x or 0.5.0, read [Upgrading to native notifications](migration-notifications.md) first.
+Coming from 0.4.x or 0.5.0, read [Upgrading to 0.6](migration-0.6.md) first.
 
 **Container**:
 
@@ -192,7 +192,7 @@ podman run -d --name s4 ... quay.io/rh-aiservices-bu/s4:latest
 **Kubernetes**:
 
 ```bash
-kubectl set image deployment/s4 s4=quay.io/rh-aiservices-bu/s4:v1.1.0
+kubectl set image deployment/s4 s4=quay.io/rh-aiservices-bu/s4:0.6.0
 kubectl rollout status deployment/s4
 ```
 
@@ -522,11 +522,11 @@ make run
 
 ### What license is S4 released under?
 
-Apache 2.0 License
+S4 itself is under the [Apache 2.0 License](../../LICENSE.md). The container image also contains software from others, such as Ceph and the Red Hat base image, under [their own licenses](../../THIRD_PARTY_NOTICES.md).
 
 ### Can I use S4 commercially?
 
-Yes! Apache 2.0 allows commercial use.
+Yes! Apache 2.0 allows commercial use. For the container image, the [licenses of its other components](../../THIRD_PARTY_NOTICES.md#container-image) apply as well.
 
 ### Can I modify S4?
 
