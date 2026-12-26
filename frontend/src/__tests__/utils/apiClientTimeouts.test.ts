@@ -1,4 +1,5 @@
 /** A server that does not answer must not leave the page with a spinner for good */
+import { AxiosError } from 'axios';
 import apiClient from '@app/utils/apiClient';
 
 const timeoutOf = async (method: 'get' | 'post', url: string) => {
@@ -11,8 +12,20 @@ const timeoutOf = async (method: 'get' | 'post', url: string) => {
 };
 
 describe('time limits', () => {
-  it.each(['/auth/info', '/auth/me', '/buckets', '/local/locations'])('has one for %s', async (url) => {
-    expect(await timeoutOf('get', url)).toBe(20000);
+  it.each([
+    ['/auth/info', 20000],
+    ['/auth/me', 20000],
+    ['/buckets', 60000],
+    ['/local/locations', 60000],
+  ])('has one for %s', async (url, limit) => {
+    expect(await timeoutOf('get', url)).toBe(limit);
+  });
+
+  it('says in words that no answer came', async () => {
+    const failure = apiClient.get('/buckets', {
+      adapter: async (config) => Promise.reject(new AxiosError('timeout of 60000ms exceeded', 'ECONNABORTED', config)),
+    });
+    await expect(failure).rejects.toThrow('The server did not answer within 60 seconds.');
   });
 
   it.each([

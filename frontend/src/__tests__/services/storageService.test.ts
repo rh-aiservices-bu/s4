@@ -600,4 +600,40 @@ describe('StorageService', () => {
     await storageService.refreshLocations();
     expect(asked()).toBe(2);
   });
+
+  describe('an answer to a question asked before the cache was cleared', () => {
+    const buckets = (name: string) => ({ data: { buckets: [{ Name: name }] } });
+    let settle!: { resolve: (value: unknown) => void; reject: (reason: unknown) => void };
+
+    const ask = () => {
+      storageService.clearLocations();
+      mockedApiClient.get.mockReset();
+      let first = true;
+      mockedApiClient.get.mockImplementation((url: string) => {
+        if (url !== '/buckets') return Promise.resolve({ data: { locations: [] } });
+        if (!first) return Promise.resolve(buckets('new'));
+        first = false;
+        return new Promise((resolve, reject) => (settle = { resolve, reject }));
+      });
+      return storageService.getLocations();
+    };
+    const names = async () => (await storageService.getLocations()).locations.map((location) => location.name);
+
+    it('is not used, and does not replace the newer list', async () => {
+      const old = ask();
+      storageService.clearLocations();
+      expect(await names()).toEqual(['new']);
+      settle.resolve(buckets('old'));
+      expect((await old).locations.map((location) => location.name)).toEqual(['new']);
+      expect(await names()).toEqual(['new']);
+    });
+
+    it('is not remembered when it ran out of time', async () => {
+      const old = ask();
+      storageService.clearLocations();
+      settle.reject(Object.assign(new Error('timeout'), { code: 'ECONNABORTED' }));
+      expect((await old).s3Status.success).toBe(true);
+      expect(await names()).toEqual(['new']);
+    });
+  });
 });

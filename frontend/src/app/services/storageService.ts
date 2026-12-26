@@ -250,6 +250,8 @@ class StorageService {
   private localLocations: StorageLocation[] | null = null;
   // A request for the buckets that has just run out of time
   private bucketsTimeout: Promise<never> | null = null;
+  // Counts the clearings of the cache
+  private generation = 0;
 
   /**
    * Get all storage locations (S3 + local)
@@ -293,15 +295,24 @@ class StorageService {
     if (this.s3Locations) return this.s3Locations;
     // The page asks again right after the route has: it must not wait the whole time limit a second time
     if (this.bucketsTimeout) return this.bucketsTimeout;
-    const response = await apiClient.get(`/buckets`).catch((error) => {
-      if (error?.code === 'ECONNABORTED') {
+    const generation = this.generation;
+    let response;
+    try {
+      response = await apiClient.get(`/buckets`);
+    } catch (error) {
+      // An answer to a question asked before the cache was cleared says nothing about now: ask again
+      if (generation !== this.generation) return this.loadS3Locations();
+      if ((error as { code?: string }).code === 'ECONNABORTED') {
         const failed = Promise.reject(error);
         failed.catch(() => undefined);
         this.bucketsTimeout = failed;
-        window.setTimeout(() => (this.bucketsTimeout = null), 1000);
+        window.setTimeout(() => {
+          if (this.bucketsTimeout === failed) this.bucketsTimeout = null;
+        }, 1000);
       }
       throw error;
-    });
+    }
+    if (generation !== this.generation) return this.loadS3Locations();
     this.s3Locations = response.data.buckets.map((bucket: S3Bucket) => ({
       id: bucket.Name,
       name: bucket.Name,
@@ -314,7 +325,15 @@ class StorageService {
 
   private async loadLocalLocations(): Promise<StorageLocation[]> {
     if (this.localLocations) return this.localLocations;
-    const response = await apiClient.get(`/local/locations`);
+    const generation = this.generation;
+    let response;
+    try {
+      response = await apiClient.get(`/local/locations`);
+    } catch (error) {
+      if (generation !== this.generation) return this.loadLocalLocations();
+      throw error;
+    }
+    if (generation !== this.generation) return this.loadLocalLocations();
     this.localLocations = response.data.locations.map((loc: LocalStorageLocationResponse) => ({
       id: loc.id,
       name: loc.name,
@@ -327,6 +346,7 @@ class StorageService {
 
   /** Forget the cached locations, so that the next call asks the server */
   clearLocations(): void {
+    this.generation += 1;
     this.bucketsTimeout = null;
     this.s3Locations = null;
     this.localLocations = null;

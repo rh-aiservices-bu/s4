@@ -7,7 +7,8 @@
   "network": {
     "title": "网络错误",
     "message": "无法连接到服务器",
-    "checkConnection": "请检查您的网络连接后重试"
+    "checkConnection": "请检查您的网络连接后重试",
+    "noAnswer": "服务器在 {{seconds}} 秒内没有响应。"
   },
   "notFound": {
     "title": "404 页面未找到",

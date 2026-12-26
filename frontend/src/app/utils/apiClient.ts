@@ -1,4 +1,5 @@
 import axios, { AxiosError, AxiosInstance, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
+import i18n from 'i18next';
 import config from '@app/config';
 import Emitter from './emitter';
 import { ServerErrorBody, translatedServerError } from './serverMessage';
@@ -43,8 +44,13 @@ export const clearAuthToken = (): void => {
 
 // The page waits for these with a spinner: without a time limit, a server that does not answer keeps it there for good.
 // Nothing that can rightly take long is in this list
-const PAGE_REQUESTS = ['/auth/info', '/auth/me', '/buckets', '/local/locations'];
-export const PAGE_REQUEST_TIMEOUT_MS = 20000;
+// The lists can rightly be slow, as with a distant S3 server or a slow disk, and get longer
+const PAGE_REQUEST_TIMEOUTS_MS: Record<string, number> = {
+  '/auth/info': 20000,
+  '/auth/me': 20000,
+  '/buckets': 60000,
+  '/local/locations': 60000,
+};
 
 /**
  * Create a configured axios instance for API calls
@@ -73,9 +79,8 @@ const createApiClient = (): AxiosInstance => {
   );
 
   client.interceptors.request.use((requestConfig: InternalAxiosRequestConfig) => {
-    if (requestConfig.method === 'get' && PAGE_REQUESTS.includes(requestConfig.url ?? '')) {
-      requestConfig.timeout = PAGE_REQUEST_TIMEOUT_MS;
-    }
+    const timeout = requestConfig.method === 'get' && PAGE_REQUEST_TIMEOUTS_MS[requestConfig.url ?? ''];
+    if (timeout) requestConfig.timeout = timeout;
     return requestConfig;
   });
 
@@ -103,6 +108,10 @@ const createApiClient = (): AxiosInstance => {
         Emitter.emit('auth:unauthorized', {
           message: 'Session expired. Please log in again.',
         });
+      }
+      // Only the requests above have a time limit
+      if (error.code === 'ECONNABORTED' && error.config?.timeout) {
+        error.message = i18n.t('errors:network.noAnswer', { seconds: error.config.timeout / 1000 });
       }
       // Show this error in the user's language wherever a server message is displayed
       const data = error.response?.data as ServerErrorBody | undefined;

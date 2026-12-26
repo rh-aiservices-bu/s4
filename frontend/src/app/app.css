@@ -544,7 +544,6 @@ tr:focus-visible {
   }
 }
 
-/* Hidden on screens smaller than 768px (sm breakpoint) */
 /* The file list: with a readable name column, the date would push its buttons out of view */
 @media (max-width: 991px) {
   .s4-hide-below-lg {
@@ -552,6 +551,7 @@ tr:focus-visible {
   }
 }
 
+/* Hidden on screens smaller than 768px (sm breakpoint) */
 @media (max-width: 767px) {
   .s4-hide-below-md {
     display: none !important;

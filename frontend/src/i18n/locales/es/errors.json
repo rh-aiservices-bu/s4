@@ -7,7 +7,8 @@
   "network": {
     "title": "Error de red",
     "message": "No se puede conectar al servidor",
-    "checkConnection": "Verifique su conexión a Internet e inténtelo de nuevo"
+    "checkConnection": "Verifique su conexión a Internet e inténtelo de nuevo",
+    "noAnswer": "El servidor no respondió en {{seconds}} segundos."
   },
   "notFound": {
     "title": "404 Página no encontrada",

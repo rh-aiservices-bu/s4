@@ -71,6 +71,25 @@ describe('Storage browser with a list of locations that failed to load', () => {
     expect(screen.queryByText(/The engine does not answer/)).not.toBeInTheDocument();
   });
 
+  it('asks again on "Try again" also right after a request has run out of time', async () => {
+    const restore = serve([]);
+    const answer = get.getMockImplementation()!;
+    let isSlow = true;
+    get.mockImplementation((url: string) =>
+      url === '/buckets' && isSlow
+        ? Promise.reject(Object.assign(new Error('No answer in time'), { code: 'ECONNABORTED' }))
+        : answer(url),
+    );
+    open('/browse/x');
+    await screen.findByText(/No answer in time/, undefined, { timeout: 3000 });
+
+    isSlow = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect((await screen.findAllByRole('button', { name: 'Delete file a.txt' })).length).toBeGreaterThan(0);
+    restore();
+  });
+
   it('does not keep a failed load as the list', async () => {
     const restore = serve(['/buckets']);
     expect((await storageService.getLocations()).locations.map((l) => l.id)).toEqual(['local-0']);

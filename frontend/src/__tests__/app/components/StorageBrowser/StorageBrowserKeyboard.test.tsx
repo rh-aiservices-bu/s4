@@ -1,6 +1,6 @@
 /** Everything in the file list works by keyboard, and focus stays on the page */
 import React from 'react';
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import StorageBrowser from '@app/components/StorageBrowser/StorageBrowser';
@@ -271,5 +271,51 @@ describe('StorageBrowser: rows that come and go', () => {
     );
     await screen.findAllByRole('button', { name: 'View file P.PNG' });
     expect(button('View file P.PNG')).toBeEnabled();
+  });
+});
+
+describe('StorageBrowser: the focused row goes', () => {
+  const file = (name: string) => ({ name, path: name, type: 'file' as const, size: 1 });
+  const row = (name: string) => checkbox(`Select file ${name}`).closest('tr') as HTMLTableRowElement;
+  const show = async () => {
+    render(
+      <MemoryRouter initialEntries={['/browse/bucket1']}>
+        <Routes>
+          <Route path="/browse/:locationId?/:path?" element={<StorageBrowser />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await screen.findAllByRole('checkbox', { name: 'Select file c1' });
+  };
+
+  beforeEach(() => {
+    service.getLocations.mockResolvedValue({
+      locations: [{ id: 'bucket1', name: 'bucket1', type: 's3', available: true }],
+      s3Status: { success: true },
+      localStatus: { success: true },
+    });
+    service.listFiles.mockResolvedValue({
+      files: ['a1', 'b1', 'b2', 'c1'].map(file),
+      nextContinuationToken: null,
+      isTruncated: false,
+    });
+  });
+
+  it.each([
+    ['a1', 'b', 'b1'],
+    ['c1', 'b', 'b2'],
+    ['b1', 'c', 'c1'],
+  ])('moves the focus from %s, filtered out by "%s", to the row now at its place', async (from, filter, to) => {
+    await show();
+    await focus(row(from));
+    // Without moving the focus, as an answer of the server would
+    fireEvent.change(screen.getByRole('searchbox', { name: /Search/ }), { target: { value: filter } });
+    await waitFor(() => expect(row(to)).toHaveFocus());
+  });
+
+  it('leaves the focus alone when it was not on a row', async () => {
+    await show();
+    fireEvent.change(screen.getByRole('searchbox', { name: /Search/ }), { target: { value: 'b' } });
+    expect(document.body).toHaveFocus();
   });
 });

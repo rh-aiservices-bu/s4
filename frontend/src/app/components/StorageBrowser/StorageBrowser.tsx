@@ -747,6 +747,10 @@ const StorageBrowser: React.FC = () => {
       return;
     }
 
+    // What has the focus in a row goes with the rows. Given up here, the focus goes on into the folder
+    const active = document.activeElement as HTMLElement | null;
+    if (active?.closest('tr[data-row-path]')) active.blur();
+
     // Clear current results
     setFiles([]);
     setDirectories([]);
@@ -955,6 +959,30 @@ const StorageBrowser: React.FC = () => {
     if (!card || document.activeElement !== card) headingRef.current?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each folder, when it has been listed
   }, [viewKey, isInitialLoading]);
+
+  // A row that had the focus can go, as when the list is loaded again or filtered: the focus goes to the row that
+  // is now at its place, or else the one before. Read while rendering, when the page still shows what it did
+  const rowWithFocus = document.activeElement?.closest('tr[data-row-path]')?.getAttribute('data-row-path');
+  const rowsShown = React.useRef<string[]>([]);
+  const lostRow = React.useRef<{ path: string; index: number } | null>(null);
+  React.useLayoutEffect(() => {
+    const before = rowsShown.current;
+    rowsShown.current = allItems.map((item) => item.path);
+    // Another folder has its own rule, above
+    if (viewLeft.current !== viewKey) {
+      lostRow.current = null;
+      return;
+    }
+    const isFocusLost = !document.activeElement || document.activeElement === document.body;
+    if (rowWithFocus && isFocusLost) lostRow.current = { path: rowWithFocus, index: before.indexOf(rowWithFocus) };
+    const lost = lostRow.current;
+    if (!lost || isInitialLoading) return;
+    lostRow.current = null;
+    if (!isFocusLost) return;
+    const last = rowsShown.current.length - 1;
+    const next = rowRefs.current.has(lost.path) ? lost.path : rowsShown.current[Math.min(lost.index, last)];
+    if (!focusRow(next)) searchInputRef.current?.focus();
+  });
 
   // Bulk delete selected items - open confirmation modal
   const handleDeleteSelected = () => {
@@ -2475,7 +2503,13 @@ const StorageBrowser: React.FC = () => {
       </PageSection>
       {hasFailures(locationFailed) && !locationsLoading && (
         <PageSection hasBodyWrapper={false}>
-          <LocationsError failures={locationFailed} onRetry={loadLocations} />
+          <LocationsError
+            failures={locationFailed}
+            onRetry={() => {
+              storageService.clearLocations();
+              loadLocations();
+            }}
+          />
         </PageSection>
       )}
       {selectedLocation && !selectedLocation.available && (

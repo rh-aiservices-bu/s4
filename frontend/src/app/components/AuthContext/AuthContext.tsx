@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import apiClient, { clearAuthToken, getAuthToken, setAuthToken } from '@app/utils/apiClient';
+import { storageService } from '@app/services/storageService';
 import Emitter from '@app/utils/emitter';
 import { notifySuccess } from '@app/utils/notifications';
 import i18n from 'i18next';
@@ -158,6 +159,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     // Clear the token
     clearAuthToken();
+    // The next user may see other locations
+    storageService.clearLocations();
 
     // Reset state
     setIsAuthenticated(false);
@@ -175,6 +178,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Listen for unauthorized events from apiClient
   useEffect(() => {
     const handleUnauthorized = () => {
+      storageService.clearLocations();
       setIsAuthenticated(false);
       setUser(null);
       setError('sessionExpired');

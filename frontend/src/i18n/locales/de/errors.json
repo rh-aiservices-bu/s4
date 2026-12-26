@@ -7,7 +7,8 @@
   "network": {
     "title": "Netzwerkfehler",
     "message": "Verbindung zum Server konnte nicht hergestellt werden",
-    "checkConnection": "Bitte überprüfen Sie Ihre Internetverbindung und versuchen Sie es erneut"
+    "checkConnection": "Bitte überprüfen Sie Ihre Internetverbindung und versuchen Sie es erneut",
+    "noAnswer": "Der Server hat nicht innerhalb von {{seconds}} Sekunden geantwortet."
   },
   "notFound": {
     "title": "404 Seite nicht gefunden",

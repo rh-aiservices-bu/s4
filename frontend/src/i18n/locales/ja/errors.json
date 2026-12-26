@@ -7,7 +7,8 @@
   "network": {
     "title": "ネットワークエラー",
     "message": "サーバーに接続できません",
-    "checkConnection": "インターネット接続を確認してもう一度お試しください"
+    "checkConnection": "インターネット接続を確認してもう一度お試しください",
+    "noAnswer": "サーバーが {{seconds}} 秒以内に応答しませんでした。"
   },
   "notFound": {
     "title": "404 ページが見つかりません",

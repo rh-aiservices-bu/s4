@@ -85,8 +85,8 @@ folder. A folder of local storage that holds only links that are not copied is n
 - Tags, if the service and the credentials allow reading and setting them. Each request about tags is tried once,
   for at most 5 seconds. After an answer that tags are not supported, or two that are late or `503`, the rest of the
   transfer is copied without tags. A copy never fails for its tags; the log says once that some were not copied.
-  **Delete Added Files** removes the files and `.s3keep` objects that a job added, not the folders that it made in local
-  storage.
+**Delete Added Files** removes the files and `.s3keep` objects that a job added, not the folders that it made in local
+storage.
 
 **Errors**: a request about local storage that is refused is answered `400`, `403`, `404` or `409`, with the reason as
 `error`.
@@ -270,9 +270,6 @@ Running jobs still in the queue are merged in with their current status; when a 
 }
 ```
 
-For a copy (`type` `cross-storage`), `metadata` holds `sourceType`, `source`, `sourcePath`, `destinationType`,
-`destination` and `path`. Jobs recorded by earlier versions have none of these.
-
 In the progress events, a file that was left as it was because the destination had it already has `"skipped": true`.
 `progress.skippedFiles` counts them (they are part of `completedFiles`); it is left out when there are none, and in
 records made by earlier versions.
@@ -345,11 +342,11 @@ A job still in the queue is answered from the queue with its live status.
 
 Records are written to `/var/lib/ceph/radosgw/db/transfers.json` on the data volume. A job is written once when it is queued and once when it reaches a terminal status (`completed`, `failed`, `cancelled`); intermediate progress is not persisted. A job interrupted by a restart (still `queued` or `active` when the backend stopped) is recorded as `failed` with the error `Interrupted by a restart before completion`.
 
-| Variable                        | Default                                   | Description                                       |
-| ------------------------------- | ----------------------------------------- | ------------------------------------------------- |
-| `TRANSFER_HISTORY_PATH`         | `/var/lib/ceph/radosgw/db/transfers.json` | Full path of the history file                     |
-| `TRANSFER_HISTORY_MAX_RECORDS`  | `100`                                     | Newest records kept; pruning runs on every write  |
-| `TRANSFER_HISTORY_MAX_AGE_DAYS` | `30`                                      | Records older than this are pruned on every write |
+| Variable                         | Default | Description                                    |
+| -------------------------------- | ------- | ---------------------------------------------- |
+| `TRANSFER_HISTORY_PATH`          | `/var/lib/ceph/radosgw/db/transfers.json` | Full path of the history file |
+| `TRANSFER_HISTORY_MAX_RECORDS`   | `100`   | Newest records kept; pruning runs on every write |
+| `TRANSFER_HISTORY_MAX_AGE_DAYS`  | `30`    | Records older than this are pruned on every write |
 
 Only failed files are stored per record (at most 200), so one large failed import cannot bloat the file.
 
@@ -424,13 +421,13 @@ curl -X POST http://localhost:5000/api/transfer/transfer-abc123/cleanup \
 
 What is deleted:
 
-| File of the job                                      | Cleanup                                   |
-| ---------------------------------------------------- | ----------------------------------------- |
-| Written under a name that was free                   | Deleted                                   |
-| Written under a new name (`rename`)                  | The new copy is deleted, not the original |
-| Skipped (`skip`), failed, stopped or not started     | Nothing to delete; existing files stay    |
-| Replaced an existing file (`overwrite`, and imports) | **Kept**, and counted in `filesKept`      |
-| Changed or replaced by someone else since the job    | **Kept**, and counted in `filesKept`      |
+| File of the job                                        | Cleanup                                    |
+| ------------------------------------------------------ | ------------------------------------------ |
+| Written under a name that was free                     | Deleted                                    |
+| Written under a new name (`rename`)                    | The new copy is deleted, not the original  |
+| Skipped (`skip`), failed, stopped or not started       | Nothing to delete; existing files stay     |
+| Replaced an existing file (`overwrite`, and imports)   | **Kept**, and counted in `filesKept`       |
+| Changed or replaced by someone else since the job      | **Kept**, and counted in `filesKept`       |
 
 A replaced file is kept because its old content cannot be restored: deleting it would leave nothing under that name.
 Delete it yourself if you do not want the new content.

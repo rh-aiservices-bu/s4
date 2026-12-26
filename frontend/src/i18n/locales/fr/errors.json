@@ -7,7 +7,8 @@
   "network": {
     "title": "Erreur réseau",
     "message": "Impossible de se connecter au serveur",
-    "checkConnection": "Veuillez vérifier votre connexion Internet et réessayer"
+    "checkConnection": "Veuillez vérifier votre connexion Internet et réessayer",
+    "noAnswer": "Le serveur n'a pas répondu en {{seconds}} secondes."
   },
   "notFound": {
     "title": "404 Page introuvable",

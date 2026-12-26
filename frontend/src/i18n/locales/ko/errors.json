@@ -7,7 +7,8 @@
   "network": {
     "title": "네트워크 오류",
     "message": "서버에 연결할 수 없습니다",
-    "checkConnection": "인터넷 연결을 확인하고 다시 시도하세요"
+    "checkConnection": "인터넷 연결을 확인하고 다시 시도하세요",
+    "noAnswer": "서버가 {{seconds}}초 안에 응답하지 않았습니다."
   },
   "notFound": {
     "title": "404 페이지를 찾을 수 없습니다",
