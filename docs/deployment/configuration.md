@@ -201,6 +201,7 @@ podman run -d \
 storage:
   localPaths: '/models,/datasets'
   localStorage:
+    enabled: true
     size: 50Gi
 ```
 
@@ -597,7 +598,8 @@ storage:
     storageClass: ''
     existingClaim: ''
   localStorage:
-    size: 50Gi # Local storage PVC (only created when localPaths is set)
+    enabled: true # Creates the local storage PVC; setting localPaths alone does not
+    size: 50Gi
     storageClass: ''
     existingClaim: ''
 ```

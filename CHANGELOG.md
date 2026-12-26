@@ -16,7 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The S3 API is not affected.
   **Before upgrading, if S4 sits behind an OAuth proxy** or another login of its own, with `auth.enabled` left at
   `true` and an existing Secret without the two keys: set `auth.enabled=false`, or the web UI refuses every request.
-  With the raw manifests, remove `DISABLE_AUTH` from the ConfigMap.
+  With the raw manifests, remove `DISABLE_AUTH` from the ConfigMap. A login attempt then answers
+  `503 LoginNotConfigured`.
 - **Authentication bypass**: with login enabled, some API routes (including settings, buckets and notifications)
   could be reached without a token, through alternative spellings of the URL and through malformed request
   parameters. SSE tickets were also not reliably limited to the progress endpoint they were issued for. All releases
@@ -111,6 +112,7 @@ Upgrading from 0.4.x or 0.5.0: read
   transfer: that file fails.
 - A Hugging Face import into a bucket that is not there answers `404 NoSuchBucket`; before, each file failed with
   "UnknownError". An answer from Hugging Face without a list of files is reported as such, with `502`.
+- An empty `PORT` now means port 5000, as documented, not 8080.
 - Cancelling a copy or an import that had just ended no longer reports it as cancelled, and its files can no longer be
   deleted by the cleanup that follows a cancellation.
 - In the file list, Space, the arrow keys and ranges act on the row that has the focus, also after rows were added.

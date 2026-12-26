@@ -54,6 +54,13 @@ export default async (fastify: FastifyInstance): Promise<void> => {
 
     // Check if auth is enabled
     if (!isAuthEnabled()) {
+      if (isLoginRequired()) {
+        // Every other request is refused too: see loginConfigured in /info
+        return reply.code(HttpStatus.SERVICE_UNAVAILABLE).send({
+          error: 'LoginNotConfigured',
+          message: 'No login is configured: set UI_USERNAME and UI_PASSWORD',
+        });
+      }
       return reply.code(HttpStatus.BAD_REQUEST).send({
         error: 'Bad Request',
         message: 'Authentication is not enabled',
