@@ -69,8 +69,34 @@ const decodeText = (fileData: string): string => {
   return bad <= good ? utf8 : new TextDecoder('windows-1252').decode(bytes);
 };
 
+// The type, never the name, goes into the address of the image: a "," or a "#" in a name would break it, and
+// an SVG needs its type to be shown. Scripts in an SVG do not run in an <img>
+const imageTypes = new Map([
+  ['jpg', 'image/jpeg'],
+  ['jpeg', 'image/jpeg'],
+  ['png', 'image/png'],
+  ['gif', 'image/gif'],
+  ['bmp', 'image/bmp'],
+  ['svg', 'image/svg+xml'],
+  ['webp', 'image/webp'],
+  ['ico', 'image/x-icon'],
+]);
+
+const DARK_THEME_CLASS = 'pf-v6-theme-dark';
+
+/** Whether the dark theme is on, also when it is switched while the editor is open */
+const useDarkTheme = (): boolean =>
+  React.useSyncExternalStore(
+    (onChange) => {
+      const observer = new MutationObserver(onChange);
+      observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+      return () => observer.disconnect();
+    },
+    () => document.documentElement.classList.contains(DARK_THEME_CLASS),
+  );
+
 const DocumentRenderer: React.FC<DocumentRendererProps> = ({ fileData, fileName }) => {
-  const imagesExtensions = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'svg', 'webp', 'ico'];
+  const isDarkTheme = useDarkTheme();
   const textFilesExtensions = [
     'txt',
     'md',
@@ -135,16 +161,18 @@ const DocumentRenderer: React.FC<DocumentRendererProps> = ({ fileData, fileName 
     'dockerignore',
     'dockerfile',
   ];
-  if (imagesExtensions.includes(fileName?.split('.').pop() || '')) {
-    return <img src={`data:${fileName};base64,${fileData}`} alt="image" />;
-  } else if (textFilesExtensions.includes(fileName?.split('.').pop() || '')) {
+  const imageType = imageTypes.get(fileName?.split('.').pop()?.toLowerCase() || '');
+  if (imageType) {
+    return <img src={`data:${imageType};base64,${fileData}`} alt={fileName} />;
+  } else if (textFilesExtensions.includes(fileName?.split('.').pop()?.toLowerCase() || '')) {
     return (
       <CodeEditor
         isLineNumbersVisible={true}
         isReadOnly={true}
+        isDarkTheme={isDarkTheme}
         code={decodeText(fileData)}
         isLanguageLabelVisible
-        language={getLanguageFromExtension(fileName.split('.').pop() || '')}
+        language={getLanguageFromExtension(fileName.split('.').pop()?.toLowerCase() || '')}
         height="100%"
       />
     );

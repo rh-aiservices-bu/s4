@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { hasFailures } from '@app/utils/locationFailures';
 import { useTranslation } from 'react-i18next';
 import apiClient from '@app/utils/apiClient';
 import {
@@ -52,6 +53,7 @@ import { getBucketNameRules, validateS3BucketName } from '@app/utils/validation'
 import { useModal, useStorageLocations } from '@app/hooks';
 import { MobileCardItem, MobileCardView, ResponsiveTableWrapper } from '@app/components/ResponsiveTable';
 import BucketNotificationsModal from './BucketNotificationsModal';
+import { LocationsError } from '@app/components/StorageRouteGuard/LocationsError';
 
 class Bucket {
   Name: string;
@@ -82,6 +84,8 @@ class BucketsList {
     this.owner = owner;
   }
 }
+
+const formatDate = (date?: string): string => (date ? new Date(date).toLocaleString() : '-');
 
 const Buckets: React.FunctionComponent = () => {
   const { t } = useTranslation(['buckets', 'translation']);
@@ -196,6 +200,7 @@ const Buckets: React.FunctionComponent = () => {
   const {
     locations,
     loading: _locationsLoading,
+    failures,
     refreshLocations,
   } = useStorageLocations({
     suppressNotifications: true,
@@ -228,9 +233,10 @@ const Buckets: React.FunctionComponent = () => {
     setIsRefreshing(true);
     try {
       // Refresh both storage locations and bucket details
-      await Promise.all([refreshLocations(), loadBucketDetails()]);
+      const [failed] = await Promise.all([refreshLocations(), loadBucketDetails()]);
 
-      notifySuccess(t('refresh.success'), t('refresh.successMessage'));
+      // The page says what failed
+      if (!hasFailures(failed)) notifySuccess(t('refresh.success'), t('refresh.successMessage'));
     } catch (error: unknown) {
       notifyApiError(t('translation:common.actions.refresh'), error);
     } finally {
@@ -350,7 +356,7 @@ const Buckets: React.FunctionComponent = () => {
       },
       {
         label: t('table.columns.creationDate'),
-        value: row.creation_date || '-',
+        value: formatDate(row.creation_date),
       },
       {
         label: t('table.columns.owner'),
@@ -516,6 +522,11 @@ const Buckets: React.FunctionComponent = () => {
           </FlexItem>
         </Flex>
       </PageSection>
+      {hasFailures(failures) && (
+        <PageSection hasBodyWrapper={false}>
+          <LocationsError failures={failures} onRetry={() => void handleRefreshLocations()} />
+        </PageSection>
+      )}
       <PageSection hasBodyWrapper={false}>
         <Card component="div">
           {isLoadingBuckets ? (
@@ -526,7 +537,9 @@ const Buckets: React.FunctionComponent = () => {
                   <Table aria-label={t('aria.loadingLocations')} isStickyHeader>
                     <Thead>
                       <Tr>
-                        <Th width={15}>{columnNames.name}</Th>
+                        <Th width={15} className="s4-name-column">
+                          {columnNames.name}
+                        </Th>
                         <Th width={10}>{columnNames.type}</Th>
                         <Th width={10} className="s4-hide-below-sm">
                           {columnNames.status}
@@ -572,7 +585,7 @@ const Buckets: React.FunctionComponent = () => {
                 <MobileCardView items={[]} isLoading={true} skeletonCount={3} ariaLabel={t('aria.loadingLocations')} />
               </div>
             </>
-          ) : sortedRows.length === 0 ? (
+          ) : sortedRows.length === 0 && hasFailures(failures) ? null : sortedRows.length === 0 ? (
             <EmptyState headingLevel="h4" icon={CubesIcon} titleText={t('table.emptyState.title')}>
               <EmptyStateBody>{t('table.emptyState.description')}</EmptyStateBody>
               <EmptyStateFooter>
@@ -589,7 +602,7 @@ const Buckets: React.FunctionComponent = () => {
                   <Table aria-label={t('aria.locationsList')} isStickyHeader>
                     <Thead>
                       <Tr>
-                        <Th sort={getSortParams(0)} width={15}>
+                        <Th sort={getSortParams(0)} width={15} className="s4-name-column">
                           {columnNames.name}
                         </Th>
                         <Th width={10}>{columnNames.type}</Th>
@@ -608,7 +621,7 @@ const Buckets: React.FunctionComponent = () => {
                     <Tbody>
                       {paginatedRows.map((row, rowIndex) => (
                         <Tr key={rowIndex} className="bucket-row">
-                          <Td className="bucket-column">
+                          <Td className="bucket-column s4-wrap-anywhere">
                             <Button
                               variant="link"
                               onClick={() => {
@@ -638,7 +651,7 @@ const Buckets: React.FunctionComponent = () => {
                               </Tooltip>
                             )}
                           </Td>
-                          <Td className="bucket-column s4-hide-below-md">{row.creation_date || '-'}</Td>
+                          <Td className="bucket-column s4-hide-below-md">{formatDate(row.creation_date)}</Td>
                           <Td className="bucket-column s4-hide-below-md">{row.owner || '-'}</Td>
                           <Td className="bucket-column align-right">
                             {row.type === 's3' && (

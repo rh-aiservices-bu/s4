@@ -1,6 +1,8 @@
 import { useTranslation } from 'react-i18next';
+import { LocationFailures, hasFailures, locationFailures } from '@app/utils/locationFailures';
 import { base64Decode, base64Encode } from '@app/utils/encoding';
-import { serverReason } from '@app/utils/serverReason';
+import { serverError } from '@app/utils/serverReason';
+import { serverErrorTitle } from '@app/utils/serverMessage';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -77,10 +79,17 @@ import { formatBytes } from '@app/utils/format';
 import { UploadPause, uploadWhenAllowed } from '@app/utils/uploadQueue';
 import { copyText } from '@app/utils/clipboard';
 import { MobileCardItem, MobileCardView, ResponsiveTableWrapper } from '@app/components/ResponsiveTable';
+import { LocationsError } from '@app/components/StorageRouteGuard/LocationsError';
 import { DEFAULT_PAGE_SIZE, getAvailablePageSizes, snapToNearestPreset } from '@app/utils/paginationPresets';
 
 /** The most pages that a search loads by itself. "Load more" goes on from there. */
 const MAX_AUTO_PAGES = 100;
+
+/** Whether a request got no answer at all, as when the connection is lost */
+const isUnreachable = (error: unknown): boolean => {
+  const { isAxiosError, response } = error as { isAxiosError?: boolean; response?: unknown };
+  return !!isAxiosError && !response;
+};
 
 const StorageBrowser: React.FC = () => {
   const { t } = useTranslation('storage-browser');
@@ -178,6 +187,9 @@ const StorageBrowser: React.FC = () => {
   const [locationsLoading, setLocationsLoading] = React.useState<boolean>(true);
   const [selectedLocation, setSelectedLocation] = React.useState<StorageLocation | null>(null);
   const [formSelectLocation, setFormSelectLocation] = React.useState(locationId || '');
+  const [locationFailed, setLocationFailed] = React.useState<LocationFailures>({});
+  // What is not in an incomplete list may exist all the same
+  const isLocationUnknown = hasFailures(locationFailed) && !locations.some((loc) => loc.id === locationId);
 
   // Insert server search states early to avoid use-before-declaration
   const [searchObjectText, setSearchObjectText] = React.useState('');
@@ -186,14 +198,15 @@ const StorageBrowser: React.FC = () => {
   // Local storage has no search on the server, which would leave all but the loaded files out
   const serverSearchActive = searchObjectText.length >= 3 && selectedLocation?.type === 's3';
 
-  // Load all storage locations (S3 + local) on mount
+  // Load all storage locations (S3 + local), on mount and on "Try again"
   // Note: StorageRouteGuard handles the "no locations" notification and redirect
-  React.useEffect(() => {
+  const loadLocations = () => {
     setLocationsLoading(true);
     storageService
       .getLocations()
       .then((result) => {
         const { locations: allLocations } = result;
+        setLocationFailed(locationFailures(result));
         setLocations(allLocations);
         setLocationsLoading(false);
       })
@@ -203,11 +216,21 @@ const StorageBrowser: React.FC = () => {
         setLocationsLoading(false);
         notifyWarning(t('notifications.errorLoadingLocations.title'), t('notifications.errorLoadingLocations.message'));
       });
+  };
+  React.useEffect(() => {
+    loadLocations();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // Run only on mount; t is stable
 
   // Set selected location based on URL parameter
   React.useEffect(() => {
+    if (isLocationUnknown) {
+      // No redirect, and no word on whether it exists: the page says that loading failed
+      setSelectedLocation(null);
+      setFormSelectLocation(locationId || '');
+      return;
+    }
+
     if (!locationId) {
       // No location selected - redirect to first available
       if (locations.length > 0) {
@@ -255,7 +278,7 @@ const StorageBrowser: React.FC = () => {
     setSelectedLocation(location);
     setFormSelectLocation(locationId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [locationId, locations, navigate]); // t is stable and doesn't need to trigger re-runs
+  }, [locationId, locations, locationFailed, navigate]); // t is stable and doesn't need to trigger re-runs
 
   // Handle location change in the dropdown
   const handleLocationSelectorChange = (_event: React.FormEvent<HTMLSelectElement>, value: string) => {
@@ -343,6 +366,7 @@ const StorageBrowser: React.FC = () => {
   const [listOutdated, setListOutdated] = React.useState<{ seconds: number } | null>(null);
   // The list or search could not be loaded, which says nothing about what is there
   const [loadFailed, setLoadFailed] = React.useState(false);
+  const [folderMissing, setFolderMissing] = React.useState(false);
   // "Load more" has added rows, which loading the list again would take away
   const [hasMorePages, setHasMorePages] = React.useState(false);
   const files = isInitialLoading ? [] : listedFiles;
@@ -458,6 +482,7 @@ const StorageBrowser: React.FC = () => {
           setIsSearching(false);
           setListOutdated(null);
           setLoadFailed(false);
+          setFolderMissing(!!response.isMissingFolder);
           setHasMorePages(false);
           rowsView.current = view;
           listedSearch.current = search;
@@ -503,6 +528,7 @@ const StorageBrowser: React.FC = () => {
             setIsTruncated(false);
           }
           setLoadFailed(!isRefused);
+          setFolderMissing(false);
           if (!isRefused) {
             setListOutdated(null);
             setHasMorePages(false);
@@ -560,6 +586,7 @@ const StorageBrowser: React.FC = () => {
       setListedView(viewKey);
       // What was said of another location's list
       setLoadFailed(false);
+      setFolderMissing(false);
       setListOutdated(null);
       setHasMorePages(false);
       setPaginationToken(null);
@@ -598,6 +625,9 @@ const StorageBrowser: React.FC = () => {
     const handle = setTimeout(reload, 400);
     return () => clearTimeout(handle);
   }, [serverSearch, serverSearchActive, selectedLocation, locationId, path, refreshFiles]);
+
+  // Nothing can be added to a location that cannot be reached
+  const isLocationOffline = !!selectedLocation && !selectedLocation.available;
 
   const columnNames = {
     key: t('table.columns.key'),
@@ -670,7 +700,7 @@ const StorageBrowser: React.FC = () => {
     */
   const [selectedItems, setSelectedItems] = React.useState<Set<string>>(new Set());
   const [lastSelected, setLastSelected] = React.useState<string | null>(null);
-  const [focusedRowIndex, setFocusedRowIndex] = React.useState<number | null>(null);
+  const [focusedPath, setFocusedPath] = React.useState<string | null>(null);
 
   // Combined list of all items for keyboard navigation (directories first, then files)
   const allItems = React.useMemo(() => {
@@ -684,7 +714,7 @@ const StorageBrowser: React.FC = () => {
     placesLeft.current += 1;
     setSelectedItems(new Set());
     setLastSelected(null);
-    setFocusedRowIndex(null);
+    setFocusedPath(null);
   }, [currentPath, locationId]);
 
   // Create item map for efficient selection count calculation (O(1) lookup vs O(n²))
@@ -716,6 +746,10 @@ const StorageBrowser: React.FC = () => {
     if (currentPath === newPath) {
       return;
     }
+
+    // What has the focus in a row goes with the rows. Given up here, the focus goes on into the folder
+    const active = document.activeElement as HTMLElement | null;
+    if (active?.closest('tr[data-row-path]')) active.blur();
 
     // Clear current results
     setFiles([]);
@@ -766,31 +800,39 @@ const StorageBrowser: React.FC = () => {
 
   // Shift+Click range selection
   const handleShiftClick = (path: string) => {
-    if (!lastSelected) {
+    // The range is over the rows as they are on the page. Without the row it started from, it is this one
+    const lastIndex = allItems.findIndex((f) => f.path === lastSelected);
+    const currentIndex = allItems.findIndex((f) => f.path === path);
+
+    if (currentIndex === -1) return;
+    if (lastIndex === -1) {
       handleSelectRow(path, true);
       return;
     }
-
-    // Combine filtered directories and files for range selection
-    const allFilteredItems = [...filteredDirectories, ...filteredFiles];
-
-    const lastIndex = allFilteredItems.findIndex((f) => f.path === lastSelected);
-    const currentIndex = allFilteredItems.findIndex((f) => f.path === path);
-
-    if (lastIndex === -1 || currentIndex === -1) return;
 
     const start = Math.min(lastIndex, currentIndex);
     const end = Math.max(lastIndex, currentIndex);
 
     const updated = new Set(selectedItems);
     for (let i = start; i <= end; i++) {
-      updated.add(allFilteredItems[i].path);
+      updated.add(allItems[i].path);
     }
 
     setSelectedItems(updated);
   };
 
   // Keyboard shortcuts
+  // For the key handler, which is not set up anew for every change that the range depends on
+  const shiftClickRef = React.useRef(handleShiftClick);
+  shiftClickRef.current = handleShiftClick;
+
+  // The rows of the table, by path: rows come and go, so a position says nothing about which row it is
+  const rowRefs = React.useRef<Map<string, HTMLTableRowElement>>(new Map());
+  const rowRef = (path: string) => (el: HTMLTableRowElement | null) => {
+    if (el) rowRefs.current.set(path, el);
+    else rowRefs.current.delete(path);
+  };
+
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // No shortcut acts on the page behind a dialog, or takes a key from a field in it
@@ -798,64 +840,70 @@ const StorageBrowser: React.FC = () => {
 
       // Only handle arrow keys when focus is within the table or on table rows
       const activeElement = document.activeElement;
-      const isInTable = activeElement?.closest('table') !== null;
+      const isInTable = !!activeElement?.closest('table');
       const isTableRow = activeElement?.tagName === 'TR';
       const isInteractiveElement =
         activeElement?.tagName === 'INPUT' ||
         activeElement?.tagName === 'TEXTAREA' ||
         activeElement?.tagName === 'SELECT' ||
         activeElement?.getAttribute('contenteditable') === 'true';
+      // In a text field Ctrl+A selects its text
+      const isTextField =
+        isInteractiveElement && !['checkbox', 'radio'].includes((activeElement as HTMLInputElement).type);
 
       // Ctrl+A: Select all
-      if (e.ctrlKey && e.key === 'a') {
+      if (e.ctrlKey && e.key === 'a' && !isTextField) {
         e.preventDefault();
         handleSelectAll(true);
       }
 
-      // Escape: Clear selection and focus
+      // Escape: Clear selection and the highlight
       if (e.key === 'Escape') {
         setSelectedItems(new Set());
-        setFocusedRowIndex(null);
+        setFocusedPath(null);
       }
 
       // Arrow key navigation (only when not in an interactive element)
       if (!isInteractiveElement && allItems.length > 0) {
+        // The row that has the focus, or else the one that had it last
+        const row = activeElement?.closest<HTMLTableRowElement>('tr[data-row-path]');
+        const current = allItems.findIndex((item) => item.path === (row?.dataset.rowPath ?? focusedPath));
+        const moveTo = (index: number) => {
+          const { path } = allItems[index];
+          setFocusedPath(path);
+          const target = rowRefs.current.get(path);
+          if (target && !target.contains(activeElement)) target.focus();
+        };
+
         if (e.key === 'ArrowDown') {
           e.preventDefault();
-          setFocusedRowIndex((prev) => {
-            if (prev === null) return 0;
-            return Math.min(prev + 1, allItems.length - 1);
-          });
+          moveTo(current === -1 ? 0 : Math.min(current + 1, allItems.length - 1));
         }
 
         if (e.key === 'ArrowUp') {
           e.preventDefault();
-          setFocusedRowIndex((prev) => {
-            if (prev === null) return allItems.length - 1;
-            return Math.max(prev - 1, 0);
-          });
+          moveTo(current === -1 ? allItems.length - 1 : Math.max(current - 1, 0));
         }
 
-        // Space: Toggle selection of focused row (only when row is focused)
-        if (e.key === ' ' && (isInTable || isTableRow) && focusedRowIndex !== null) {
+        // Space: Toggle selection of the focused row, with Shift of the range up to it. On a button or checkbox
+        // in a row it does what it does everywhere
+        if (e.key === ' ' && isTableRow && row) {
           e.preventDefault();
-          const focusedItem = allItems[focusedRowIndex];
-          if (focusedItem) {
-            const isSelected = selectedItems.has(focusedItem.path);
-            handleSelectRow(focusedItem.path, !isSelected);
-          }
+          const path = row.dataset.rowPath!;
+          if (e.shiftKey) shiftClickRef.current(path);
+          else handleSelectRow(path, !selectedItems.has(path));
         }
 
         // Home: Jump to first row
         if (e.key === 'Home' && (isInTable || isTableRow)) {
           e.preventDefault();
-          setFocusedRowIndex(0);
+          moveTo(0);
         }
 
         // End: Jump to last row
         if (e.key === 'End' && (isInTable || isTableRow)) {
           e.preventDefault();
-          setFocusedRowIndex(allItems.length - 1);
+          moveTo(allItems.length - 1);
         }
       }
     };
@@ -863,20 +911,78 @@ const StorageBrowser: React.FC = () => {
     // On the way down: an Escape that closes a dialog must find it still there
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [handleSelectAll, allItems, focusedRowIndex, selectedItems, handleSelectRow]);
+  }, [handleSelectAll, allItems, focusedPath, selectedItems, handleSelectRow]);
 
-  // Ref to store row elements for focusing
-  const rowRefs = React.useRef<Map<number, HTMLTableRowElement>>(new Map());
+  const searchInputRef = React.useRef<HTMLInputElement>(null);
 
-  // Focus row when focusedRowIndex changes
+  // What had the focus when a dialog was opened may be gone after it: a deleted row, the bar of the selection
+  const [focusCheck, setFocusCheck] = React.useState(0);
+  const firstPath = React.useRef<string | undefined>(undefined);
+  firstPath.current = allItems[0]?.path;
+  const focusRow = (path: string | undefined) => {
+    const row = path === undefined ? undefined : rowRefs.current.get(path);
+    row?.focus();
+    return !!row && document.activeElement === row;
+  };
+  const keepFocusOnPage = () => setFocusCheck((count) => count + 1);
   React.useEffect(() => {
-    if (focusedRowIndex !== null) {
-      const rowElement = rowRefs.current.get(focusedRowIndex);
-      if (rowElement) {
-        rowElement.focus();
+    if (!focusCheck) return;
+    let timer: number;
+    let tries = 0;
+    const check = () => {
+      // A closing dialog stays for its animation, and gives the focus back only then
+      if (document.querySelector('[aria-modal="true"]')) {
+        if (++tries < 20) timer = window.setTimeout(check, 100);
+        return;
       }
+      const active = document.activeElement;
+      if (active && active !== document.body) return;
+      // The table is hidden on a narrow screen, or the folder is empty
+      if (!focusRow(firstPath.current)) searchInputRef.current?.focus();
+    };
+    timer = window.setTimeout(check, 100);
+    return () => window.clearTimeout(timer);
+  }, [focusCheck]);
+
+  // Opening a folder takes away what was pressed to open it: the focus goes on into the folder
+  const cardViewRef = React.useRef<HTMLDivElement>(null);
+  const headingRef = React.useRef<HTMLDivElement>(null);
+  const viewLeft = React.useRef(viewKey);
+  React.useEffect(() => {
+    if (viewLeft.current === viewKey || isInitialLoading) return;
+    viewLeft.current = viewKey;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    if (focusRow(firstPath.current)) return;
+    // The cards of a narrow screen, else the title: an empty folder has neither
+    const card = cardViewRef.current?.querySelector<HTMLElement>('button, input');
+    card?.focus();
+    if (!card || document.activeElement !== card) headingRef.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each folder, when it has been listed
+  }, [viewKey, isInitialLoading]);
+
+  // A row that had the focus can go, as when the list is loaded again or filtered: the focus goes to the row that
+  // is now at its place, or else the one before. Read while rendering, when the page still shows what it did
+  const rowWithFocus = document.activeElement?.closest('tr[data-row-path]')?.getAttribute('data-row-path');
+  const rowsShown = React.useRef<string[]>([]);
+  const lostRow = React.useRef<{ path: string; index: number } | null>(null);
+  React.useLayoutEffect(() => {
+    const before = rowsShown.current;
+    rowsShown.current = allItems.map((item) => item.path);
+    // Another folder has its own rule, above
+    if (viewLeft.current !== viewKey) {
+      lostRow.current = null;
+      return;
     }
-  }, [focusedRowIndex]);
+    const isFocusLost = !document.activeElement || document.activeElement === document.body;
+    if (rowWithFocus && isFocusLost) lostRow.current = { path: rowWithFocus, index: before.indexOf(rowWithFocus) };
+    const lost = lostRow.current;
+    if (!lost || isInitialLoading) return;
+    lostRow.current = null;
+    if (!isFocusLost) return;
+    const last = rowsShown.current.length - 1;
+    const next = rowRefs.current.has(lost.path) ? lost.path : rowsShown.current[Math.min(lost.index, last)];
+    if (!focusRow(next)) searchInputRef.current?.focus();
+  });
 
   // Bulk delete selected items - open confirmation modal
   const handleDeleteSelected = () => {
@@ -922,6 +1028,7 @@ const StorageBrowser: React.FC = () => {
       notifySuccess(t('delete.selected.success'), t('delete.selected.successMessage', { count: itemsToDelete.length }));
 
       if (!hasMoved()) setIsDeleteSelectedModalOpen(false);
+      keepFocusOnPage();
     } catch (error) {
       console.error('Failed to delete selected items:', error);
       const data = (error as { response?: { data?: { error?: string; message?: string } } }).response?.data;
@@ -930,6 +1037,7 @@ const StorageBrowser: React.FC = () => {
         (hasOwnMessage(data?.error) && data?.message) || t('notifications.deleteFailed.message'),
       );
       if (!hasMoved()) setIsDeleteSelectedModalOpen(false);
+      keepFocusOnPage();
     } finally {
       setIsDeletingSelected(false);
     }
@@ -977,7 +1085,7 @@ const StorageBrowser: React.FC = () => {
     if (size > 1024 * 1024) {
       return false;
     }
-    if (!allowedExtensions.includes(filename.split('.').pop() || '')) {
+    if (!allowedExtensions.includes(filename.split('.').pop()?.toLowerCase() || '')) {
       return false;
     }
     return true;
@@ -994,6 +1102,7 @@ const StorageBrowser: React.FC = () => {
   const [isFileViewerOpen, setIsFileViewerOpen] = React.useState(false);
   const handleFileViewerToggle = (_event: KeyboardEvent | React.MouseEvent) => {
     setIsFileViewerOpen(!isFileViewerOpen);
+    if (isFileViewerOpen) keepFocusOnPage();
   };
 
   // Counts the previews asked for. Only the newest is shown, and only where it was asked for.
@@ -1014,11 +1123,10 @@ const StorageBrowser: React.FC = () => {
       setIsFileViewerOpen(true);
     } catch (error: unknown) {
       // The answer is asked for as bytes, so its message has to be read out of them
-      const reason = await serverReason(error);
+      const reason = await serverError(error);
       if (isOutdated()) return;
       console.error('Error viewing file', error);
-      const err = error as { response?: { data?: { error?: string } } };
-      notifyWarning(err.response?.data?.error || t('fileViewer.error'), reason || failureMessage);
+      notifyWarning(reason.title || t('fileViewer.error'), reason.message || failureMessage);
     } finally {
       // The newest one ends the spinner, also when it is not shown
       if (request === viewRequest.current) setViewingFile(null);
@@ -1063,9 +1171,10 @@ const StorageBrowser: React.FC = () => {
       window.URL.revokeObjectURL(url);
     } catch (error) {
       console.error('[Download] Error:', error);
+      const reason = await serverError(error);
       notifyWarning(
         t('notifications.downloadFailed.title'),
-        (await serverReason(error)) || t('notifications.downloadFailed.message'),
+        reason.message || t('notifications.downloadFailed.message'),
       );
     } finally {
       setDownloadingFile(null);
@@ -1242,8 +1351,8 @@ const StorageBrowser: React.FC = () => {
         if (controller.signal.aborted) return;
         console.error('Error uploading file', error);
         notifyWarning(
-          error.response?.data?.error || t('upload.failed'),
-          error.response?.data?.message || String(error),
+          serverErrorTitle(error.response?.data) || t('upload.failed'),
+          isUnreachable(error) ? t('upload.unreachable') : error.response?.data?.message || String(error),
         );
         resetSingleFileUploadPanel();
       });
@@ -1489,19 +1598,26 @@ const StorageBrowser: React.FC = () => {
     // Start the upload process, using limit to control the number of concurrent uploads
     const limit = pLimit(maxConcurrentTransfers);
 
+    // A lost connection is said once for all the files that it takes along
+    const drop = { isUnreachableSaid: false };
+
     const promises = fullDroppedFiles.map((file: ExtendedFile) => {
       // A file added again replaces what was on the way under its path
       uploadControllers.current.get(file.path)?.abort();
       const controller = new AbortController();
       uploadControllers.current.set(file.path, controller);
-      return limit(() => handleFileUpload(file, controller.signal));
+      return limit(() => handleFileUpload(file, controller.signal, drop));
     });
 
     await Promise.all(promises);
   };
 
   // Processes a file upload
-  const handleFileUpload = async (file: File, signal: AbortSignal): Promise<void> => {
+  const handleFileUpload = async (
+    file: File,
+    signal: AbortSignal,
+    drop: { isUnreachableSaid: boolean },
+  ): Promise<void> => {
     if (!locationId || !selectedLocation) {
       console.error('[Upload] No location selected');
       return;
@@ -1552,10 +1668,15 @@ const StorageBrowser: React.FC = () => {
         // Stopped on purpose
         if (signal.aborted) return;
         console.error('Error uploading file', error);
-        notifyWarning(
-          error.response?.data?.error || t('upload.failed'),
-          error.response?.data?.message || String(error),
-        );
+        if (!isUnreachable(error)) {
+          notifyWarning(
+            serverErrorTitle(error.response?.data) || t('upload.failed'),
+            error.response?.data?.message || String(error),
+          );
+        } else if (!drop.isUnreachableSaid) {
+          drop.isUnreachableSaid = true;
+          notifyWarning(t('upload.failed'), t('upload.unreachable'));
+        }
         setUploadedFiles((prevUploadedFiles) => [
           ...prevUploadedFiles,
           { loadError: error, fileName: fullFile.name, loadResult: 'danger', path: fullFile.path },
@@ -1576,7 +1697,9 @@ const StorageBrowser: React.FC = () => {
       return (
         <HelperText isLiveRegion>
           <HelperTextItem variant={'error'}>
-            {fileResult.loadError.response?.data?.message || String(fileResult.loadError)}
+            {isUnreachable(fileResult.loadError)
+              ? t('upload.unreachable')
+              : fileResult.loadError.response?.data?.message || String(fileResult.loadError)}
           </HelperTextItem>
         </HelperText>
       );
@@ -1661,12 +1784,16 @@ const StorageBrowser: React.FC = () => {
       if (dialog === deleteDialog.current) {
         setFileToDelete('');
         setIsDeleteFileModalOpen(false);
+        keepFocusOnPage();
       }
       reloadFiles();
     } catch (error: unknown) {
       console.error('Error deleting file', error);
       const err = error as { response?: { data?: { error?: string; message?: string } } };
-      notifyWarning(err.response?.data?.error || t('delete.file.failed'), err.response?.data?.message || String(error));
+      notifyWarning(
+        serverErrorTitle(err.response?.data) || t('delete.file.failed'),
+        err.response?.data?.message || String(error),
+      );
     } finally {
       if (dialog === deleteDialog.current) setIsDeletingFile(false);
     }
@@ -1745,12 +1872,13 @@ const StorageBrowser: React.FC = () => {
       if (dialog === deleteDialog.current) {
         setFolderToDelete('');
         setIsDeleteFolderModalOpen(false);
+        keepFocusOnPage();
       }
     } catch (error: unknown) {
       console.error('Error deleting folder', error);
       const err = error as { response?: { data?: { error?: string; message?: string } } };
       notifyWarning(
-        err.response?.data?.error || t('delete.folder.failed'),
+        serverErrorTitle(err.response?.data) || t('delete.folder.failed'),
         err.response?.data?.message || String(error),
       );
     } finally {
@@ -1820,7 +1948,7 @@ const StorageBrowser: React.FC = () => {
           return;
         }
         notifyWarning(
-          err.response?.data?.error || t('createFolder.failed'),
+          serverErrorTitle(err.response?.data) || t('createFolder.failed'),
           err.response?.data?.message || String(error),
         );
       }
@@ -2009,7 +2137,13 @@ const StorageBrowser: React.FC = () => {
     let cancelled = false;
     try {
       // Cancel the job via API
-      await apiClient.delete(`/transfer/${jobId}`);
+      const answer = await apiClient.delete(`/transfer/${jobId}`);
+      // It had ended before the request arrived: its end is reported as usual, and there is nothing to clean up
+      if (answer?.data?.cancelled === false) {
+        cancelledHere.current.delete(jobId);
+        notifyInfo(t('notifications.modelImport.notCancelled'), t('notifications.modelImport.notCancelledMessage'));
+        return;
+      }
       cancelled = true;
 
       // Fetch job details to show user what was downloaded
@@ -2198,6 +2332,23 @@ const StorageBrowser: React.FC = () => {
       .finally(() => setIsLoadingMore(false));
   }, [isTruncated, isLoadingMore, selectedLocation, refreshFiles, currentPath, paginationToken]);
 
+  // The rows that were there when "Load more" was pressed
+  const loadedBefore = React.useRef<Set<string> | null>(null);
+  const handleLoadMoreClick = () => {
+    loadedBefore.current = new Set(allItems.map((item) => item.path));
+    handleLoadMore();
+  };
+  // The button is gone with the last page: the focus goes on to the first row that it brought
+  React.useEffect(() => {
+    const before = loadedBefore.current;
+    if (isLoadingMore || !before) return;
+    loadedBefore.current = null;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const added = allItems.find((item) => !before.has(item.path));
+    if (!focusRow(added?.path ?? firstPath.current)) searchInputRef.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the loading has ended
+  }, [isLoadingMore]);
+
   // While a search matches nothing that is loaded, the next page is loaded, one at a time. Each step
   // starts from what is on the page then, so there is nothing to stop but the timer.
   const isAutoLoading =
@@ -2269,7 +2420,7 @@ const StorageBrowser: React.FC = () => {
       fields: [
         {
           label: t('table.columns.size'),
-          value: file.size ? formatBytes(file.size) : '-',
+          value: file.size !== undefined ? formatBytes(file.size) : '-',
         },
         {
           label: t('table.columns.lastModified'),
@@ -2282,7 +2433,9 @@ const StorageBrowser: React.FC = () => {
             <Button
               variant="primary"
               size="sm"
-              isDisabled={!validateFileView(file.name, file.size || 0) || viewingFile === file.path}
+              isDisabled={!validateFileView(file.name, file.size || 0)}
+              // Not isDisabled while busy, which drops the focus
+              isAriaDisabled={viewingFile === file.path}
               isLoading={viewingFile === file.path}
               spinnerAriaValueText={t('translation:common.actions.loading')}
               onClick={
@@ -2301,7 +2454,7 @@ const StorageBrowser: React.FC = () => {
               size="sm"
               isLoading={downloadingFile === file.path}
               spinnerAriaValueText={t('translation:common.actions.loading')}
-              isDisabled={downloadingFile === file.path}
+              isAriaDisabled={downloadingFile === file.path}
               onClick={() => handleFileDownload(file)}
               aria-label={t('aria.downloadFile', { name: file.name })}
             >
@@ -2344,8 +2497,21 @@ const StorageBrowser: React.FC = () => {
   return (
     <div>
       <PageSection hasBodyWrapper={false}>
-        <Content component={ContentVariants.h1}>{t('title')}</Content>
+        <div ref={headingRef} tabIndex={-1}>
+          <Content component={ContentVariants.h1}>{t('title')}</Content>
+        </div>
       </PageSection>
+      {hasFailures(locationFailed) && !locationsLoading && (
+        <PageSection hasBodyWrapper={false}>
+          <LocationsError
+            failures={locationFailed}
+            onRetry={() => {
+              storageService.clearLocations();
+              loadLocations();
+            }}
+          />
+        </PageSection>
+      )}
       {selectedLocation && !selectedLocation.available && (
         <PageSection hasBodyWrapper={false}>
           <Alert variant="warning" title={t('alerts.locationUnavailable.title')} isInline>
@@ -2380,6 +2546,14 @@ const StorageBrowser: React.FC = () => {
                       <FormSelectOption key="empty" value="" label={t('locationSelector.noLocations')} isDisabled />
                     ) : null}
 
+                    {isLocationUnknown && !locationsLoading && (
+                      <FormSelectOption
+                        key="unknown"
+                        value={formSelectLocation}
+                        label={formSelectLocation || t('locationSelector.placeholder')}
+                        isDisabled
+                      />
+                    )}
                     {locations.map((loc) => {
                       const label =
                         loc.type === 's3'
@@ -2425,581 +2599,614 @@ const StorageBrowser: React.FC = () => {
           )}
         </Flex>
       </PageSection>
-      <PageSection hasBodyWrapper={false} isFilled={true}>
-        <Flex>
-          <FlexItem>
-            <Breadcrumb ouiaId="PrefixBreadcrumb" aria-label={t('aria.breadcrumb')}>
-              <BreadcrumbItem to={`/browse/${locationId}`}>
-                <Button variant="link" className="breadcrumb-button" onClick={handlePathClick('')}>
-                  {selectedLocation?.name || locationId}
-                </Button>
-              </BreadcrumbItem>
-              {(currentPath.endsWith('/') ? currentPath.slice(0, -1) : currentPath)
-                .split('/')
-                .filter((part) => part) // Remove empty strings from split
-                .map((part, index, pathParts) => (
-                  <BreadcrumbItem key={index}>
-                    <Button
-                      variant="link"
-                      className="breadcrumb-button"
-                      onClick={handlePathClick(pathParts.slice(0, index + 1).join('/') + '/')}
-                      isDisabled={index === pathParts.length - 1}
-                    >
-                      {part}
+      {!isLocationUnknown && (
+        <>
+          <PageSection hasBodyWrapper={false} isFilled={true}>
+            <Flex>
+              <FlexItem>
+                <Breadcrumb ouiaId="PrefixBreadcrumb" aria-label={t('aria.breadcrumb')}>
+                  <BreadcrumbItem to={`/browse/${locationId}`}>
+                    <Button variant="link" className="breadcrumb-button" onClick={handlePathClick('')}>
+                      {selectedLocation?.name || locationId}
                     </Button>
                   </BreadcrumbItem>
-                ))}
-            </Breadcrumb>
-          </FlexItem>
-          <FlexItem>
-            <Button variant="secondary" onClick={copyPrefixToClipboard} className="copy-path-button" ouiaId="CopyPath">
-              {t('actions.copyPath')}
-            </Button>
-          </FlexItem>
-        </Flex>
-      </PageSection>
-      <PageSection hasBodyWrapper={false} isFilled={true}>
-        <Flex direction={{ default: 'column' }}>
-          <FlexItem>
-            <Flex>
-              <FlexItem className="pf-u-max-width-300">
-                <TextInput
-                  value={searchObjectText}
-                  type="search"
-                  onChange={(_event, searchText) => setSearchObjectText(searchText)}
-                  aria-label={t('search.placeholder')}
-                  placeholder={t('search.filterPlaceholder')}
-                  customIcon={<SearchIcon />}
-                  className="buckets-list-filter-search"
-                />
+                  {(currentPath.endsWith('/') ? currentPath.slice(0, -1) : currentPath)
+                    .split('/')
+                    .filter((part) => part) // Remove empty strings from split
+                    .map((part, index, pathParts) => (
+                      <BreadcrumbItem key={index}>
+                        <Button
+                          variant="link"
+                          className="breadcrumb-button"
+                          onClick={handlePathClick(pathParts.slice(0, index + 1).join('/') + '/')}
+                          isDisabled={index === pathParts.length - 1}
+                        >
+                          {part}
+                        </Button>
+                      </BreadcrumbItem>
+                    ))}
+                </Breadcrumb>
               </FlexItem>
               <FlexItem>
-                <FormSelect
-                  value={searchMode}
-                  aria-label={t('aria.searchMode')}
-                  onChange={(_e, v) => setSearchMode(v as 'startsWith' | 'contains')}
-                  isDisabled={!serverSearchActive}
-                  ouiaId="SearchModeSelect"
+                <Button
+                  variant="secondary"
+                  onClick={copyPrefixToClipboard}
+                  className="copy-path-button"
+                  ouiaId="CopyPath"
                 >
-                  <FormSelectOption value="contains" label={t('search.mode.contains')} />
-                  <FormSelectOption value="startsWith" label={t('search.mode.startsWith')} />
-                </FormSelect>
+                  {t('actions.copyPath')}
+                </Button>
               </FlexItem>
-              <FlexItem>
-                <FormSelect
-                  value={maxFilesPerPage.toString()}
-                  aria-label={t('aria.filesPerPage')}
-                  onChange={(_e, value) => {
-                    const newValue = parseInt(value, 10);
-                    setMaxFilesPerPage(newValue);
-                    // Reset pagination and refresh files
-                    setPaginationToken(null);
-                    paginationOffsetRef.current = 0;
-                    setPaginationOffset(0);
-                    if (selectedLocation && selectedLocation.available) {
-                      refreshFiles(selectedLocation, path);
-                    }
-                  }}
-                  ouiaId="PageSizeSelect"
-                  className="page-size-select"
-                >
-                  {getAvailablePageSizes(configuredMax).map((size) => (
-                    <FormSelectOption key={size} value={size.toString()} label={size.toString()} />
-                  ))}
-                </FormSelect>
-              </FlexItem>
-              <FlexItem alignSelf={{ default: 'alignSelfCenter' }}>
-                {tCommon('common.pagination.perPageLabel')}
-              </FlexItem>
-              {searchObjectText.length >= 3 && (
-                <FlexItem>
-                  <Button
-                    variant="secondary"
-                    onClick={() => {
-                      setSearchObjectText('');
-                    }}
-                    ouiaId="ClearSearch"
-                  >
-                    {t('search.clear')}
-                  </Button>
-                </FlexItem>
-              )}
-              <FlexItem flex={{ default: 'flex_1' }}></FlexItem>
+            </Flex>
+          </PageSection>
+          <PageSection hasBodyWrapper={false} isFilled={true}>
+            <Flex direction={{ default: 'column' }}>
               <FlexItem>
                 <Flex>
-                  <FlexItem className="file-folder-buttons">
-                    <Button variant="primary" onClick={handleCreateFolderModalToggle} ouiaId="ShowCreateFolderModal">
-                      {t('actions.createFolder')}
-                    </Button>
+                  <FlexItem className="pf-u-max-width-300">
+                    <TextInput
+                      ref={searchInputRef}
+                      value={searchObjectText}
+                      type="search"
+                      onChange={(_event, searchText) => setSearchObjectText(searchText)}
+                      aria-label={t('search.placeholder')}
+                      placeholder={t('search.filterPlaceholder')}
+                      customIcon={<SearchIcon />}
+                      className="buckets-list-filter-search"
+                    />
                   </FlexItem>
-                  <FlexItem className="file-folder-buttons">
-                    <Button
-                      variant="primary"
-                      onClick={handleUploadSingleFileModalToggle}
-                      ouiaId="ShowUploadSingleFileModal"
+                  <FlexItem>
+                    <FormSelect
+                      value={searchMode}
+                      aria-label={t('aria.searchMode')}
+                      onChange={(_e, v) => setSearchMode(v as 'startsWith' | 'contains')}
+                      isDisabled={!serverSearchActive}
+                      ouiaId="SearchModeSelect"
                     >
-                      {t('actions.uploadSingle')}
-                    </Button>
+                      <FormSelectOption value="contains" label={t('search.mode.contains')} />
+                      <FormSelectOption value="startsWith" label={t('search.mode.startsWith')} />
+                    </FormSelect>
                   </FlexItem>
-                  <FlexItem className="file-folder-buttons">
-                    <Button
-                      variant="primary"
-                      onClick={handleUploadFilesModalToggle}
-                      ouiaId="ShowUploadMultipleFileModal"
+                  <FlexItem>
+                    <FormSelect
+                      value={maxFilesPerPage.toString()}
+                      aria-label={t('aria.filesPerPage')}
+                      onChange={(_e, value) => {
+                        const newValue = parseInt(value, 10);
+                        setMaxFilesPerPage(newValue);
+                        // Reset pagination and refresh files
+                        setPaginationToken(null);
+                        paginationOffsetRef.current = 0;
+                        setPaginationOffset(0);
+                        if (selectedLocation && selectedLocation.available) {
+                          refreshFiles(selectedLocation, path);
+                        }
+                      }}
+                      ouiaId="PageSizeSelect"
+                      className="page-size-select"
                     >
-                      {t('actions.uploadMultiple')}
-                    </Button>
+                      {getAvailablePageSizes(configuredMax).map((size) => (
+                        <FormSelectOption key={size} value={size.toString()} label={size.toString()} />
+                      ))}
+                    </FormSelect>
                   </FlexItem>
-                  <FlexItem className="file-folder-buttons">
-                    <Button
-                      variant="primary"
-                      onClick={handleImportModelModalToggle}
-                      icon={<img className="button-logo" src={HfLogo} alt="" />}
-                      isDisabled={!selectedLocation || !locationId}
-                      ouiaId="ShowImportHFModal"
+                  <FlexItem alignSelf={{ default: 'alignSelfCenter' }}>
+                    {tCommon('common.pagination.perPageLabel')}
+                  </FlexItem>
+                  {searchObjectText.length >= 3 && (
+                    <FlexItem>
+                      <Button
+                        variant="secondary"
+                        onClick={() => {
+                          setSearchObjectText('');
+                        }}
+                        ouiaId="ClearSearch"
+                      >
+                        {t('search.clear')}
+                      </Button>
+                    </FlexItem>
+                  )}
+                  <FlexItem flex={{ default: 'flex_1' }}></FlexItem>
+                  <FlexItem>
+                    <Flex>
+                      <FlexItem className="file-folder-buttons">
+                        <Button
+                          variant="primary"
+                          onClick={handleCreateFolderModalToggle}
+                          isDisabled={isLocationOffline}
+                          ouiaId="ShowCreateFolderModal"
+                        >
+                          {t('actions.createFolder')}
+                        </Button>
+                      </FlexItem>
+                      <FlexItem className="file-folder-buttons">
+                        <Button
+                          variant="primary"
+                          onClick={handleUploadSingleFileModalToggle}
+                          isDisabled={isLocationOffline}
+                          ouiaId="ShowUploadSingleFileModal"
+                        >
+                          {t('actions.uploadSingle')}
+                        </Button>
+                      </FlexItem>
+                      <FlexItem className="file-folder-buttons">
+                        <Button
+                          variant="primary"
+                          onClick={handleUploadFilesModalToggle}
+                          isDisabled={isLocationOffline}
+                          ouiaId="ShowUploadMultipleFileModal"
+                        >
+                          {t('actions.uploadMultiple')}
+                        </Button>
+                      </FlexItem>
+                      <FlexItem className="file-folder-buttons">
+                        <Button
+                          variant="primary"
+                          onClick={handleImportModelModalToggle}
+                          icon={<img className="button-logo" src={HfLogo} alt="" />}
+                          isDisabled={!selectedLocation || !locationId || isLocationOffline}
+                          ouiaId="ShowImportHFModal"
+                        >
+                          {t('actions.importModel')}
+                        </Button>
+                      </FlexItem>
+                    </Flex>
+                  </FlexItem>
+                </Flex>
+              </FlexItem>
+              <FlexItem>
+                {selectedItems.size > 0 && (
+                  <Toolbar>
+                    <ToolbarContent>
+                      <ToolbarItem>
+                        <Content component={ContentVariants.p}>
+                          {t(selectedLinkCount ? 'selection.filesFoldersAndLinks' : 'selection.filesAndFolders', {
+                            files: t('selection.files', { count: selectedFileCount }),
+                            folders: t('selection.folders', { count: selectedFolderCount }),
+                            links: t('selection.links', { count: selectedLinkCount }),
+                          })}
+                        </Content>
+                      </ToolbarItem>
+                      <ToolbarItem>
+                        <Button variant="primary" icon={<CopyIcon />} onClick={handleCopySelected}>
+                          {t('actions.copyTo')}
+                        </Button>
+                      </ToolbarItem>
+                      <ToolbarItem>
+                        <Button
+                          variant="danger"
+                          icon={<TrashIcon />}
+                          onClick={handleDeleteSelected}
+                          isLoading={isDeletingSelected}
+                          spinnerAriaValueText={t('translation:common.actions.loading')}
+                          isDisabled={isDeletingSelected}
+                        >
+                          {tCommon('common.actions.delete')}
+                        </Button>
+                      </ToolbarItem>
+                      <ToolbarItem>
+                        <Button variant="link" onClick={() => setSelectedItems(new Set())}>
+                          {t('actions.clearSelection')}
+                        </Button>
+                      </ToolbarItem>
+                    </ToolbarContent>
+                  </Toolbar>
+                )}
+                {isInitialLoading ? (
+                  <Card component="div">
+                    {/* Table view for loading (desktop) */}
+                    <div className="s4-table-view">
+                      <ResponsiveTableWrapper ariaLabel={t('aria.loadingFiles')}>
+                        <Table aria-label={t('aria.loadingFiles')} isStickyHeader>
+                          <Thead>
+                            <Tr>
+                              <Th screenReaderText={t('aria.select')} />
+                              <Th width={30} className="s4-name-column">
+                                {columnNames.key}
+                              </Th>
+                              <Th width={10} className="s4-hide-below-lg">
+                                {columnNames.lastModified}
+                              </Th>
+                              <Th width={10} className="s4-hide-below-sm">
+                                {columnNames.size}
+                              </Th>
+                              <Th width={10} screenReaderText={t('aria.actions')} />
+                            </Tr>
+                          </Thead>
+                          <Tbody>
+                            {[1, 2, 3, 4, 5].map((i) => (
+                              <Tr key={i} className="bucket-row">
+                                <Td className="bucket-column">
+                                  <Skeleton width="20px" screenreaderText={t('aria.loadingFiles')} />
+                                </Td>
+                                <Td className="bucket-column">
+                                  <Skeleton width="60%" screenreaderText={t('aria.loadingFiles')} />
+                                </Td>
+                                <Td className="bucket-column s4-hide-below-lg">
+                                  <Skeleton width="100px" screenreaderText={t('aria.loadingFiles')} />
+                                </Td>
+                                <Td className="bucket-column s4-hide-below-sm">
+                                  <Skeleton width="60px" screenreaderText={t('aria.loadingFiles')} />
+                                </Td>
+                                <Td className="bucket-column align-right">
+                                  <Skeleton width="80px" screenreaderText={t('aria.loadingFiles')} />
+                                </Td>
+                              </Tr>
+                            ))}
+                          </Tbody>
+                        </Table>
+                      </ResponsiveTableWrapper>
+                    </div>
+                    {/* Card view for loading (mobile) */}
+                    <div className="s4-card-view">
+                      <MobileCardView
+                        items={[]}
+                        isLoading={true}
+                        skeletonCount={5}
+                        ariaLabel={t('aria.loadingFiles')}
+                      />
+                    </div>
+                  </Card>
+                ) : filteredDirectories.length === 0 && filteredFiles.length === 0 && loadFailed ? (
+                  <Card component="div">
+                    <EmptyState icon={SearchIcon} titleText={t('emptyState.loadFailed')}>
+                      <EmptyStateBody>{t('emptyState.loadFailedDescription')}</EmptyStateBody>
+                      <EmptyStateFooter>
+                        <Button onClick={reloadFiles}>{t('emptyState.retry')}</Button>
+                        {searchObjectText && (
+                          <Button variant="secondary" onClick={() => setSearchObjectText('')}>
+                            {t('search.clear')}
+                          </Button>
+                        )}
+                      </EmptyStateFooter>
+                    </EmptyState>
+                  </Card>
+                ) : filteredDirectories.length === 0 &&
+                  filteredFiles.length === 0 &&
+                  !searchObjectText &&
+                  folderMissing ? (
+                  <Card component="div">
+                    <EmptyState icon={SearchIcon} titleText={t('emptyState.folderMissing')}>
+                      <EmptyStateBody>{t('emptyState.folderMissingDescription')}</EmptyStateBody>
+                    </EmptyState>
+                  </Card>
+                ) : filteredDirectories.length === 0 && filteredFiles.length === 0 && !searchObjectText ? (
+                  <Card component="div">
+                    <EmptyState icon={FolderOpenIcon} titleText={t('emptyState.folderEmpty')}>
+                      <EmptyStateBody>{t('emptyState.folderEmptyDescription')}</EmptyStateBody>
+                      <EmptyStateFooter>
+                        <Button onClick={handleCreateFolderModalToggle} isDisabled={isLocationOffline}>
+                          {t('actions.createFolder')}
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          onClick={handleUploadFilesModalToggle}
+                          isDisabled={isLocationOffline}
+                        >
+                          {t('actions.uploadFiles')}
+                        </Button>
+                      </EmptyStateFooter>
+                    </EmptyState>
+                  </Card>
+                ) : filteredDirectories.length === 0 && filteredFiles.length === 0 && searchObjectText ? (
+                  <Card component="div">
+                    {/* "No files match" only once everything has been searched */}
+                    <EmptyState
+                      icon={SearchIcon}
+                      titleText={t(
+                        isTruncated || searchLimit || listOutdated
+                          ? 'emptyState.noResultsSoFar'
+                          : 'emptyState.noSearchResults',
+                      )}
                     >
-                      {t('actions.importModel')}
-                    </Button>
+                      {!isTruncated && !searchLimit && !listOutdated && (
+                        <EmptyStateBody>
+                          {t('emptyState.noSearchResultsDescription', { searchText: searchObjectText })}
+                        </EmptyStateBody>
+                      )}
+                      <EmptyStateFooter>
+                        <Button variant="secondary" onClick={() => setSearchObjectText('')}>
+                          {t('search.clear')}
+                        </Button>
+                      </EmptyStateFooter>
+                    </EmptyState>
+                  </Card>
+                ) : (
+                  <Card component="div">
+                    {/* Table view (desktop) */}
+                    <div className="s4-table-view">
+                      <ResponsiveTableWrapper ariaLabel={t('aria.filesList')}>
+                        <Table aria-label={t('aria.filesList')} isStickyHeader>
+                          <Thead>
+                            <Tr>
+                              <Th className="pf-v6-c-table__check">
+                                {/* Not the table's own checkboxes, which are only named in English */}
+                                <Checkbox
+                                  id="select-all"
+                                  aria-label={t('aria.selectAllRows')}
+                                  isChecked={
+                                    selectedItems.size > 0 &&
+                                    selectedItems.size === filteredFiles.length + filteredDirectories.length &&
+                                    filteredFiles.length + filteredDirectories.length > 0
+                                  }
+                                  onChange={(_event, isSelecting) => handleSelectAll(isSelecting)}
+                                />
+                              </Th>
+                              <Th width={30} sort={getSortParams(0)} className="s4-name-column">
+                                {columnNames.key}
+                              </Th>
+                              <Th width={10} sort={getSortParams(1)} className="s4-hide-below-lg">
+                                {columnNames.lastModified}
+                              </Th>
+                              <Th width={10} sort={getSortParams(2)} className="s4-hide-below-sm">
+                                {columnNames.size}
+                              </Th>
+                              <Th width={10} screenReaderText={t('aria.actions')} />
+                            </Tr>
+                          </Thead>
+                          <Tbody>
+                            {sortedDirectories.map((dir) => (
+                              <Tr
+                                key={dir.path}
+                                className={`bucket-row${focusedPath === dir.path ? ' focused-row' : ''}`}
+                                isRowSelected={selectedItems.has(dir.path)}
+                                tabIndex={0}
+                                data-row-path={dir.path}
+                                ref={rowRef(dir.path)}
+                                onFocus={() => setFocusedPath(dir.path)}
+                                // Not onRowClick, which takes Enter and Space away from what is in the row
+                                onClick={(event: React.MouseEvent) => {
+                                  if (event.shiftKey) {
+                                    handleShiftClick(dir.path);
+                                  }
+                                }}
+                              >
+                                <Td className="pf-v6-c-table__check">
+                                  <Checkbox
+                                    id={`select-folder-${dir.path}`}
+                                    aria-label={t('aria.selectFolder', { name: dir.name })}
+                                    isChecked={selectedItems.has(dir.path)}
+                                    onChange={(_event, isSelecting) => handleSelectRow(dir.path, isSelecting)}
+                                  />
+                                </Td>
+                                <Td className="bucket-column s4-wrap-anywhere">
+                                  <Button
+                                    variant="link"
+                                    onClick={handlePathClick(dir.path)}
+                                    className="button-folder-link"
+                                  >
+                                    <FolderIcon className="folder-icon" />
+                                    {dir.name}
+                                  </Button>
+                                </Td>
+                                <Td className="bucket-column s4-hide-below-lg">
+                                  {dir.modified ? new Date(dir.modified).toLocaleString() : '-'}
+                                </Td>
+                                <Td className="bucket-column s4-hide-below-sm">-</Td>
+                                <Td className="bucket-column align-right">
+                                  <Tooltip content={<div>{t('tooltips.deleteFolder')}</div>}>
+                                    <Button
+                                      variant="danger"
+                                      className="button-file-control"
+                                      onClick={handleDeleteFolderClick(dir.path)}
+                                      aria-label={t('aria.deleteFolder', { name: dir.name })}
+                                    >
+                                      <TrashIcon />
+                                    </Button>
+                                  </Tooltip>
+                                </Td>
+                              </Tr>
+                            ))}
+                          </Tbody>
+                          <Tbody>
+                            {sortedFiles.map((file) => {
+                              return (
+                                <Tr
+                                  key={file.path}
+                                  className={`bucket-row${focusedPath === file.path ? ' focused-row' : ''}`}
+                                  isRowSelected={selectedItems.has(file.path)}
+                                  tabIndex={0}
+                                  data-row-path={file.path}
+                                  ref={rowRef(file.path)}
+                                  onFocus={() => setFocusedPath(file.path)}
+                                  onClick={(event: React.MouseEvent) => {
+                                    if (event.shiftKey) {
+                                      handleShiftClick(file.path);
+                                    }
+                                  }}
+                                >
+                                  <Td className="pf-v6-c-table__check">
+                                    <Checkbox
+                                      id={`select-file-${file.path}`}
+                                      aria-label={t('aria.selectFile', { name: file.name })}
+                                      isChecked={selectedItems.has(file.path)}
+                                      onChange={(_event, isSelecting) => handleSelectRow(file.path, isSelecting)}
+                                    />
+                                  </Td>
+                                  <Td className="bucket-column s4-wrap-anywhere">
+                                    {file.type === 'symlink' ? (
+                                      <LinkIcon className="file-icon" />
+                                    ) : (
+                                      <FileIcon className="file-icon" />
+                                    )}
+                                    {file.name}
+                                  </Td>
+                                  <Td className="bucket-column s4-hide-below-lg">
+                                    {file.modified ? new Date(file.modified).toLocaleString() : '-'}
+                                  </Td>
+                                  <Td className="bucket-column s4-hide-below-sm">
+                                    {file.size !== undefined ? formatBytes(file.size) : '-'}
+                                  </Td>
+                                  <Td className="bucket-column align-right">
+                                    <ToolbarContent>
+                                      <ToolbarGroup
+                                        variant="action-group-plain"
+                                        align={{ default: 'alignEnd' }}
+                                        gap={{ default: 'gapMd', md: 'gapMd' }}
+                                      >
+                                        <ToolbarItem gap={{ default: 'gapLg' }}>
+                                          <Tooltip content={<div>{t('tooltips.viewFile')}</div>}>
+                                            <Button
+                                              variant="primary"
+                                              className="button-file-control"
+                                              isDisabled={!validateFileView(file.name, file.size || 0)}
+                                              isAriaDisabled={viewingFile === file.path}
+                                              isLoading={viewingFile === file.path}
+                                              spinnerAriaValueText={t('translation:common.actions.loading')}
+                                              onClick={
+                                                selectedLocation?.type === 'local'
+                                                  ? handleLocalFileViewClick(file.path)
+                                                  : handleObjectViewClick(file.path)
+                                              }
+                                              aria-label={t('aria.viewFile', { name: file.name })}
+                                            >
+                                              {viewingFile !== file.path && <EyeIcon />}
+                                            </Button>
+                                          </Tooltip>
+                                        </ToolbarItem>
+                                        <ToolbarItem gap={{ default: 'gapLg' }}>
+                                          <Tooltip content={<div>{t('tooltips.downloadFile')}</div>}>
+                                            <Button
+                                              variant="primary"
+                                              className="button-file-control"
+                                              isLoading={downloadingFile === file.path}
+                                              spinnerAriaValueText={t('translation:common.actions.loading')}
+                                              isAriaDisabled={downloadingFile === file.path}
+                                              onClick={() => handleFileDownload(file)}
+                                              aria-label={t('aria.downloadFile', { name: file.name })}
+                                            >
+                                              {downloadingFile !== file.path && <DownloadIcon />}
+                                            </Button>
+                                          </Tooltip>
+                                        </ToolbarItem>
+                                        {selectedLocation?.type === 's3' && (
+                                          <ToolbarItem gap={{ default: 'gapLg' }}>
+                                            <Tooltip content={<div>{t('tooltips.viewDetails')}</div>}>
+                                              <Button
+                                                variant="secondary"
+                                                className="button-file-control"
+                                                onClick={handleFileDetailsClick(file.path)}
+                                                aria-label={t('aria.viewDetails', { name: file.name })}
+                                              >
+                                                <InfoCircleIcon />
+                                              </Button>
+                                            </Tooltip>
+                                          </ToolbarItem>
+                                        )}
+                                        <ToolbarItem variant="separator" />
+                                        <ToolbarItem>
+                                          <Tooltip content={<div>{t('tooltips.deleteFile')}</div>}>
+                                            <Button
+                                              variant="danger"
+                                              className="button-file-control"
+                                              onClick={handleDeleteFileClick(file.path)}
+                                              aria-label={t('aria.deleteFile', { name: file.name })}
+                                            >
+                                              <TrashIcon />
+                                            </Button>
+                                          </Tooltip>
+                                        </ToolbarItem>
+                                      </ToolbarGroup>
+                                    </ToolbarContent>
+                                  </Td>
+                                </Tr>
+                              );
+                            })}
+                          </Tbody>
+                        </Table>
+                      </ResponsiveTableWrapper>
+                    </div>
+                    {/* Card view (mobile) */}
+                    <div className="s4-card-view" ref={cardViewRef}>
+                      <MobileCardView items={mobileCardItems} ariaLabel={t('aria.filesList')} />
+                    </div>
+                  </Card>
+                )}
+                {/* Pagination Controls */}
+                {searchLimit && !isInitialLoading && (
+                  <Alert variant="warning" isInline title={t('search.limit.title')} className="pf-u-margin-top-md">
+                    <p>
+                      {t(searchLimit.isNextPage ? 'search.limit.nextPage' : 'search.limit.firstPage', {
+                        seconds: searchLimit.seconds,
+                      })}
+                    </p>
+                    {!searchLimit.isNextPage && (
+                      <Button variant="link" isInline onClick={reloadFiles}>
+                        {t('search.limit.retry')}
+                      </Button>
+                    )}
+                  </Alert>
+                )}
+                {listOutdated && !isInitialLoading && (
+                  <Alert variant="warning" isInline title={t('search.outdated.title')} className="pf-u-margin-top-md">
+                    {hasMorePages ? (
+                      <>
+                        <p>{t('search.outdated.manualMessage', { seconds: listOutdated.seconds })}</p>
+                        <Button variant="link" isInline onClick={reloadFiles}>
+                          {t('search.outdated.reload')}
+                        </Button>
+                      </>
+                    ) : (
+                      <p>{t('search.outdated.message', { seconds: listOutdated.seconds })}</p>
+                    )}
+                  </Alert>
+                )}
+                {isTruncated && !isInitialLoading && (
+                  <Flex direction={{ default: 'row' }} className="pf-u-margin-top-md">
+                    <FlexItem>
+                      <Button
+                        variant="secondary"
+                        onClick={handleLoadMoreClick}
+                        isAriaDisabled={isLoadingMore || deepSearchActive}
+                        ouiaId="LoadMore"
+                      >
+                        {isLoadingMore
+                          ? t('pagination.loading')
+                          : `${t('pagination.loadMore')} (${t('pagination.moreAvailable')})`}
+                      </Button>
+                    </FlexItem>
+                  </Flex>
+                )}
+                {/* Deep Search UI */}
+                {deepSearchActive && (
+                  <Flex direction={{ default: 'row' }} className="pf-u-margin-top-md">
+                    <FlexItem>
+                      <Content component={ContentVariants.p}>
+                        {t('search.deepSearchActive', { count: autoPages })}
+                      </Content>
+                    </FlexItem>
+                    <FlexItem>
+                      <Button variant="secondary" onClick={() => setAutoLoadStopped(true)} ouiaId="CancelDeepSearch">
+                        {t('search.cancel')}
+                      </Button>
+                    </FlexItem>
+                  </Flex>
+                )}
+                {searchObjectText && isTruncated && !isInitialLoading && !deepSearchActive && (
+                  <Flex direction={{ default: 'column' }} className="pf-u-margin-top-md">
+                    <FlexItem>
+                      <Content component={ContentVariants.p}>
+                        {t(serverSearchActive ? 'search.moreToSearch' : 'search.loadedOnly')}
+                      </Content>
+                    </FlexItem>
+                  </Flex>
+                )}
+                <Flex direction={{ default: 'column' }}>
+                  <FlexItem className="file-list-notes" align={{ default: 'alignRight' }}>
+                    <Content component={ContentVariants.small}>{t('notes.fileViewerLimit')}</Content>
+                  </FlexItem>
+                  <FlexItem className="file-list-notes" align={{ default: 'alignRight' }}>
+                    <Content component={ContentVariants.small}>{t('notes.lastItemDeletesFolder')}</Content>
+                  </FlexItem>
+                  <FlexItem className="file-list-notes" align={{ default: 'alignRight' }}>
+                    <Content component={ContentVariants.small}>{t('notes.largeDownloadWarning')}</Content>
                   </FlexItem>
                 </Flex>
               </FlexItem>
             </Flex>
-          </FlexItem>
-          <FlexItem>
-            {selectedItems.size > 0 && (
-              <Toolbar>
-                <ToolbarContent>
-                  <ToolbarItem>
-                    <Content component={ContentVariants.p}>
-                      {t(selectedLinkCount ? 'selection.filesFoldersAndLinks' : 'selection.filesAndFolders', {
-                        files: selectedFileCount,
-                        folders: selectedFolderCount,
-                        links: selectedLinkCount,
-                      })}
-                    </Content>
-                  </ToolbarItem>
-                  <ToolbarItem>
-                    <Button variant="primary" icon={<CopyIcon />} onClick={handleCopySelected}>
-                      {t('actions.copyTo')}
-                    </Button>
-                  </ToolbarItem>
-                  <ToolbarItem>
-                    <Button
-                      variant="danger"
-                      icon={<TrashIcon />}
-                      onClick={handleDeleteSelected}
-                      isLoading={isDeletingSelected}
-                      spinnerAriaValueText={t('translation:common.actions.loading')}
-                      isDisabled={isDeletingSelected}
-                    >
-                      {tCommon('common.actions.delete')}
-                    </Button>
-                  </ToolbarItem>
-                  <ToolbarItem>
-                    <Button variant="link" onClick={() => setSelectedItems(new Set())}>
-                      {t('actions.clearSelection')}
-                    </Button>
-                  </ToolbarItem>
-                </ToolbarContent>
-              </Toolbar>
-            )}
-            {isInitialLoading ? (
-              <Card component="div">
-                {/* Table view for loading (desktop) */}
-                <div className="s4-table-view">
-                  <ResponsiveTableWrapper ariaLabel={t('aria.loadingFiles')}>
-                    <Table aria-label={t('aria.loadingFiles')} isStickyHeader>
-                      <Thead>
-                        <Tr>
-                          <Th screenReaderText={t('aria.select')} />
-                          <Th width={30}>{columnNames.key}</Th>
-                          <Th width={10} className="s4-hide-below-md">
-                            {columnNames.lastModified}
-                          </Th>
-                          <Th width={10} className="s4-hide-below-sm">
-                            {columnNames.size}
-                          </Th>
-                          <Th width={10} screenReaderText={t('aria.actions')} />
-                        </Tr>
-                      </Thead>
-                      <Tbody>
-                        {[1, 2, 3, 4, 5].map((i) => (
-                          <Tr key={i} className="bucket-row">
-                            <Td className="bucket-column">
-                              <Skeleton width="20px" screenreaderText={t('aria.loadingFiles')} />
-                            </Td>
-                            <Td className="bucket-column">
-                              <Skeleton width="60%" screenreaderText={t('aria.loadingFiles')} />
-                            </Td>
-                            <Td className="bucket-column s4-hide-below-md">
-                              <Skeleton width="100px" screenreaderText={t('aria.loadingFiles')} />
-                            </Td>
-                            <Td className="bucket-column s4-hide-below-sm">
-                              <Skeleton width="60px" screenreaderText={t('aria.loadingFiles')} />
-                            </Td>
-                            <Td className="bucket-column align-right">
-                              <Skeleton width="80px" screenreaderText={t('aria.loadingFiles')} />
-                            </Td>
-                          </Tr>
-                        ))}
-                      </Tbody>
-                    </Table>
-                  </ResponsiveTableWrapper>
-                </div>
-                {/* Card view for loading (mobile) */}
-                <div className="s4-card-view">
-                  <MobileCardView items={[]} isLoading={true} skeletonCount={5} ariaLabel={t('aria.loadingFiles')} />
-                </div>
-              </Card>
-            ) : filteredDirectories.length === 0 && filteredFiles.length === 0 && loadFailed ? (
-              <Card component="div">
-                <EmptyState icon={SearchIcon} titleText={t('emptyState.loadFailed')}>
-                  <EmptyStateBody>{t('emptyState.loadFailedDescription')}</EmptyStateBody>
-                  <EmptyStateFooter>
-                    <Button onClick={reloadFiles}>{t('emptyState.retry')}</Button>
-                    {searchObjectText && (
-                      <Button variant="secondary" onClick={() => setSearchObjectText('')}>
-                        {t('search.clear')}
-                      </Button>
-                    )}
-                  </EmptyStateFooter>
-                </EmptyState>
-              </Card>
-            ) : filteredDirectories.length === 0 && filteredFiles.length === 0 && !searchObjectText ? (
-              <Card component="div">
-                <EmptyState icon={FolderOpenIcon} titleText={t('emptyState.folderEmpty')}>
-                  <EmptyStateBody>{t('emptyState.folderEmptyDescription')}</EmptyStateBody>
-                  <EmptyStateFooter>
-                    <Button onClick={handleCreateFolderModalToggle}>{t('actions.createFolder')}</Button>
-                    <Button variant="secondary" onClick={handleUploadFilesModalToggle}>
-                      {t('actions.uploadFiles')}
-                    </Button>
-                  </EmptyStateFooter>
-                </EmptyState>
-              </Card>
-            ) : filteredDirectories.length === 0 && filteredFiles.length === 0 && searchObjectText ? (
-              <Card component="div">
-                {/* "No files match" only once everything has been searched */}
-                <EmptyState
-                  icon={SearchIcon}
-                  titleText={t(
-                    isTruncated || searchLimit || listOutdated
-                      ? 'emptyState.noResultsSoFar'
-                      : 'emptyState.noSearchResults',
-                  )}
-                >
-                  {!isTruncated && !searchLimit && !listOutdated && (
-                    <EmptyStateBody>
-                      {t('emptyState.noSearchResultsDescription', { searchText: searchObjectText })}
-                    </EmptyStateBody>
-                  )}
-                  <EmptyStateFooter>
-                    <Button variant="secondary" onClick={() => setSearchObjectText('')}>
-                      {t('search.clear')}
-                    </Button>
-                  </EmptyStateFooter>
-                </EmptyState>
-              </Card>
-            ) : (
-              <Card component="div">
-                {/* Table view (desktop) */}
-                <div className="s4-table-view">
-                  <ResponsiveTableWrapper ariaLabel={t('aria.filesList')}>
-                    <Table aria-label={t('aria.filesList')} isStickyHeader>
-                      <Thead>
-                        <Tr>
-                          <Th className="pf-v6-c-table__check">
-                            {/* Not the table's own checkboxes, which are only named in English */}
-                            <Checkbox
-                              id="select-all"
-                              aria-label={t('aria.selectAllRows')}
-                              isChecked={
-                                selectedItems.size > 0 &&
-                                selectedItems.size === filteredFiles.length + filteredDirectories.length &&
-                                filteredFiles.length + filteredDirectories.length > 0
-                              }
-                              onChange={(_event, isSelecting) => handleSelectAll(isSelecting)}
-                            />
-                          </Th>
-                          <Th width={30} sort={getSortParams(0)}>
-                            {columnNames.key}
-                          </Th>
-                          <Th width={10} sort={getSortParams(1)} className="s4-hide-below-md">
-                            {columnNames.lastModified}
-                          </Th>
-                          <Th width={10} sort={getSortParams(2)} className="s4-hide-below-sm">
-                            {columnNames.size}
-                          </Th>
-                          <Th width={10} screenReaderText={t('aria.actions')} />
-                        </Tr>
-                      </Thead>
-                      <Tbody>
-                        {sortedDirectories.map((dir, rowIndex) => (
-                          <Tr
-                            key={dir.path}
-                            className={`bucket-row${focusedRowIndex === rowIndex ? ' focused-row' : ''}`}
-                            isRowSelected={selectedItems.has(dir.path)}
-                            tabIndex={0}
-                            ref={(el: HTMLTableRowElement | null) => {
-                              if (el) {
-                                rowRefs.current.set(rowIndex, el);
-                              } else {
-                                rowRefs.current.delete(rowIndex);
-                              }
-                            }}
-                            onFocus={() => setFocusedRowIndex(rowIndex)}
-                            onRowClick={(event) => {
-                              if (event?.shiftKey) {
-                                handleShiftClick(dir.path);
-                              }
-                            }}
-                          >
-                            <Td className="pf-v6-c-table__check">
-                              <Checkbox
-                                id={`select-folder-${dir.path}`}
-                                aria-label={t('aria.selectFolder', { name: dir.name })}
-                                isChecked={selectedItems.has(dir.path)}
-                                onChange={(_event, isSelecting) => handleSelectRow(dir.path, isSelecting)}
-                              />
-                            </Td>
-                            <Td className="bucket-column">
-                              <Button variant="link" onClick={handlePathClick(dir.path)} className="button-folder-link">
-                                <FolderIcon className="folder-icon" />
-                                {dir.name}
-                              </Button>
-                            </Td>
-                            <Td className="bucket-column s4-hide-below-md">
-                              {dir.modified ? new Date(dir.modified).toLocaleString() : '-'}
-                            </Td>
-                            <Td className="bucket-column s4-hide-below-sm">-</Td>
-                            <Td className="bucket-column align-right">
-                              <Tooltip content={<div>{t('tooltips.deleteFolder')}</div>}>
-                                <Button
-                                  variant="danger"
-                                  className="button-file-control"
-                                  onClick={handleDeleteFolderClick(dir.path)}
-                                  aria-label={t('aria.deleteFolder', { name: dir.name })}
-                                >
-                                  <TrashIcon />
-                                </Button>
-                              </Tooltip>
-                            </Td>
-                          </Tr>
-                        ))}
-                      </Tbody>
-                      <Tbody>
-                        {sortedFiles.map((file, rowIndex) => {
-                          // File rows come after directory rows in the combined allItems array
-                          const combinedIndex = sortedDirectories.length + rowIndex;
-                          return (
-                            <Tr
-                              key={file.path}
-                              className={`bucket-row${focusedRowIndex === combinedIndex ? ' focused-row' : ''}`}
-                              isRowSelected={selectedItems.has(file.path)}
-                              tabIndex={0}
-                              ref={(el: HTMLTableRowElement | null) => {
-                                if (el) {
-                                  rowRefs.current.set(combinedIndex, el);
-                                } else {
-                                  rowRefs.current.delete(combinedIndex);
-                                }
-                              }}
-                              onFocus={() => setFocusedRowIndex(combinedIndex)}
-                              onRowClick={(event) => {
-                                if (event?.shiftKey) {
-                                  handleShiftClick(file.path);
-                                }
-                              }}
-                            >
-                              <Td className="pf-v6-c-table__check">
-                                <Checkbox
-                                  id={`select-file-${file.path}`}
-                                  aria-label={t('aria.selectFile', { name: file.name })}
-                                  isChecked={selectedItems.has(file.path)}
-                                  onChange={(_event, isSelecting) => handleSelectRow(file.path, isSelecting)}
-                                />
-                              </Td>
-                              <Td className="bucket-column">
-                                {file.type === 'symlink' ? (
-                                  <LinkIcon className="file-icon" />
-                                ) : (
-                                  <FileIcon className="file-icon" />
-                                )}
-                                {file.name}
-                              </Td>
-                              <Td className="bucket-column s4-hide-below-md">
-                                {file.modified ? new Date(file.modified).toLocaleString() : '-'}
-                              </Td>
-                              <Td className="bucket-column s4-hide-below-sm">
-                                {file.size ? formatBytes(file.size) : '-'}
-                              </Td>
-                              <Td className="bucket-column align-right">
-                                <ToolbarContent>
-                                  <ToolbarGroup
-                                    variant="action-group-plain"
-                                    align={{ default: 'alignEnd' }}
-                                    gap={{ default: 'gapMd', md: 'gapMd' }}
-                                  >
-                                    <ToolbarItem gap={{ default: 'gapLg' }}>
-                                      <Tooltip content={<div>{t('tooltips.viewFile')}</div>}>
-                                        <Button
-                                          variant="primary"
-                                          className="button-file-control"
-                                          isDisabled={
-                                            !validateFileView(file.name, file.size || 0) || viewingFile === file.path
-                                          }
-                                          isLoading={viewingFile === file.path}
-                                          spinnerAriaValueText={t('translation:common.actions.loading')}
-                                          onClick={
-                                            selectedLocation?.type === 'local'
-                                              ? handleLocalFileViewClick(file.path)
-                                              : handleObjectViewClick(file.path)
-                                          }
-                                          aria-label={t('aria.viewFile', { name: file.name })}
-                                        >
-                                          {viewingFile !== file.path && <EyeIcon />}
-                                        </Button>
-                                      </Tooltip>
-                                    </ToolbarItem>
-                                    <ToolbarItem gap={{ default: 'gapLg' }}>
-                                      <Tooltip content={<div>{t('tooltips.downloadFile')}</div>}>
-                                        <Button
-                                          variant="primary"
-                                          className="button-file-control"
-                                          isLoading={downloadingFile === file.path}
-                                          spinnerAriaValueText={t('translation:common.actions.loading')}
-                                          isDisabled={downloadingFile === file.path}
-                                          onClick={() => handleFileDownload(file)}
-                                          aria-label={t('aria.downloadFile', { name: file.name })}
-                                        >
-                                          {downloadingFile !== file.path && <DownloadIcon />}
-                                        </Button>
-                                      </Tooltip>
-                                    </ToolbarItem>
-                                    {selectedLocation?.type === 's3' && (
-                                      <ToolbarItem gap={{ default: 'gapLg' }}>
-                                        <Tooltip content={<div>{t('tooltips.viewDetails')}</div>}>
-                                          <Button
-                                            variant="secondary"
-                                            className="button-file-control"
-                                            onClick={handleFileDetailsClick(file.path)}
-                                            aria-label={t('aria.viewDetails', { name: file.name })}
-                                          >
-                                            <InfoCircleIcon />
-                                          </Button>
-                                        </Tooltip>
-                                      </ToolbarItem>
-                                    )}
-                                    <ToolbarItem variant="separator" />
-                                    <ToolbarItem>
-                                      <Tooltip content={<div>{t('tooltips.deleteFile')}</div>}>
-                                        <Button
-                                          variant="danger"
-                                          className="button-file-control"
-                                          onClick={handleDeleteFileClick(file.path)}
-                                          aria-label={t('aria.deleteFile', { name: file.name })}
-                                        >
-                                          <TrashIcon />
-                                        </Button>
-                                      </Tooltip>
-                                    </ToolbarItem>
-                                  </ToolbarGroup>
-                                </ToolbarContent>
-                              </Td>
-                            </Tr>
-                          );
-                        })}
-                      </Tbody>
-                    </Table>
-                  </ResponsiveTableWrapper>
-                </div>
-                {/* Card view (mobile) */}
-                <div className="s4-card-view">
-                  <MobileCardView items={mobileCardItems} ariaLabel={t('aria.filesList')} />
-                </div>
-              </Card>
-            )}
-            {/* Pagination Controls */}
-            {searchLimit && !isInitialLoading && (
-              <Alert variant="warning" isInline title={t('search.limit.title')} className="pf-u-margin-top-md">
-                <p>
-                  {t(searchLimit.isNextPage ? 'search.limit.nextPage' : 'search.limit.firstPage', {
-                    seconds: searchLimit.seconds,
-                  })}
-                </p>
-                {!searchLimit.isNextPage && (
-                  <Button variant="link" isInline onClick={reloadFiles}>
-                    {t('search.limit.retry')}
-                  </Button>
-                )}
-              </Alert>
-            )}
-            {listOutdated && !isInitialLoading && (
-              <Alert variant="warning" isInline title={t('search.outdated.title')} className="pf-u-margin-top-md">
-                {hasMorePages ? (
-                  <>
-                    <p>{t('search.outdated.manualMessage', { seconds: listOutdated.seconds })}</p>
-                    <Button variant="link" isInline onClick={reloadFiles}>
-                      {t('search.outdated.reload')}
-                    </Button>
-                  </>
-                ) : (
-                  <p>{t('search.outdated.message', { seconds: listOutdated.seconds })}</p>
-                )}
-              </Alert>
-            )}
-            {isTruncated && !isInitialLoading && (
-              <Flex direction={{ default: 'row' }} className="pf-u-margin-top-md">
-                <FlexItem>
-                  <Button
-                    variant="secondary"
-                    onClick={handleLoadMore}
-                    isDisabled={isLoadingMore || deepSearchActive}
-                    ouiaId="LoadMore"
-                  >
-                    {isLoadingMore
-                      ? t('pagination.loading')
-                      : `${t('pagination.loadMore')} (${t('pagination.moreAvailable')})`}
-                  </Button>
-                </FlexItem>
-              </Flex>
-            )}
-            {/* Deep Search UI */}
-            {deepSearchActive && (
-              <Flex direction={{ default: 'row' }} className="pf-u-margin-top-md">
-                <FlexItem>
-                  <Content component={ContentVariants.p}>{t('search.deepSearchActive', { count: autoPages })}</Content>
-                </FlexItem>
-                <FlexItem>
-                  <Button variant="secondary" onClick={() => setAutoLoadStopped(true)} ouiaId="CancelDeepSearch">
-                    {t('search.cancel')}
-                  </Button>
-                </FlexItem>
-              </Flex>
-            )}
-            {searchObjectText && isTruncated && !isInitialLoading && !deepSearchActive && (
-              <Flex direction={{ default: 'column' }} className="pf-u-margin-top-md">
-                <FlexItem>
-                  <Content component={ContentVariants.p}>
-                    {t(serverSearchActive ? 'search.moreToSearch' : 'search.loadedOnly')}
-                  </Content>
-                </FlexItem>
-              </Flex>
-            )}
-            <Flex direction={{ default: 'column' }}>
-              <FlexItem className="file-list-notes" align={{ default: 'alignRight' }}>
-                <Content component={ContentVariants.small}>{t('notes.fileViewerLimit')}</Content>
-              </FlexItem>
-              <FlexItem className="file-list-notes" align={{ default: 'alignRight' }}>
-                <Content component={ContentVariants.small}>{t('notes.lastItemDeletesFolder')}</Content>
-              </FlexItem>
-              <FlexItem className="file-list-notes" align={{ default: 'alignRight' }}>
-                <Content component={ContentVariants.small}>{t('notes.largeDownloadWarning')}</Content>
-              </FlexItem>
-            </Flex>
-          </FlexItem>
-        </Flex>
-      </PageSection>
+          </PageSection>
+        </>
+      )}
       <Modal
         isOpen={isFileViewerOpen}
         onClose={handleFileViewerToggle}
@@ -3529,6 +3736,7 @@ const StorageBrowser: React.FC = () => {
           reloadFiles();
           // Clear selection
           setSelectedItems(new Set());
+          keepFocusOnPage();
         }}
         sourceLocationId={locationId!}
         sourceType={selectedLocation?.type || 's3'}

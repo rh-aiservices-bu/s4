@@ -25,7 +25,7 @@ import {
 import { DatabaseIcon, GlobeIcon } from '@patternfly/react-icons';
 import * as React from 'react';
 import apiClient from '@app/utils/apiClient';
-import { notifyApiError, notifySuccess } from '@app/utils/notifications';
+import { notifyApiError, notifyError, notifySuccess } from '@app/utils/notifications';
 import { storageService } from '../../services/storageService';
 import { PAGE_SIZE_PRESETS, snapToNearestPreset } from '@app/utils/paginationPresets';
 import SecretInput, { REDACTED_SECRET } from './SecretInput';
@@ -109,7 +109,7 @@ const SettingsManagement: React.FunctionComponent = () => {
       })
       .catch((error) => {
         console.error(error);
-        notifyApiError(t('s3.save'), error);
+        notifyError(t('loadFailed'), error.response?.data?.message || error.message);
       })
       .finally(() => {
         setS3Loading(false);
@@ -189,7 +189,7 @@ const SettingsManagement: React.FunctionComponent = () => {
       })
       .catch((error) => {
         console.error(error);
-        notifyApiError(t('huggingface.save'), error);
+        notifyError(t('loadFailed'), error.response?.data?.message || error.message);
       })
       .finally(() => {
         setHfLoading(false);
@@ -251,6 +251,9 @@ const SettingsManagement: React.FunctionComponent = () => {
 
   const [maxConcurrentTransfers, setMaxConcurrentTransfers] = React.useState<number>(0);
   const [maxFilesPerPage, setMaxFilesPerPage] = React.useState<number>(100);
+  // What the sliders show before the values have come from the server must not be saved
+  const [concurrencyLoaded, setConcurrencyLoaded] = React.useState(false);
+  const [maxFilesLoaded, setMaxFilesLoaded] = React.useState(false);
 
   // Build customSteps for the pagination slider — evenly-spaced percentage ticks
   const paginationSteps = React.useMemo(
@@ -280,11 +283,12 @@ const SettingsManagement: React.FunctionComponent = () => {
         const { maxConcurrentTransfers } = response.data;
         if (maxConcurrentTransfers !== undefined) {
           setMaxConcurrentTransfers(maxConcurrentTransfers);
+          setConcurrencyLoaded(true);
         }
       })
       .catch((error) => {
         console.error(error);
-        notifyApiError(t('concurrency.save'), error);
+        notifyError(t('loadFailed'), error.response?.data?.message || error.message);
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -296,11 +300,12 @@ const SettingsManagement: React.FunctionComponent = () => {
         const { maxFilesPerPage } = response.data;
         if (maxFilesPerPage !== undefined) {
           setMaxFilesPerPage(snapToNearestPreset(maxFilesPerPage));
+          setMaxFilesLoaded(true);
         }
       })
       .catch((error) => {
         console.error(error);
-        notifyApiError(t('pagination.save'), error);
+        notifyError(t('loadFailed'), error.response?.data?.message || error.message);
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -362,7 +367,7 @@ const SettingsManagement: React.FunctionComponent = () => {
       })
       .catch((error) => {
         console.error(error);
-        notifyApiError(t('proxy.save'), error);
+        notifyError(t('loadFailed'), error.response?.data?.message || error.message);
       })
       .finally(() => {
         setProxyLoading(false);
@@ -676,7 +681,7 @@ const SettingsManagement: React.FunctionComponent = () => {
                   </HelperText>
                 </FormHelperText>
               </FormGroup>
-              <Button type="submit" className="form-settings-submit">
+              <Button type="submit" className="form-settings-submit" isDisabled={!concurrencyLoaded}>
                 {t('concurrency.save')}
               </Button>
             </Form>
@@ -712,7 +717,7 @@ const SettingsManagement: React.FunctionComponent = () => {
                   </HelperText>
                 </FormHelperText>
               </FormGroup>
-              <Button type="submit" className="form-settings-submit">
+              <Button type="submit" className="form-settings-submit" isDisabled={!maxFilesLoaded}>
                 {t('pagination.save')}
               </Button>
             </Form>

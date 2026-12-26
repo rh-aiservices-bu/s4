@@ -28,7 +28,7 @@
   },
   "search": {
     "placeholder": "Buscar archivos y carpetas",
-    "filterPlaceholder": "Filtrar archivos (mín. 3 caracteres para búsqueda en servidor)…",
+    "filterPlaceholder": "Filtrar archivos (mín. 3 caracteres para búsqueda en servidor)\u2026",
     "mode": {
       "contains": "Contiene",
       "startsWith": "Comienza con"
@@ -98,7 +98,8 @@
       "saveTags": "Guardar tags",
       "saving": "Guardando...",
       "saved": "Tags guardados",
-      "savedMessage": "Los tags del objeto se han actualizado correctamente."
+      "savedMessage": "Los tags del objeto se han actualizado correctamente.",
+      "duplicateKey": "Ya existe una etiqueta con esta clave"
     },
     "notAvailable": "Los metadata y tags del objeto solo están disponibles para ubicaciones de almacenamiento S3."
   },
@@ -138,7 +139,8 @@
       "uploading": "subiendo",
       "completed": "completado",
       "failed": "error"
-    }
+    },
+    "unreachable": "No se pudo conectar con el servidor. Compruebe la conexión e inténtelo de nuevo."
   },
   "createFolder": {
     "title": "Crear una nueva carpeta",
@@ -213,17 +215,19 @@
       "helperText": "Ingrese el ID del repositorio del modelo de HuggingFace. El modelo se importará a la ubicación actual.",
       "importButton": "Importar",
       "cancelImport": "Cancelar importación",
-      "includePatterns": "Include patterns (optional)",
-      "excludePatterns": "Exclude patterns (optional)",
-      "patternsPlaceholder": "e.g., *.safetensors, *.json",
-      "patternsHelper": "Comma-separated glob patterns matched against each file's repository path. '*.safetensors' matches root files only; '**/*.safetensors' matches files at any depth. Exclude patterns win over include patterns."
+      "includePatterns": "Patrones de inclusión (opcional)",
+      "excludePatterns": "Patrones de exclusión (opcional)",
+      "patternsPlaceholder": "p. ej., *.safetensors, *.json",
+      "patternsHelper": "Patrones glob separados por comas que se comparan con la ruta de cada archivo en el repositorio. '*.safetensors' solo coincide con archivos de la raíz; '**/*.safetensors' coincide con archivos a cualquier profundidad. La exclusión prevalece sobre la inclusión."
     },
     "cleanup": {
       "title": "Importación cancelada – ¿Limpiar archivos?",
       "message_one": "La importación se ha cancelado. Añadió {{count}} archivo:",
+      "message_many": "La importación se ha cancelado. Añadió {{count}} archivos:",
       "message_other": "La importación se ha cancelado. Añadió {{count}} archivos:",
       "nothingToDelete": "La importación se ha cancelado. No añadió ningún archivo, así que no hay nada que eliminar.",
       "replaced_one": "{{count}} archivo que ya existía ha sido reemplazado por la descarga. Se conserva, porque el contenido anterior no se puede restaurar.",
+      "replaced_many": "{{count}} archivos que ya existían han sido reemplazados por descargas. Se conservan, porque el contenido anterior no se puede restaurar.",
       "replaced_other": "{{count}} archivos que ya existían han sido reemplazados por descargas. Se conservan, porque el contenido anterior no se puede restaurar.",
       "keepOrDelete": "¿Desea conservar o eliminar estos archivos?",
       "stillStopping": "Aún se están deteniendo transferencias, por lo que todavía pueden llegar archivos. Vuelva a comprobarlo antes de eliminar.",
@@ -234,13 +238,18 @@
   },
   "selection": {
     "count": "{{count}} elementos seleccionados",
-    "filesAndFolders": "{{files}} archivos, {{folders}} carpetas seleccionados",
-    "filesFoldersAndLinks": "{{files}} archivos, {{folders}} carpetas y {{links}} enlaces a carpetas seleccionados",
+    "filesAndFolders": "Selección: {{files}}, {{folders}}",
+    "filesFoldersAndLinks": "Selección: {{files}}, {{folders}}, {{links}}",
     "files_one": "{{count}} archivo",
+    "files_many": "{{count}} archivos",
     "files_other": "{{count}} archivos",
     "folders_one": "{{count}} carpeta",
+    "folders_many": "{{count}} carpetas",
     "folders_other": "{{count}} carpetas",
-    "selected": "seleccionado(s)"
+    "selected": "seleccionado(s)",
+    "links_one": "{{count}} enlace a una carpeta",
+    "links_many": "{{count}} enlaces a carpetas",
+    "links_other": "{{count}} enlaces a carpetas"
   },
   "alerts": {
     "locationUnavailable": {
@@ -268,7 +277,9 @@
     "folderEmptyDescription": "Suba archivos o cree carpetas para comenzar.",
     "noSearchResults": "Ningún archivo coincide con su búsqueda",
     "noSearchResultsDescription": "No se encontraron archivos o carpetas que coincidan con \"{{searchText}}\".",
-    "noResultsSoFar": "Sin coincidencias por ahora"
+    "noResultsSoFar": "Sin coincidencias por ahora",
+    "folderMissing": "Carpeta no encontrada",
+    "folderMissingDescription": "No hay ninguna carpeta en esta dirección. Al subir un archivo aquí se crea."
   },
   "tooltips": {
     "viewFile": "Ver este archivo.",
@@ -279,7 +290,7 @@
   },
   "pagination": {
     "loadMore": "Cargar más",
-    "loading": "Cargando…",
+    "loading": "Cargando\u2026",
     "moreAvailable": "más disponibles"
   },
   "notes": {
@@ -383,11 +394,13 @@
       "cancelledMessage": "La importación del modelo \"{{modelName}}\" fue cancelada.",
       "started": "Importación del modelo iniciada",
       "startedMessage": "La importación del modelo \"{{modelName}}\" se ha iniciado correctamente.",
-      "startedMessageFiltered": "Model \"{{modelName}}\" import started: {{selectedFiles}} of {{totalFiles}} files selected.",
+      "startedMessageFiltered": "Importación del modelo \"{{modelName}}\" iniciada: {{selectedFiles}} de {{totalFiles}} archivos seleccionados.",
       "startFailed": "No se pudo iniciar la importación del modelo.",
       "cancelFailed": "Error al cancelar",
       "cancelFailedMessage": "No se pudo cancelar la importación.",
-      "noLocations": "No se puede importar el modelo: no hay destinos de almacenamiento disponibles."
+      "noLocations": "No se puede importar el modelo: no hay destinos de almacenamiento disponibles.",
+      "notCancelled": "No se canceló nada",
+      "notCancelledMessage": "La importación ya había terminado."
     },
     "connectionError": {
       "title": "Error de conexión",
@@ -396,8 +409,10 @@
     "filesDeleted": {
       "title": "Archivos eliminados",
       "message_one": "{{count}} archivo eliminado.",
+      "message_many": "{{count}} archivos eliminados.",
       "message_other": "{{count}} archivos eliminados.",
       "kept_one": "Se ha conservado {{count}} archivo porque reemplazó un archivo o ha cambiado desde entonces.",
+      "kept_many": "Se han conservado {{count}} archivos porque reemplazaron archivos o han cambiado desde entonces.",
       "kept_other": "Se han conservado {{count}} archivos porque reemplazaron archivos o han cambiado desde entonces."
     },
     "cleanupFailed": {

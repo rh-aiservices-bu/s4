@@ -19,6 +19,12 @@
     "loadFailed": {
       "title": "Errore nel caricamento delle posizioni",
       "message": "Impossibile caricare le posizioni di archiviazione"
+    },
+    "incomplete": {
+      "title": "Impossibile caricare le posizioni di archiviazione",
+      "s3": "Bucket S3: {{reason}}",
+      "local": "Archiviazione locale: {{reason}}",
+      "retry": "Riprova"
     }
   },
   "app_title": "S4",
@@ -47,7 +53,7 @@
     "storageBrowser": "Esplora risorse",
     "storageManagement": "Gestione archiviazione",
     "storageTools": "Strumenti di archiviazione",
-    "transfers": "Transfers"
+    "transfers": "Trasferimenti"
   },
   "common": {
     "actions": {
@@ -167,5 +173,10 @@
     "masthead": "Intestazione della pagina",
     "alertLabel": "Avviso ({{variant}}):",
     "closeAlert": "Chiudi l'avviso: {{title}}"
+  },
+  "serverUnreachable": {
+    "title": "Impossibile raggiungere il server",
+    "message": "Non è stato possibile stabilire se è necessario accedere. Controlla la connessione; S4 potrebbe essere ancora in avvio.",
+    "retry": "Riprova"
   }
 }

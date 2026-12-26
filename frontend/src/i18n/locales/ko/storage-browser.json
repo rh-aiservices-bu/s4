@@ -28,7 +28,7 @@
   },
   "search": {
     "placeholder": "파일 및 폴더 검색",
-    "filterPlaceholder": "파일 필터 (서버 검색은 3자 이상)…",
+    "filterPlaceholder": "파일 필터 (서버 검색은 3자 이상)\u2026",
     "mode": {
       "contains": "포함",
       "startsWith": "시작 문자"
@@ -98,7 +98,8 @@
       "saveTags": "Tag 저장",
       "saving": "저장 중...",
       "saved": "Tag 저장됨",
-      "savedMessage": "Object tag가 성공적으로 업데이트되었습니다."
+      "savedMessage": "Object tag가 성공적으로 업데이트되었습니다.",
+      "duplicateKey": "이 키를 가진 태그가 이미 있습니다"
     },
     "notAvailable": "Object metadata와 tag는 S3 저장소 위치에서만 사용할 수 있습니다."
   },
@@ -138,7 +139,8 @@
       "uploading": "업로드 중",
       "completed": "완료",
       "failed": "실패"
-    }
+    },
+    "unreachable": "서버에 연결할 수 없습니다. 연결을 확인한 후 다시 시도하세요."
   },
   "createFolder": {
     "title": "새 폴더 생성",
@@ -213,10 +215,10 @@
       "helperText": "HuggingFace 모델 리포지토리 ID를 입력하세요. 모델은 현재 위치로 가져옵니다.",
       "importButton": "가져오기",
       "cancelImport": "가져오기 취소",
-      "includePatterns": "Include patterns (optional)",
-      "excludePatterns": "Exclude patterns (optional)",
-      "patternsPlaceholder": "e.g., *.safetensors, *.json",
-      "patternsHelper": "Comma-separated glob patterns matched against each file's repository path. '*.safetensors' matches root files only; '**/*.safetensors' matches files at any depth. Exclude patterns win over include patterns."
+      "includePatterns": "포함 패턴(선택 사항)",
+      "excludePatterns": "제외 패턴(선택 사항)",
+      "patternsPlaceholder": "예: *.safetensors, *.json",
+      "patternsHelper": "쉼표로 구분한 glob 패턴으로, 저장소 내 각 파일의 경로와 비교합니다. '*.safetensors'는 루트 파일만, '**/*.safetensors'는 모든 깊이의 파일과 일치합니다. 제외 패턴이 포함 패턴보다 우선합니다."
     },
     "cleanup": {
       "title": "가져오기 취소됨 – 파일을 정리하시겠습니까?",
@@ -234,13 +236,15 @@
   },
   "selection": {
     "count": "{{count}}개 항목 선택됨",
-    "filesAndFolders": "파일 {{files}}개, 폴더 {{folders}}개 선택됨",
-    "filesFoldersAndLinks": "파일 {{files}}개, 폴더 {{folders}}개, 폴더 링크 {{links}}개 선택됨",
+    "filesAndFolders": "{{files}}, {{folders}} 선택됨",
+    "filesFoldersAndLinks": "{{files}}, {{folders}}, {{links}} 선택됨",
     "files_one": "{{count}}개 파일",
     "files_other": "{{count}}개 파일",
     "folders_one": "{{count}}개 폴더",
     "folders_other": "{{count}}개 폴더",
-    "selected": "선택됨"
+    "selected": "선택됨",
+    "links_one": "폴더 링크 {{count}}개",
+    "links_other": "폴더 링크 {{count}}개"
   },
   "alerts": {
     "locationUnavailable": {
@@ -268,7 +272,9 @@
     "folderEmptyDescription": "파일을 업로드하거나 폴더를 만들어 시작하세요.",
     "noSearchResults": "검색과 일치하는 파일이 없습니다",
     "noSearchResultsDescription": "\"{{searchText}}\"와(과) 일치하는 파일 또는 폴더를 찾을 수 없습니다.",
-    "noResultsSoFar": "아직 일치 항목이 없습니다"
+    "noResultsSoFar": "아직 일치 항목이 없습니다",
+    "folderMissing": "폴더를 찾을 수 없음",
+    "folderMissingDescription": "이 주소에는 폴더가 없습니다. 여기에 파일을 업로드하면 생성됩니다."
   },
   "tooltips": {
     "viewFile": "이 파일을 봅니다.",
@@ -279,7 +285,7 @@
   },
   "pagination": {
     "loadMore": "더 불러오기",
-    "loading": "로딩 중…",
+    "loading": "로딩 중\u2026",
     "moreAvailable": "추가 있음"
   },
   "notes": {
@@ -383,11 +389,13 @@
       "cancelledMessage": "모델 \"{{modelName}}\" 가져오기가 취소되었습니다.",
       "started": "모델 가져오기 시작됨",
       "startedMessage": "모델 \"{{modelName}}\" 가져오기가 성공적으로 시작되었습니다.",
-      "startedMessageFiltered": "Model \"{{modelName}}\" import started: {{selectedFiles}} of {{totalFiles}} files selected.",
+      "startedMessageFiltered": "모델 \"{{modelName}}\" 가져오기를 시작했습니다: 파일 {{totalFiles}}개 중 {{selectedFiles}}개 선택.",
       "startFailed": "모델 가져오기를 시작하지 못했습니다.",
       "cancelFailed": "취소 실패",
       "cancelFailedMessage": "가져오기를 취소하지 못했습니다.",
-      "noLocations": "모델을 가져올 수 없습니다 - 사용 가능한 저장소 대상이 없습니다."
+      "noLocations": "모델을 가져올 수 없습니다 - 사용 가능한 저장소 대상이 없습니다.",
+      "notCancelled": "취소된 항목이 없습니다",
+      "notCancelledMessage": "가져오기가 이미 종료되었습니다."
     },
     "connectionError": {
       "title": "연결 오류",

@@ -84,5 +84,6 @@
     "removeHelper": "La valeur enregistrée sera supprimée lors de l’enregistrement.",
     "remove": "Supprimer le token enregistré",
     "keep": "Conserver le token enregistré"
-  }
+  },
+  "loadFailed": "Impossible de charger les paramètres"
 }

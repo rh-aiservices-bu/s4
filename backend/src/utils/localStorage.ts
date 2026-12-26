@@ -798,13 +798,31 @@ export async function listDirectory(
 }
 
 /**
+ * A recursive mkdir says ENOENT where the folder could not be made, on a read-only or a full disk.
+ * Making the first missing folder on its own gives the reason
+ */
+async function makeFirstMissing(absolutePath: string): Promise<void> {
+  try {
+    await fs.mkdir(absolutePath);
+  } catch (error: any) {
+    const parent = path.dirname(absolutePath);
+    if (error.code === 'ENOENT' && parent !== absolutePath) return makeFirstMissing(parent);
+    if (error.code !== 'EEXIST') throw error;
+  }
+}
+
+/**
  * Create a directory (mkdir -p behavior)
  *
  * @param absolutePath - Validated absolute path
  */
 export async function createDirectory(absolutePath: string, exclusive = false): Promise<void> {
   try {
-    await fs.mkdir(absolutePath, { recursive: !exclusive });
+    await fs.mkdir(absolutePath, { recursive: !exclusive }).catch(async (error) => {
+      if (exclusive || error.code !== 'ENOENT') throw error;
+      await makeFirstMissing(absolutePath);
+      await fs.mkdir(absolutePath, { recursive: true });
+    });
   } catch (error: any) {
     if (exclusive && error.code === 'EEXIST') {
       throw new FolderExistsError('A file or folder with this name already exists');

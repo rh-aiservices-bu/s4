@@ -19,6 +19,12 @@
     "loadFailed": {
       "title": "ストレージの読み込みエラー",
       "message": "ストレージの一覧を読み込めませんでした"
+    },
+    "incomplete": {
+      "title": "ストレージの場所を読み込めませんでした",
+      "s3": "S3 バケット: {{reason}}",
+      "local": "ローカルストレージ: {{reason}}",
+      "retry": "再試行"
     }
   },
   "app_title": "S4",
@@ -47,7 +53,7 @@
     "storageBrowser": "ストレージブラウザ",
     "storageManagement": "ストレージ管理",
     "storageTools": "ストレージツール",
-    "transfers": "Transfers"
+    "transfers": "転送"
   },
   "common": {
     "actions": {
@@ -167,5 +173,10 @@
     "masthead": "ページヘッダー",
     "alertLabel": "{{variant}}アラート:",
     "closeAlert": "アラートを閉じる: {{title}}"
+  },
+  "serverUnreachable": {
+    "title": "サーバーに接続できません",
+    "message": "ログインが必要かどうかを確認できませんでした。接続を確認してください。S4 がまだ起動中の可能性があります。",
+    "retry": "再試行"
   }
 }

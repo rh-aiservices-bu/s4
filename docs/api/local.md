@@ -90,6 +90,8 @@ request per file.
   [upload quota](../deployment/configuration.md#local-storage-configuration) is exceeded
 - `429 Too Many Requests` - More than 1000 uploads a minute from one address. Send the file again after `retryAfter`
   seconds
+- `403 ReadOnlyLocation` - The storage location is mounted read-only
+- `403 Permission Denied` - The server has no file permission for this
 - `507 Insufficient Storage` - The disk is full
 
 The file is written to a hidden temporary file (`.s4-upload-<uuid>.tmp`) in the destination directory and gets its

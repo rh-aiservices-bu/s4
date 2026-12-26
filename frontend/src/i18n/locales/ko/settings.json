@@ -84,5 +84,6 @@
     "removeHelper": "저장하면 저장된 값이 제거됩니다.",
     "remove": "저장된 Token 제거",
     "keep": "저장된 Token 유지"
-  }
+  },
+  "loadFailed": "설정을 불러올 수 없습니다"
 }

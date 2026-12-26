@@ -43,7 +43,7 @@
       "overwrite": "Sovrascrivi",
       "overwriteDescription": "Sostituisci i file esistenti con i file di origine",
       "rename": "Rinomina",
-      "renameDescription": "Copia i file di origine con nuovi nomi (es., file.txt -> file (1).txt)"
+      "renameDescription": "Copia i file di origine con nuovi nomi (es., file.txt -> file-1.txt)"
     },
     "fileList": {
       "title": "File in conflitto:",
@@ -52,8 +52,16 @@
     "summary": {
       "title": "Riepilogo",
       "autoCopy": "{{count}} file verranno copiati automaticamente",
-      "willBe": "{{count}} conflitti verranno {{action}}",
-      "total": "Totale: {{count}} file verranno copiati"
+      "total": "Totale: {{count}} file verranno copiati",
+      "skip_one": "{{count}} file in conflitto verrà ignorato",
+      "skip_many": "{{count}} file in conflitto verranno ignorati",
+      "skip_other": "{{count}} file in conflitto verranno ignorati",
+      "overwrite_one": "{{count}} file esistente verrà sovrascritto",
+      "overwrite_many": "{{count}} file esistenti verranno sovrascritti",
+      "overwrite_other": "{{count}} file esistenti verranno sovrascritti",
+      "rename_one": "{{count}} file in conflitto verrà copiato con un nuovo nome",
+      "rename_many": "{{count}} file in conflitto verranno copiati con nuovi nomi",
+      "rename_other": "{{count}} file in conflitto verranno copiati con nuovi nomi"
     },
     "checkError": "Impossibile verificare i conflitti"
   },
@@ -63,12 +71,15 @@
     "fileCount": "{{completed}} / {{total}} file",
     "failedCount": "{{count}} non riusciti",
     "totalFiles_one": "{{count}} file in totale",
+    "totalFiles_many": "{{count}} file in totale",
     "totalFiles_other": "{{count}} file in totale",
     "status": {
       "error": "Errore",
       "complete": "Completato",
       "queued": "In coda",
-      "transferring": "In trasferimento"
+      "transferring": "In trasferimento",
+      "unknown": "Sconosciuto",
+      "skipped": "Ignorato"
     },
     "errorAlert": "Errore di trasferimento",
     "noTransfers": {
@@ -78,11 +89,14 @@
     "notifications": {
       "completed": {
         "title": "Trasferimento completato",
-        "message": "{{count}} file trasferiti con successo"
+        "message": "{{count}} file trasferiti con successo",
+        "allSkipped": "Nulla è stato copiato: {{count}} file esistevano già",
+        "skipped": "{{count}} esistevano già e sono stati ignorati"
       },
       "failed": {
         "title": "Trasferimento non riuscito",
-        "message": "Impossibile trasferire {{count}} file"
+        "message": "Impossibile trasferire {{count}} file",
+        "stopped": "Il trasferimento si è interrotto prima della fine."
       },
       "connectionError": {
         "title": "Errore di connessione del trasferimento",
@@ -92,7 +106,19 @@
         "title": "Trasferimento annullato",
         "message": "Il trasferimento dei file è stato annullato"
       },
-      "cancelError": "Impossibile annullare il trasferimento"
+      "cancelError": "Impossibile annullare il trasferimento",
+      "notCancelled": {
+        "title": "Nulla è stato annullato",
+        "message": "Il trasferimento non era più in corso"
+      }
+    },
+    "reconnecting": {
+      "title": "Connessione al trasferimento persa",
+      "message": "Le informazioni mostrate potrebbero non essere aggiornate. Nuova richiesta al server in corso\u2026"
+    },
+    "unknown": {
+      "title": "Stato del trasferimento sconosciuto",
+      "message": "Il server non ha più questo trasferimento. Controlla la destinazione per vedere quali file sono arrivati."
     }
   },
   "skippedLinks": {
@@ -103,6 +129,7 @@
     "outside": "{{count}} che esce dalla posizione di archiviazione",
     "unreadable": "{{count}} che punta a un elemento non leggibile",
     "unreadableFolders_one": "{{count}} cartella non copiata perché non leggibile",
+    "unreadableFolders_many": "{{count}} cartelle non copiate perché non leggibili",
     "unreadableFolders_other": "{{count}} cartelle non copiate perché non leggibili"
   },
   "actions": {
@@ -152,46 +179,57 @@
     "downloadProgress": "Progresso del download"
   },
   "history": {
-    "title": "Transfer History",
-    "description": "Past and running transfers. Queue-backed imports and copies only.",
-    "refresh": "Refresh",
-    "loadError": "Failed to load transfer history",
+    "title": "Cronologia dei trasferimenti",
+    "description": "Trasferimenti passati e in corso. Solo importazioni e copie gestite dalla coda.",
+    "refresh": "Aggiorna",
+    "loadError": "Impossibile caricare la cronologia dei trasferimenti",
     "emptyState": {
-      "title": "No transfers yet",
-      "description": "Transfers you start from the Storage Browser will appear here."
+      "title": "Ancora nessun trasferimento",
+      "description": "I trasferimenti avviati dal browser di archiviazione compariranno qui."
     },
     "columns": {
-      "type": "Type",
-      "source": "Source",
-      "destination": "Destination",
-      "status": "Status",
-      "files": "Files",
-      "started": "Started",
-      "duration": "Duration",
-      "actions": "Actions"
+      "type": "Tipo",
+      "source": "Origine",
+      "destination": "Destinazione",
+      "status": "Stato",
+      "files": "File",
+      "started": "Avvio",
+      "duration": "Durata",
+      "actions": "Azioni"
     },
     "status": {
-      "queued": "Queued",
-      "active": "Running",
-      "completed": "Completed",
-      "failed": "Failed",
-      "cancelled": "Cancelled"
+      "queued": "In coda",
+      "active": "In corso",
+      "completed": "Completato",
+      "failed": "Non riuscito",
+      "cancelled": "Annullato"
     },
     "actions": {
-      "watch": "Watch",
-      "details": "Details"
+      "watch": "Segui",
+      "details": "Dettagli"
     },
     "detail": {
-      "title": "Transfer {{jobId}}",
-      "metadata": "Request",
-      "error": "Transfer error",
-      "errorsTitle": "File errors",
-      "noErrors": "No file errors were recorded.",
-      "loading": "Loading transfer details…"
+      "title": "Trasferimento {{jobId}}",
+      "metadata": "Richiesta",
+      "error": "Errore di trasferimento",
+      "errorsTitle": "Errori dei file",
+      "noErrors": "Nessun errore dei file registrato.",
+      "loading": "Caricamento dei dettagli del trasferimento\u2026"
     },
     "files": {
       "progress": "{{completed}}/{{total}}",
-      "failed": "{{count}} failed"
+      "failed": "{{count}} non riusciti",
+      "skipped_one": "{{count}} ignorato",
+      "skipped_many": "{{count}} ignorati",
+      "skipped_other": "{{count}} ignorati"
+    },
+    "retry": "Riprova",
+    "type": {
+      "cross-storage": "Copia",
+      "huggingface": "Importazione da Hugging Face",
+      "s3-upload": "Caricamento su S3",
+      "s3-download": "Download da S3",
+      "local-upload": "Caricamento locale"
     }
   }
 }

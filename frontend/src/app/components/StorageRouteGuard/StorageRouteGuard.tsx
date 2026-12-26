@@ -1,10 +1,12 @@
 import { useTranslation } from 'react-i18next';
+import { hasFailures } from '@app/utils/locationFailures';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bullseye, Spinner } from '@patternfly/react-core';
+import { Bullseye, PageSection, Spinner } from '@patternfly/react-core';
 import { useStorageLocations } from '@app/hooks';
 import { notifyWarning } from '@app/utils/notifications';
 import StorageBrowser from '@app/components/StorageBrowser/StorageBrowser';
+import { LocationsError } from './LocationsError';
 
 /**
  * Route guard component for the Storage Browser route.
@@ -24,7 +26,7 @@ const StorageRouteGuard: React.FC = () => {
   const hasHandledRedirect = React.useRef(false);
 
   // Suppress notifications from hook - we handle them here
-  const { locations, loading } = useStorageLocations({
+  const { locations, loading, failures, refreshLocations } = useStorageLocations({
     suppressNotifications: true,
   });
 
@@ -33,7 +35,8 @@ const StorageRouteGuard: React.FC = () => {
 
     const availableLocations = locations.filter((l) => l.available);
 
-    if (locations.length === 0 || availableLocations.length === 0) {
+    // After a failed load it is not known what storage there is: stay, and say so
+    if (!hasFailures(failures) && availableLocations.length === 0) {
       hasHandledRedirect.current = true;
 
       // Single consolidated notification
@@ -42,7 +45,7 @@ const StorageRouteGuard: React.FC = () => {
       // Redirect to Storage Management
       navigate('/buckets', { replace: true });
     }
-  }, [loading, locations, navigate, t]);
+  }, [loading, locations, failures, navigate, t]);
 
   if (loading) {
     return (
@@ -55,6 +58,14 @@ const StorageRouteGuard: React.FC = () => {
   const availableLocations = locations.filter((l) => l.available);
   if (availableLocations.length > 0) {
     return <StorageBrowser />;
+  }
+
+  if (hasFailures(failures)) {
+    return (
+      <PageSection hasBodyWrapper={false}>
+        <LocationsError failures={failures} onRetry={() => void refreshLocations()} />
+      </PageSection>
+    );
   }
 
   // Redirecting - render nothing

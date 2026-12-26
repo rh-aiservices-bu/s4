@@ -48,6 +48,12 @@ import {
 } from '../../../types';
 import { handleS3Error, handleError } from '../../../utils/errorHandler';
 import { HttpStatus } from '../../../utils/httpStatus';
+import {
+  CONNECTION_TEST_TIMEOUT_MS,
+  connectionTimedOut,
+  proxyRefused,
+  testFailureStatus,
+} from '../../../utils/upstreamStatus';
 import { auditLogExtended, AuditEventType } from '../../../utils/auditLog';
 
 export { REDACTED_SECRET };
@@ -148,6 +154,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         message: 'No secret is configured; provide a real secretAccessKey instead of the redaction placeholder',
       });
     }
+    const timeout = AbortSignal.timeout(CONNECTION_TEST_TIMEOUT_MS);
     try {
       const { httpProxy, httpsProxy } = proxiesFor(endpoint, getProxyConfig());
       const s3ClientOptions: any = {
@@ -192,13 +199,21 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         });
       }
       const s3ClientTest = new S3Client(s3ClientOptions) as NodeJsClient<S3Client>;
-      await s3ClientTest.send(new ListBucketsCommand({}));
+      await s3ClientTest.send(new ListBucketsCommand({}), { abortSignal: timeout });
       reply.send({ message: 'Connection successful' });
     } catch (error) {
       const refused = describeCertificateError(error);
       if (refused) {
         req.log.error(sanitizeErrorForLogging(error), 'S3 connection test failed');
         return reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send(refused);
+      }
+      const { name, message, $metadata } = error as Error & { $metadata?: { httpStatusCode?: number } };
+      const status = $metadata?.httpStatusCode;
+      if (timeout.aborted || status === 407 || status === 401 || status === 403) {
+        req.log.error(sanitizeErrorForLogging(error), 'S3 connection test failed');
+        if (timeout.aborted) return reply.code(504).send(connectionTimedOut);
+        if (status === 407) return reply.code(502).send(proxyRefused);
+        return reply.code(testFailureStatus(status!)).send({ error: name, message });
       }
       await handleS3Error(error, reply);
     }
@@ -261,6 +276,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     if (hfToken === null) {
       return reply.code(HttpStatus.BAD_REQUEST).send(noSavedToken);
     }
+    const timeout = AbortSignal.timeout(CONNECTION_TEST_TIMEOUT_MS);
     try {
       const whoAmIUrl = 'https://huggingface.co/api/whoami-v2?';
       const { httpsProxy } = proxiesFor(whoAmIUrl, getProxyConfig());
@@ -269,6 +285,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
           Authorization: `Bearer ${hfToken}`,
         },
         proxy: false, // Disable axios default proxy handling
+        signal: timeout,
       };
 
       if (httpsProxy) {
@@ -288,6 +305,8 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       if (refused) {
         return reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send(refused);
       }
+      if (timeout.aborted) return reply.code(504).send(connectionTimedOut);
+      if (error.response?.status === 407) return reply.code(502).send(proxyRefused);
       reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send({
         error: error.response?.data?.error || 'Hugging Face API error',
         message: error.response?.data?.error || 'Error testing Hugging Face connection',
@@ -434,7 +453,13 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     const { httpProxy, httpsProxy } = resolved;
     // A direct request would say nothing about the proxy, so none is sent
     const proxyForTestUrl = url.protocol === 'https:' ? httpsProxy : url.protocol === 'http:' ? httpProxy : '';
-    if (proxyForTestUrl && shouldBypassProxy(testUrl)) {
+    if (!proxyForTestUrl) {
+      return reply.code(HttpStatus.BAD_REQUEST).send({
+        error: 'ProxyNotSet',
+        message: `Nothing to test: no proxy is given for ${url.protocol.replace(/:$/, '')} URLs`,
+      });
+    }
+    if (shouldBypassProxy(testUrl)) {
       return reply.code(HttpStatus.BAD_REQUEST).send({
         error: 'ProxyNotUsed',
         message: `Proxy not tested: ${url.host} is reached directly, because it is a loopback address or listed in NO_PROXY. Use a different test URL.`,
@@ -450,6 +475,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     );
     let httpAgentInstance;
     let httpsAgentInstance;
+    const timeout = AbortSignal.timeout(CONNECTION_TEST_TIMEOUT_MS);
     try {
       if (url.protocol === 'https:') {
         if (httpsProxy) {
@@ -461,7 +487,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         }
       }
 
-      const axiosOptions: AxiosRequestConfig = { proxy: false };
+      const axiosOptions: AxiosRequestConfig = { proxy: false, signal: timeout };
 
       if (httpAgentInstance) {
         axiosOptions.httpAgent = httpAgentInstance;
@@ -474,7 +500,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       if (response.status >= 200 && response.status < 300) {
         reply.send({ message: 'Connection successful' });
       } else {
-        reply.code(response.status).send({
+        reply.code(502).send({
           message: `Connection failed with status: ${response.status}`,
         });
       }
@@ -486,6 +512,10 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       if (refused) {
         return reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send(refused);
       }
+      if (timeout.aborted) return reply.code(504).send(connectionTimedOut);
+      if ((error as { response?: { status?: number } } | undefined)?.response?.status === 407) {
+        return reply.code(502).send(proxyRefused);
+      }
 
       // Check for response field first (more specific)
       if (error && typeof error === 'object' && 'response' in error && error.response) {
@@ -494,12 +524,11 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         const responseMessage = `Connection failed with status: ${status} - ${
           axiosResponseError.response.statusText || ''
         }`;
-        reply
-          .code(status || 500) // Ensure status is a number, default to 500 if not
-          .send({
-            error: axiosResponseError.name || 'ProxyTestError',
-            message: responseMessage,
-          });
+        // The status of the far side is in the message; passed on, it would be taken for S4's own
+        reply.code(502).send({
+          error: axiosResponseError.name || 'ProxyTestError',
+          message: responseMessage,
+        });
         // Check for request field if no response field (less specific)
       } else if (error && typeof error === 'object' && 'request' in error && error.request) {
         const axiosRequestError = error as any; // Type assertion

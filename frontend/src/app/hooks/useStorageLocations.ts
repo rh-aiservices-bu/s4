@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 // Not useTranslation: its t changes with the language, and the locations would be loaded again
 import i18n from 'i18next';
 import { StorageLocation, storageService } from '@app/services/storageService';
+import { LocationFailures, locationFailures } from '@app/utils/locationFailures';
 import { notifyError, notifyWarning } from '@app/utils/notifications';
 
 const warn = (status: 'notConfigured' | 's3Failed' | 'noBuckets' | 'allUnavailable') =>
@@ -29,8 +30,10 @@ export interface UseStorageLocationsReturn {
   loading: boolean;
   /** Error message if loading failed */
   error: string | null;
-  /** Manually refresh storage locations from backend */
-  refreshLocations: () => Promise<void>;
+  /** The sources that could not be loaded: the list is incomplete while there is one */
+  failures: LocationFailures;
+  /** Manually refresh storage locations from backend. Resolves to the sources that failed */
+  refreshLocations: () => Promise<LocationFailures>;
 }
 
 /**
@@ -62,6 +65,7 @@ export const useStorageLocations = (options: UseStorageLocationsOptions = {}): U
   const [locations, setLocations] = useState<StorageLocation[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [failures, setFailures] = useState<LocationFailures>({});
 
   const loadLocations = useCallback(async () => {
     try {
@@ -72,6 +76,8 @@ export const useStorageLocations = (options: UseStorageLocationsOptions = {}): U
       const result = await storageService.getLocations();
       const { locations: locs, s3Status, localStatus } = result;
       setLocations(locs);
+      const failed = locationFailures(result);
+      setFailures(failed);
 
       // Only fire notifications if not suppressed
       if (!suppressNotifications) {
@@ -95,12 +101,14 @@ export const useStorageLocations = (options: UseStorageLocationsOptions = {}): U
           warn('allUnavailable');
         }
       }
+      return failed;
     } catch (err) {
       const errorMsg = err instanceof Error ? err.message : i18n.t('storageStatus.loadFailed.message');
       setError(errorMsg);
       if (!suppressNotifications) {
         notifyError(i18n.t('storageStatus.loadFailed.title'), errorMsg);
       }
+      return { s3: errorMsg };
     } finally {
       setLoading(false);
     }
@@ -108,12 +116,12 @@ export const useStorageLocations = (options: UseStorageLocationsOptions = {}): U
 
   const refreshLocations = useCallback(async () => {
     await storageService.refreshLocations();
-    await loadLocations();
+    return loadLocations();
   }, [loadLocations]);
 
   useEffect(() => {
     loadLocations();
   }, [loadLocations]);
 
-  return { locations, loading, error, refreshLocations };
+  return { locations, loading, error, failures, refreshLocations };
 };

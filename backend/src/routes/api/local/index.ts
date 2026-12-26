@@ -27,7 +27,6 @@ import {
   ConflictError,
   SecurityError,
   NotFoundError,
-  PermissionError,
   StorageError,
 } from '../../../utils/localStorage';
 import { getMaxFileSizeBytes, getLocalStoragePaths } from '../../../utils/config';
@@ -38,7 +37,9 @@ import { validateFileType } from '../../../utils/fileValidation';
 import { checkQuota, updateQuota, rememberCounted, releaseCounted } from '../../../utils/quotaManager';
 import { checkRateLimit, getRateLimitResetTime } from '../../../utils/rateLimit';
 import { HttpStatus } from '../../../utils/httpStatus';
+import { sanitizeErrorForLogging } from '../../../utils/errorLogging';
 import { asConfigured } from '../../../utils/locationPaths';
+import { fileSystemRefusal } from '../../../utils/fileSystemRefusals';
 import { isLoginRequired } from '../../../utils/authConfig';
 import { attachmentDisposition } from '../../../utils/sanitization';
 import { formatBytes } from '../../../utils/formatting';
@@ -50,6 +51,12 @@ import { LocalStorageParams, LocalQueryParams } from '../../../types';
  * Error handler for local storage operations
  */
 function handleError(error: any, reply: FastifyReply) {
+  const refusal = fileSystemRefusal(error);
+  if (refusal) {
+    const { status, ...body } = refusal;
+    reply.log.warn(sanitizeErrorForLogging(error), body.message);
+    return reply.code(status).send(body);
+  }
   if (typeof error.message === 'string') {
     error.message = asConfigured(error.message);
   }
@@ -68,23 +75,12 @@ function handleError(error: any, reply: FastifyReply) {
   if (error instanceof NotFoundError) {
     return reply.code(HttpStatus.NOT_FOUND).send({ error: 'Not Found', message: error.message });
   }
-  if (error instanceof PermissionError) {
-    return reply.code(HttpStatus.FORBIDDEN).send({ error: 'Permission Denied', message: error.message });
-  }
   if (error instanceof StorageError) {
-    if (error.message.includes('Disk full')) {
-      return reply
-        .code(HttpStatus.INSUFFICIENT_STORAGE)
-        .send({ error: 'Insufficient Storage', message: error.message });
-    }
     if (error.message.includes('too large') || error.message.includes('File too large')) {
       return reply.code(HttpStatus.PAYLOAD_TOO_LARGE).send({ error: 'Payload Too Large', message: error.message });
     }
   }
   // Handle Node.js fs errors
-  if (error.code === 'ENOSPC' || error.code === 'EDQUOT') {
-    return reply.code(HttpStatus.INSUFFICIENT_STORAGE).send({ error: 'Insufficient Storage', message: 'Disk full' });
-  }
   if (leadsNowhere(error)) {
     return reply.code(HttpStatus.NOT_FOUND).send({ error: 'Not Found', message: error.message });
   }
@@ -96,9 +92,6 @@ function handleError(error: any, reply: FastifyReply) {
   }
   if (error.code === 'ENAMETOOLONG') {
     return reply.code(HttpStatus.BAD_REQUEST).send({ error: 'Bad Request', message: 'Name too long' });
-  }
-  if (error.code === 'EACCES' || error.code === 'EPERM') {
-    return reply.code(HttpStatus.FORBIDDEN).send({ error: 'Permission Denied', message: error.message });
   }
   return reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send({ error: 'Internal Server Error', message: error.message });
 }

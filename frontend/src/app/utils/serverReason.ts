@@ -1,14 +1,20 @@
+import { ServerErrorBody, translatedServerError } from './serverMessage';
+
 /**
- * The message of a failed request. A request for a file asks for a blob or a buffer, and then the
- * server's answer has to be read out of that.
+ * What the server said about a failed request. A request for a file asks for a blob or a buffer, and then
+ * the server's answer has to be read out of that. Known errors are in the user's language.
  */
-export const serverReason = async (error: unknown): Promise<string | undefined> => {
+export const serverError = async (error: unknown): Promise<{ title?: string; message?: string }> => {
   const data = (error as { response?: { data?: unknown } }).response?.data;
   try {
-    if (data instanceof Blob) return JSON.parse(await data.text()).message;
-    if (data instanceof ArrayBuffer) return JSON.parse(new TextDecoder().decode(data)).message;
-    return (data as { message?: string } | undefined)?.message;
+    let body = data as ServerErrorBody | undefined;
+    if (data instanceof Blob) body = JSON.parse(await data.text());
+    else if (data instanceof ArrayBuffer) body = JSON.parse(new TextDecoder().decode(data));
+    return translatedServerError(body) ?? { title: body?.error, message: body?.message };
   } catch {
-    return undefined;
+    return {};
   }
 };
+
+/** The message alone of a failed request */
+export const serverReason = async (error: unknown): Promise<string | undefined> => (await serverError(error)).message;

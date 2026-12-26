@@ -142,7 +142,7 @@ const FileDetails: React.FC<FileDetailsModalProps> = ({ isOpen, onClose, bucketN
       return;
     }
     if (tags.some((tag) => tag.Key === newTagKey.trim())) {
-      notifyWarning(tCommon('common.status.warning'), tCommon('common.validation.required'));
+      notifyWarning(tCommon('common.status.warning'), t('fileDetails.tags.duplicateKey'));
       return;
     }
     setTags([...tags, { Key: newTagKey.trim(), Value: newTagValue.trim() }]);

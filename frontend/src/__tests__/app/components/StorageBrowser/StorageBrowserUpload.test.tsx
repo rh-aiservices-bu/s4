@@ -74,6 +74,19 @@ const fileInput = (dialog: HTMLElement) => dialog.querySelector('input[type="fil
 describe.each(['s3', 'local'] as const)('uploading to %s storage', (type) => {
   beforeEach(() => jest.clearAllMocks());
 
+  it('says once for a group of files that the server cannot be reached', async () => {
+    service.uploadFile.mockRejectedValue(Object.assign(new Error('Network Error'), { isAxiosError: true }));
+    const dialog = await open(type, 'Upload Multiple Files');
+
+    await userEvent.upload(fileInput(dialog), [file('a.txt'), file('b.txt'), file('c.txt')]);
+
+    expect(await within(dialog).findByText('c.txt - failed')).toBeInTheDocument();
+    const unreachable = 'The server could not be reached. Check the connection and try again.';
+    const said = (notifyWarning as jest.Mock).mock.calls.filter(([, message]) => message === unreachable);
+    expect(said).toHaveLength(1);
+    expect(notifyWarning).not.toHaveBeenCalledWith(expect.anything(), expect.stringContaining('Network Error'));
+  });
+
   it('reports each file from the answer to its own request', async () => {
     service.uploadFile.mockImplementation(async (_location, path, _file, options) => {
       // The whole body has been sent, whatever becomes of it

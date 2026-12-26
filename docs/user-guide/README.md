@@ -95,16 +95,8 @@ Cancelling, removing a file or closing the multiple upload dialog stops the uplo
 
 ### Downloading Files
 
-**Single File Download**:
-
-1. Select a file by clicking on it
-2. Click the **Download** button in the toolbar, or
-3. Click the download icon in the file's action column
-
-**Multiple File Download**:
-
-1. Select multiple files using checkboxes
-2. Click **Download** to download each selected file
+Click the download icon in the file's action column. Files are downloaded one at a time: there is no download of a
+whole selection.
 
 ### Creating Folders
 
@@ -330,7 +322,7 @@ Configure HuggingFace Hub access for model imports:
 
 Controls how many file transfers can run simultaneously:
 
-- **Range**: 1-5 concurrent transfers
+- **Range**: 1-10 concurrent transfers
 - **Default**: 2
 - **Recommendation**: Lower values reduce memory usage; higher values improve throughput
 
@@ -338,7 +330,7 @@ Controls how many file transfers can run simultaneously:
 
 Controls pagination in the Storage Browser:
 
-- **Range**: 10-500 files per page
+- **Range**: 10, 25, 50, 100, 250, 500 or 1000 files per page
 - **Default**: 100
 - **Recommendation**: Lower values improve load time for slow connections
 
@@ -429,9 +421,11 @@ When transferring folders with many files:
 
 Open **Storage Tools → Transfers** (`/transfers`) to see transfers and HuggingFace imports that have already run:
 
-- one row per queue-backed job: type, source, destination, status, file counters, start time and duration
+- one row per queue-backed job: type, source, destination, status, file counters, start time and duration. Jobs
+  recorded by earlier versions may show `-` as source or destination
 - a failed job lists the files that failed and the error each one returned
-- **Watch** on a queued or running job reopens the live progress panel
+- **Watch** on a queued or running job reopens the live progress panel. If its connection to the server breaks, the
+  panel asks again until it knows what became of the job
 - a job that was still queued or running when the backend restarted is shown as failed with the message `Interrupted by a restart before completion`
 - history survives a backend restart; S4 keeps the 100 most recent jobs for 30 days
   (`TRANSFER_HISTORY_MAX_RECORDS`, `TRANSFER_HISTORY_MAX_AGE_DAYS`)

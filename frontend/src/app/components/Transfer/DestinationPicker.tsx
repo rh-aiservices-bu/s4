@@ -19,11 +19,13 @@ import {
   ModalHeader,
   TextInput,
 } from '@patternfly/react-core';
+import { hasFailures } from '@app/utils/locationFailures';
 import { Modal } from '@app/components/Modal/Modal';
 import { FolderIcon, PlusIcon } from '@patternfly/react-icons';
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 import { FileEntry, storageService } from '@app/services/storageService';
+import { LocationsError } from '@app/components/StorageRouteGuard/LocationsError';
 import { notifyError, notifySuccess } from '@app/utils/notifications';
 import { folderPath, getFolderNameProblem } from '@app/utils/validation';
 import { useOncePerDialog, useStorageLocations } from '@app/hooks';
@@ -48,7 +50,7 @@ export const DestinationPicker: React.FC<DestinationPickerProps> = ({
   const { t } = useTranslation('transfer');
   const { t: tBrowser } = useTranslation('storage-browser');
   // Suppress notifications - this modal only appears when user is already browsing storage
-  const { locations } = useStorageLocations({ suppressNotifications: true });
+  const { locations, failures, refreshLocations } = useStorageLocations({ suppressNotifications: true });
   const [selectedLocation, setSelectedLocation] = React.useState<string>('');
   const [currentPath, setCurrentPath] = React.useState<string>('');
   const [directories, setDirectories] = React.useState<FileEntry[]>([]);
@@ -164,6 +166,7 @@ export const DestinationPicker: React.FC<DestinationPickerProps> = ({
         <ModalHeader labelId="destination-picker-modal-title" title={t('destination.title')} />
         <ModalBody>
           <Form>
+            {hasFailures(failures) && <LocationsError failures={failures} onRetry={() => void refreshLocations()} />}
             <FormGroup label={t('destination.location')} isRequired>
               <FormSelect
                 id="destination-location-select"

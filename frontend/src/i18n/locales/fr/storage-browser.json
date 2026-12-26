@@ -28,7 +28,7 @@
   },
   "search": {
     "placeholder": "Rechercher des fichiers et dossiers",
-    "filterPlaceholder": "Filtrer les fichiers (min. 3 caractères pour la recherche serveur)…",
+    "filterPlaceholder": "Filtrer les fichiers (min. 3 caractères pour la recherche serveur)\u2026",
     "mode": {
       "contains": "Contient",
       "startsWith": "Commence par"
@@ -98,7 +98,8 @@
       "saveTags": "Enregistrer les tags",
       "saving": "Enregistrement...",
       "saved": "Tags enregistrés",
-      "savedMessage": "Les tags de l'objet ont été mis à jour avec succès."
+      "savedMessage": "Les tags de l'objet ont été mis à jour avec succès.",
+      "duplicateKey": "Une étiquette avec cette clé existe déjà"
     },
     "notAvailable": "Les metadata et tags de l'objet sont disponibles uniquement pour les emplacements de stockage S3."
   },
@@ -138,7 +139,8 @@
       "uploading": "envoi en cours",
       "completed": "terminé",
       "failed": "échec"
-    }
+    },
+    "unreachable": "Impossible de joindre le serveur. Vérifiez la connexion et réessayez."
   },
   "createFolder": {
     "title": "Créer un nouveau dossier",
@@ -213,17 +215,19 @@
       "helperText": "Entrez l'ID du dépôt de modèle HuggingFace. Le modèle sera importé à l'emplacement actuel.",
       "importButton": "Importer",
       "cancelImport": "Annuler l'import",
-      "includePatterns": "Include patterns (optional)",
-      "excludePatterns": "Exclude patterns (optional)",
-      "patternsPlaceholder": "e.g., *.safetensors, *.json",
-      "patternsHelper": "Comma-separated glob patterns matched against each file's repository path. '*.safetensors' matches root files only; '**/*.safetensors' matches files at any depth. Exclude patterns win over include patterns."
+      "includePatterns": "Motifs à inclure (facultatif)",
+      "excludePatterns": "Motifs à exclure (facultatif)",
+      "patternsPlaceholder": "p. ex. *.safetensors, *.json",
+      "patternsHelper": "Motifs glob séparés par des virgules, comparés au chemin de chaque fichier dans le dépôt. '*.safetensors' ne correspond qu'aux fichiers à la racine ; '**/*.safetensors' correspond aux fichiers à toute profondeur. Les exclusions l'emportent sur les inclusions."
     },
     "cleanup": {
       "title": "Import annulé – Nettoyer les fichiers ?",
       "message_one": "L'importation a été annulée. Elle a ajouté {{count}} fichier :",
+      "message_many": "L'importation a été annulée. Elle a ajouté {{count}} fichiers :",
       "message_other": "L'importation a été annulée. Elle a ajouté {{count}} fichiers :",
       "nothingToDelete": "L'importation a été annulée. Elle n'a ajouté aucun fichier, il n'y a donc rien à supprimer.",
       "replaced_one": "{{count}} fichier déjà présent a été remplacé par le téléchargement. Il est conservé, car l'ancien contenu ne peut pas être restauré.",
+      "replaced_many": "{{count}} fichiers déjà présents ont été remplacés par des téléchargements. Ils sont conservés, car l'ancien contenu ne peut pas être restauré.",
       "replaced_other": "{{count}} fichiers déjà présents ont été remplacés par des téléchargements. Ils sont conservés, car l'ancien contenu ne peut pas être restauré.",
       "keepOrDelete": "Voulez-vous conserver ou supprimer ces fichiers ?",
       "stillStopping": "Des transferts sont encore en cours d'arrêt, des fichiers peuvent donc encore arriver. Vérifiez à nouveau avant de supprimer.",
@@ -234,13 +238,18 @@
   },
   "selection": {
     "count": "{{count}} éléments sélectionnés",
-    "filesAndFolders": "{{files}} fichiers, {{folders}} dossiers sélectionnés",
-    "filesFoldersAndLinks": "{{files}} fichiers, {{folders}} dossiers et {{links}} liens vers des dossiers sélectionnés",
+    "filesAndFolders": "Sélection : {{files}}, {{folders}}",
+    "filesFoldersAndLinks": "Sélection : {{files}}, {{folders}}, {{links}}",
     "files_one": "{{count}} fichier",
+    "files_many": "{{count}} fichiers",
     "files_other": "{{count}} fichiers",
     "folders_one": "{{count}} dossier",
+    "folders_many": "{{count}} dossiers",
     "folders_other": "{{count}} dossiers",
-    "selected": "sélectionné(s)"
+    "selected": "sélectionné(s)",
+    "links_one": "{{count}} lien vers un dossier",
+    "links_many": "{{count}} liens vers des dossiers",
+    "links_other": "{{count}} liens vers des dossiers"
   },
   "alerts": {
     "locationUnavailable": {
@@ -268,7 +277,9 @@
     "folderEmptyDescription": "Uploadez des fichiers ou créez des dossiers pour commencer.",
     "noSearchResults": "Aucun fichier ne correspond à votre recherche",
     "noSearchResultsDescription": "Aucun fichier ou dossier trouvé correspondant à « {{searchText}} ».",
-    "noResultsSoFar": "Aucune correspondance pour l’instant"
+    "noResultsSoFar": "Aucune correspondance pour l’instant",
+    "folderMissing": "Dossier introuvable",
+    "folderMissingDescription": "Il n'y a aucun dossier à cette adresse. L'envoi d'un fichier ici le crée."
   },
   "tooltips": {
     "viewFile": "Afficher ce fichier.",
@@ -279,7 +290,7 @@
   },
   "pagination": {
     "loadMore": "Charger plus",
-    "loading": "Chargement…",
+    "loading": "Chargement\u2026",
     "moreAvailable": "plus disponibles"
   },
   "notes": {
@@ -383,11 +394,13 @@
       "cancelledMessage": "L'importation du modèle « {{modelName}} » a été annulée.",
       "started": "Importation du modèle démarrée",
       "startedMessage": "L'importation du modèle « {{modelName}} » a démarré avec succès.",
-      "startedMessageFiltered": "Model \"{{modelName}}\" import started: {{selectedFiles}} of {{totalFiles}} files selected.",
+      "startedMessageFiltered": "Importation du modèle « {{modelName}} » démarrée : {{selectedFiles}} fichiers sélectionnés sur {{totalFiles}}.",
       "startFailed": "Impossible de démarrer l'importation du modèle.",
       "cancelFailed": "Échec de l'annulation",
       "cancelFailedMessage": "Impossible d'annuler l'importation.",
-      "noLocations": "Impossible d'importer le modèle — aucune destination de stockage disponible."
+      "noLocations": "Impossible d'importer le modèle — aucune destination de stockage disponible.",
+      "notCancelled": "Rien n'a été annulé",
+      "notCancelledMessage": "L'importation était déjà terminée."
     },
     "connectionError": {
       "title": "Erreur de connexion",
@@ -396,8 +409,10 @@
     "filesDeleted": {
       "title": "Fichiers supprimés",
       "message_one": "{{count}} fichier supprimé.",
+      "message_many": "{{count}} fichiers supprimés.",
       "message_other": "{{count}} fichiers supprimés.",
       "kept_one": "{{count}} fichier a été conservé car il a remplacé un fichier ou a été modifié depuis.",
+      "kept_many": "{{count}} fichiers ont été conservés car ils ont remplacé des fichiers ou ont été modifiés depuis.",
       "kept_other": "{{count}} fichiers ont été conservés car ils ont remplacé des fichiers ou ont été modifiés depuis."
     },
     "cleanupFailed": {

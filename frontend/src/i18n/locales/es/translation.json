@@ -19,6 +19,12 @@
     "loadFailed": {
       "title": "Error al cargar las ubicaciones",
       "message": "No se pudieron cargar las ubicaciones de almacenamiento"
+    },
+    "incomplete": {
+      "title": "No se pudieron cargar ubicaciones de almacenamiento",
+      "s3": "Buckets S3: {{reason}}",
+      "local": "Almacenamiento local: {{reason}}",
+      "retry": "Reintentar"
     }
   },
   "app_title": "S4",
@@ -47,7 +53,7 @@
     "storageBrowser": "Explorador de almacenamiento",
     "storageManagement": "Gestión de almacenamiento",
     "storageTools": "Herramientas de almacenamiento",
-    "transfers": "Transfers"
+    "transfers": "Transferencias"
   },
   "common": {
     "actions": {
@@ -167,5 +173,10 @@
     "masthead": "Cabecera de la página",
     "alertLabel": "Alerta ({{variant}}):",
     "closeAlert": "Cerrar la alerta: {{title}}"
+  },
+  "serverUnreachable": {
+    "title": "No se puede conectar con el servidor",
+    "message": "No se pudo determinar si es necesario iniciar sesión. Compruebe su conexión; es posible que S4 aún se esté iniciando.",
+    "retry": "Reintentar"
   }
 }

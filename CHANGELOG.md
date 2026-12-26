@@ -93,6 +93,19 @@ Upgrading from 0.4.x or 0.5.0: read
 
 ### Fixed
 
+- Cancelling a copy or an import that had just ended no longer reports it as cancelled, and its files can no longer be
+  deleted by the cleanup that follows a cancellation.
+- In the file list, Space, the arrow keys and ranges act on the row that has the focus, also after rows were added.
+  Ctrl+A in a text field selects its text.
+- Focus stays on the page after a preview, a download, "Load more" and opening a folder, and moves to the next row
+  when the focused one disappears.
+- A server that does not answer the first requests of a page is reported (after 20 seconds, for the lists of storage
+  locations after 60), with "Try again".
+- The copy dialog shows the right percentage and number of skipped files after a lost connection, no longer says that
+  0 files failed, and stays open when the cancellation does not reach the server. The history counts skipped files.
+- A full disk, a read-only location and missing permissions are worded the same way in copy errors and new folders.
+- Names are no longer squeezed into a few characters per line (below 992 px the file list leaves out the date to make
+  room), `P.PNG` can be previewed, and an S3 error without a reason says its status.
 - With only one of `UI_USERNAME` and `UI_PASSWORD` set, the log now says once, at start, that there is no login.
 - A log folder that cannot be written, as on a read-only root file system, no longer stops the server. The access log
   is limited to 10 MB and one older file.
@@ -105,6 +118,20 @@ Upgrading from 0.4.x or 0.5.0: read
 - `/api/kernels` and `/api/terminals` no longer answer 500 when the last line of the access log is long, cut off or
   empty of meaning, and `DISABLE_AUTH` is read without regard to case and surrounding spaces.
 - The labels of the container image name S4's own commit, version and build date instead of those of its base image.
+- Everything in the file list works by keyboard again, and focus stays on the page after a copy or a deletion.
+- Storage locations that fail to load are reported, with "Try again", instead of going missing or "does not exist".
+- The Transfers page shows its rows on phones, and no longer says "No transfers yet" when loading failed.
+- A copy whose progress connection breaks now reports whether it failed, goes on or is unknown.
+- A copy that skipped files no longer says that it transferred them.
+- The transfer history shows what was copied from where to where.
+- Previews of SVG images and of images with `,` or `#` in the name work; the text preview follows the dark theme.
+- A test URL or S3 endpoint that refuses credentials no longer logs you out; connection tests give up after 15 seconds,
+  and a proxy test without a proxy no longer passes.
+- An unreachable server is reported instead of showing the login page, and you return to the page you asked for.
+- Clear messages for deleted files, wrong S3 keys, failed uploads, read-only or full storage and missing S3 folders.
+- Long names no longer push buttons out of view, and several cut-off texts and buttons are readable.
+- The Transfers page and the Hugging Face pattern fields are translated, and several messages are worded correctly.
+- Closed networks no longer get an error on every page load for the GitHub star and fork counts.
 - **Storage browser search**: clearing a search brings the whole list back; before, the page could say that the
   folder was empty, or keep only the matches. A search of one or two characters now loads each further page of a
   bucket once and can be cancelled; before, it asked for the same page over and over and listed it many times.

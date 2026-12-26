@@ -19,6 +19,12 @@
     "loadFailed": {
       "title": "Error loading storage locations",
       "message": "Failed to load storage locations"
+    },
+    "incomplete": {
+      "title": "Storage locations could not be loaded",
+      "s3": "S3 buckets: {{reason}}",
+      "local": "Local storage: {{reason}}",
+      "retry": "Try again"
     }
   },
   "app_title": "S4",
@@ -167,5 +173,10 @@
     "masthead": "page masthead",
     "alertLabel": "{{variant}} alert:",
     "closeAlert": "Close alert: {{title}}"
+  },
+  "serverUnreachable": {
+    "title": "The server cannot be reached",
+    "message": "It could not be determined whether you need to log in. Check your connection; S4 may still be starting.",
+    "retry": "Try again"
   }
 }

@@ -7,7 +7,8 @@
   "network": {
     "title": "Errore di rete",
     "message": "Impossibile connettersi al server",
-    "checkConnection": "Controlla la connessione a Internet e riprova"
+    "checkConnection": "Controlla la connessione a Internet e riprova",
+    "noAnswer": "Il server non ha risposto entro {{seconds}} secondi."
   },
   "notFound": {
     "title": "404 Pagina non trovata",
@@ -53,5 +54,35 @@
     "title": "Limite di richieste superato",
     "message": "Troppe richieste. Attendi prima di riprovare.",
     "retryAfter": "Riprova tra {{seconds}} secondi"
+  },
+  "server": {
+    "SignatureDoesNotMatch": {
+      "title": "Chiave segreta S3 errata",
+      "message": "Il server S3 ha rifiutato la firma. Controlla la chiave di accesso segreta nelle impostazioni."
+    },
+    "InvalidAccessKeyId": {
+      "title": "Chiave di accesso S3 sconosciuta",
+      "message": "Il server S3 non conosce questa chiave di accesso. Controllala nelle impostazioni."
+    },
+    "NoSuchKey": {
+      "title": "File non trovato",
+      "message": "Il file non esiste più. Potrebbe essere stato eliminato o rinominato. Aggiorna l'elenco."
+    },
+    "ConnectionTimeout": {
+      "title": "Nessuna risposta",
+      "message": "Il server non ha risposto entro 15 secondi. Controlla l'indirizzo e la rete."
+    },
+    "ProxyAuthenticationFailed": {
+      "title": "Autenticazione del proxy non riuscita",
+      "message": "Il proxy ha rifiutato il nome utente o la password (407)."
+    },
+    "ProxyNotSet": {
+      "title": "Niente da testare",
+      "message": "Nessun proxy indicato per questo tipo di URL. Inserisci il proxy HTTP o HTTPS corrispondente all'URL di prova."
+    },
+    "ReadOnlyLocation": {
+      "title": "Posizione di sola lettura",
+      "message": "Questa posizione di archiviazione è di sola lettura. Non è possibile aggiungere, modificare o eliminare nulla."
+    }
   }
 }

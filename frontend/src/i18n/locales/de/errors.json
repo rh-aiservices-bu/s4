@@ -7,7 +7,8 @@
   "network": {
     "title": "Netzwerkfehler",
     "message": "Verbindung zum Server konnte nicht hergestellt werden",
-    "checkConnection": "Bitte überprüfen Sie Ihre Internetverbindung und versuchen Sie es erneut"
+    "checkConnection": "Bitte überprüfen Sie Ihre Internetverbindung und versuchen Sie es erneut",
+    "noAnswer": "Der Server hat nicht innerhalb von {{seconds}} Sekunden geantwortet."
   },
   "notFound": {
     "title": "404 Seite nicht gefunden",
@@ -53,5 +54,35 @@
     "title": "Anfragelimit überschritten",
     "message": "Zu viele Anfragen. Bitte warten Sie, bevor Sie es erneut versuchen.",
     "retryAfter": "Erneut versuchen nach {{seconds}} Sekunden"
+  },
+  "server": {
+    "SignatureDoesNotMatch": {
+      "title": "Falscher geheimer S3-Schlüssel",
+      "message": "Der S3-Server hat die Signatur abgelehnt. Prüfen Sie den geheimen Zugriffsschlüssel in den Einstellungen."
+    },
+    "InvalidAccessKeyId": {
+      "title": "Unbekannter S3-Zugriffsschlüssel",
+      "message": "Der S3-Server kennt diesen Zugriffsschlüssel nicht. Prüfen Sie ihn in den Einstellungen."
+    },
+    "NoSuchKey": {
+      "title": "Datei nicht gefunden",
+      "message": "Die Datei ist nicht mehr vorhanden. Vielleicht wurde sie gelöscht oder umbenannt. Aktualisieren Sie die Liste."
+    },
+    "ConnectionTimeout": {
+      "title": "Keine Antwort",
+      "message": "Der Server hat nicht innerhalb von 15 Sekunden geantwortet. Prüfen Sie Adresse und Netzwerk."
+    },
+    "ProxyAuthenticationFailed": {
+      "title": "Proxy-Anmeldung fehlgeschlagen",
+      "message": "Der Proxy hat Benutzername oder Passwort abgelehnt (407)."
+    },
+    "ProxyNotSet": {
+      "title": "Nichts zu testen",
+      "message": "Für diese Art von URL ist kein Proxy angegeben. Geben Sie den zur Test-URL passenden HTTP- oder HTTPS-Proxy ein."
+    },
+    "ReadOnlyLocation": {
+      "title": "Schreibgeschützter Speicherort",
+      "message": "Dieser Speicherort ist schreibgeschützt. Hier kann nichts hinzugefügt, geändert oder gelöscht werden."
+    }
   }
 }
