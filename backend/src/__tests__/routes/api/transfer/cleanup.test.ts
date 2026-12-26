@@ -282,10 +282,9 @@ describe('cancel and cleanup', () => {
       await fs.mkdir(local('dst'));
       const lstat = fs.lstat;
       let checks = 0;
-      let jobId: string | undefined;
       const spy = jest.spyOn(fs, 'lstat').mockImplementation((async (file: string) => {
         // The last check of the name before the temporary file is made
-        if (file === local('dst/a') && ++checks === 2) transferQueue.cancelJob(jobId!);
+        if (file === local('dst/a') && ++checks === 2) transferQueue.cancelJob(jobId);
         return lstat(file);
       }) as typeof fs.lstat);
 
@@ -295,8 +294,8 @@ describe('cancel and cleanup', () => {
         setTimeout(() => open(...args), 50);
       }) as typeof nodeFs.open);
 
-      jobId = await start('local', 'local', ['a'], 'overwrite');
-      await until(() => transferQueue.getJob(jobId!)!.status === 'cancelled');
+      const jobId: string = await start('local', 'local', ['a'], 'overwrite');
+      await until(() => transferQueue.getJob(jobId)!.status === 'cancelled');
       await transferQueue.waitForInFlight(jobId);
       // A file that was being opened would appear only now
       await new Promise((resolve) => setTimeout(resolve, 100));
