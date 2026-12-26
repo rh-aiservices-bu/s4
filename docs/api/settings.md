@@ -84,6 +84,9 @@ curl -X POST http://localhost:5000/api/settings/test-s3 \
 with the currently configured secret rather than the literal placeholder. As with the update
 endpoint, the placeholder fails with `400 InvalidSecretAccessKey` when no secret is configured.
 
+A refusal by the tested server is answered `502` when its status was `401`, `403` or `407`, so that it cannot be taken
+for a refusal by S4. No answer within 15 seconds is `504 ConnectionTimeout`.
+
 ---
 
 ## HuggingFace Settings
@@ -143,6 +146,8 @@ curl -X POST http://localhost:5000/api/settings/test-huggingface \
 ```
 
 `"***REDACTED***"` tests the saved token, with the same `400 InvalidHfToken` when none is saved.
+
+No answer within 15 seconds is `504 ConnectionTimeout`.
 
 ---
 
@@ -296,6 +301,11 @@ endpoint. A `testUrl` that is not a valid URL fails with `400 InvalidTestUrl`.
 If a proxy is given for the protocol of `testUrl`, but the URL is
 [reached without a proxy](../deployment/configuration.md#hosts-reached-without-a-proxy) (a loopback
 address, or listed in `NO_PROXY`), no request is sent and the test fails with `400 ProxyNotUsed`.
+
+Without a proxy for the protocol of `testUrl` the test fails with `400 ProxyNotSet`.
+
+A test URL that answers with an error status is answered `502`, with that status in `message`; a proxy that refuses the
+user name or password is `502 ProxyAuthenticationFailed`, and no answer within 15 seconds is `504 ConnectionTimeout`.
 
 ---
 

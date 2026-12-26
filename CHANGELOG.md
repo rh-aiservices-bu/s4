@@ -86,6 +86,20 @@ Upgrading from 0.4.x or 0.5.0: read
 ### Fixed
 
 - The labels of the container image name S4's own commit, version and build date instead of those of its base image.
+- Everything in the file list works by keyboard again, and focus stays on the page after a copy or a deletion.
+- Storage locations that fail to load are reported, with "Try again", instead of going missing or "does not exist".
+- The Transfers page shows its rows on phones, and no longer says "No transfers yet" when loading failed.
+- A copy whose progress connection breaks now reports whether it failed, goes on or is unknown.
+- A copy that skipped files no longer says that it transferred them.
+- The transfer history shows what was copied from where to where.
+- Previews of SVG images and of images with `,` or `#` in the name work; the text preview follows the dark theme.
+- A test URL or S3 endpoint that refuses credentials no longer logs you out; connection tests give up after 15 seconds,
+  and a proxy test without a proxy no longer passes.
+- An unreachable server is reported instead of showing the login page, and you return to the page you asked for.
+- Clear messages for deleted files, wrong S3 keys, failed uploads, read-only or full storage and missing S3 folders.
+- Long names no longer push buttons out of view, and several cut-off texts and buttons are readable.
+- The Transfers page and the Hugging Face pattern fields are translated, and several messages are worded correctly.
+- Closed networks no longer get an error on every page load for the GitHub star and fork counts.
 - **Storage browser search**: clearing a search brings the whole list back; before, the page could say that the
   folder was empty, or keep only the matches. A search of one or two characters now loads each further page of a
   bucket once and can be cancelled; before, it asked for the same page over and over and listed it many times.

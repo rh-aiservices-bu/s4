@@ -258,6 +258,11 @@ Running jobs still in the queue are merged in with their current status; when a 
 }
 ```
 
+For a copy (`type` `cross-storage`), `metadata` holds `sourceType`, `source`, `sourcePath`, `destinationType`,
+`destination` and `path`. Jobs recorded by earlier versions have none of these.
+
+In the progress events, a file that was left as it was because the destination had it already has `"skipped": true`.
+
 `total` is the number of matching records before pagination. `metadata`, `startedAt`, `completedAt` and `error` are omitted when absent. All timestamps are ISO 8601 strings.
 
 **Response** (400 Bad Request):
