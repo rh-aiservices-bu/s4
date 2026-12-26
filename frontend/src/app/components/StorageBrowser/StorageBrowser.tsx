@@ -562,9 +562,19 @@ const StorageBrowser: React.FC = () => {
   const dropRows = (view: string, paths: string[]) => {
     if (view !== viewRef.current) return;
     const deleted = new Set(paths);
+    // Local storage goes on from an offset, which the entries before it make up
+    if (selectedLocation?.type === 'local') {
+      const gone = [...listedDirectories, ...listedFiles].filter((entry) => deleted.has(entry.path)).length;
+      paginationOffsetRef.current = Math.max(0, paginationOffsetRef.current - gone);
+    }
     setFiles((prev) => prev.filter((entry) => !deleted.has(entry.path)));
     setDirectories((prev) => prev.filter((entry) => !deleted.has(entry.path)));
   };
+
+  // Loading the list again after a deletion would take away the pages that "Load more" has added. The deleted rows
+  // are gone already, so that is only done while there is a single page, or nothing left to show
+  const isReloadNeeded = (deleted: string[]) =>
+    !hasMorePages || [...listedDirectories, ...listedFiles].every((entry) => deleted.includes(entry.path));
 
   // Load files when location or path changes
   React.useEffect(() => {
@@ -725,6 +735,13 @@ const StorageBrowser: React.FC = () => {
     return map;
   }, [filteredDirectories, filteredFiles]);
 
+  // Only rows that are shown can stay selected: an action must never take one that cannot be seen. What a filter or
+  // a search hides, and what has gone, leaves the selection. While a list is on its way there is nothing to compare
+  // with, and no action is offered
+  if (!isInitialLoading && [...selectedItems].some((path) => !itemMap.has(path))) {
+    setSelectedItems(new Set([...selectedItems].filter((path) => itemMap.has(path))));
+  }
+
   // Calculate selection counts efficiently using the item map
   const { selectedFileCount, selectedFolderCount, selectedLinkCount } = React.useMemo(() => {
     let files = 0,
@@ -852,7 +869,8 @@ const StorageBrowser: React.FC = () => {
         isInteractiveElement && !['checkbox', 'radio'].includes((activeElement as HTMLInputElement).type);
 
       // Ctrl+A: Select all
-      if (e.ctrlKey && e.key === 'a' && !isTextField) {
+      // Cmd on a Mac
+      if ((e.ctrlKey || e.metaKey) && e.key === 'a' && !isTextField) {
         e.preventDefault();
         handleSelectAll(true);
       }
@@ -917,14 +935,28 @@ const StorageBrowser: React.FC = () => {
 
   // What had the focus when a dialog was opened may be gone after it: a deleted row, the bar of the selection
   const [focusCheck, setFocusCheck] = React.useState(0);
-  const firstPath = React.useRef<string | undefined>(undefined);
-  firstPath.current = allItems[0]?.path;
+  const cardViewRef = React.useRef<HTMLDivElement>(null);
+  const shownRows = React.useRef<FileEntry[]>([]);
+  shownRows.current = allItems;
   const focusRow = (path: string | undefined) => {
     const row = path === undefined ? undefined : rowRefs.current.get(path);
     row?.focus();
     return !!row && document.activeElement === row;
   };
-  const keepFocusOnPage = () => setFocusCheck((count) => count + 1);
+  /** The row at this place or else the last one, and on a narrow screen, where the table is hidden, its card */
+  const focusNear = (index: number) => {
+    const at = Math.max(0, Math.min(index, shownRows.current.length - 1));
+    if (focusRow(shownRows.current[at]?.path)) return true;
+    const card = cardViewRef.current?.querySelectorAll('[role="listitem"]')[at];
+    const control = card?.querySelector<HTMLElement>('button:not([disabled]), input');
+    control?.focus();
+    return !!control && document.activeElement === control;
+  };
+  const focusPlace = React.useRef(0);
+  const keepFocusOnPage = (place = 0) => {
+    focusPlace.current = place;
+    setFocusCheck((count) => count + 1);
+  };
   React.useEffect(() => {
     if (!focusCheck) return;
     let timer: number;
@@ -937,26 +969,23 @@ const StorageBrowser: React.FC = () => {
       }
       const active = document.activeElement;
       if (active && active !== document.body) return;
-      // The table is hidden on a narrow screen, or the folder is empty
-      if (!focusRow(firstPath.current)) searchInputRef.current?.focus();
+      // The folder can be empty
+      if (!focusNear(focusPlace.current)) searchInputRef.current?.focus();
     };
     timer = window.setTimeout(check, 100);
     return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- focusNear reads refs, and is asked once for each check
   }, [focusCheck]);
 
   // Opening a folder takes away what was pressed to open it: the focus goes on into the folder
-  const cardViewRef = React.useRef<HTMLDivElement>(null);
   const headingRef = React.useRef<HTMLDivElement>(null);
   const viewLeft = React.useRef(viewKey);
   React.useEffect(() => {
     if (viewLeft.current === viewKey || isInitialLoading) return;
     viewLeft.current = viewKey;
     if (document.activeElement && document.activeElement !== document.body) return;
-    if (focusRow(firstPath.current)) return;
-    // The cards of a narrow screen, else the title: an empty folder has neither
-    const card = cardViewRef.current?.querySelector<HTMLElement>('button, input');
-    card?.focus();
-    if (!card || document.activeElement !== card) headingRef.current?.focus();
+    // An empty folder has no row and no card: the title then
+    if (!focusNear(0)) headingRef.current?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each folder, when it has been listed
   }, [viewKey, isInitialLoading]);
 
@@ -986,6 +1015,7 @@ const StorageBrowser: React.FC = () => {
 
   // Bulk delete selected items - open confirmation modal
   const handleDeleteSelected = () => {
+    deletedAt.current = allItems.findIndex((item) => selectedItems.has(item.path));
     setItemsToDelete(Array.from(selectedItems));
     setIsDeleteSelectedModalOpen(true);
   };
@@ -1011,7 +1041,7 @@ const StorageBrowser: React.FC = () => {
       dropRows(view, deleted);
 
       // Refresh file list
-      if (selectedLocation && selectedLocation.available) {
+      if (selectedLocation && selectedLocation.available && isReloadNeeded(deleted)) {
         await refreshFiles(selectedLocation, path);
       }
       // Only what has been deleted: the rest may have been selected since
@@ -1028,7 +1058,7 @@ const StorageBrowser: React.FC = () => {
       notifySuccess(t('delete.selected.success'), t('delete.selected.successMessage', { count: itemsToDelete.length }));
 
       if (!hasMoved()) setIsDeleteSelectedModalOpen(false);
-      keepFocusOnPage();
+      keepFocusOnPage(deletedAt.current);
     } catch (error) {
       console.error('Failed to delete selected items:', error);
       const data = (error as { response?: { data?: { error?: string; message?: string } } }).response?.data;
@@ -1037,7 +1067,7 @@ const StorageBrowser: React.FC = () => {
         (hasOwnMessage(data?.error) && data?.message) || t('notifications.deleteFailed.message'),
       );
       if (!hasMoved()) setIsDeleteSelectedModalOpen(false);
-      keepFocusOnPage();
+      keepFocusOnPage(deletedAt.current);
     } finally {
       setIsDeletingSelected(false);
     }
@@ -1102,7 +1132,7 @@ const StorageBrowser: React.FC = () => {
   const [isFileViewerOpen, setIsFileViewerOpen] = React.useState(false);
   const handleFileViewerToggle = (_event: KeyboardEvent | React.MouseEvent) => {
     setIsFileViewerOpen(!isFileViewerOpen);
-    if (isFileViewerOpen) keepFocusOnPage();
+    if (isFileViewerOpen) keepFocusOnPage(allItems.findIndex((item) => item.name === fileName));
   };
 
   // Counts the previews asked for. Only the newest is shown, and only where it was asked for.
@@ -1741,6 +1771,9 @@ const StorageBrowser: React.FC = () => {
     setIsDeleteFileModalOpen(!isDeleteFileModalOpen);
   };
 
+  // The place in the list of what is being deleted, where the focus goes back to
+  const deletedAt = React.useRef(0);
+
   // Counts the delete dialogs opened, so that a slow deletion only closes its own
   const deleteDialog = React.useRef(0);
 
@@ -1748,6 +1781,7 @@ const StorageBrowser: React.FC = () => {
     deleteDialog.current += 1;
     setIsDeletingFile(false);
     setSelectedFile(key);
+    deletedAt.current = allItems.findIndex((item) => item.path === key);
     setFileKind(listedFiles.some((f) => f.type === 'symlink' && f.path === key) ? 'link' : 'file');
     handleDeleteFileModalToggle(event);
   };
@@ -1784,9 +1818,9 @@ const StorageBrowser: React.FC = () => {
       if (dialog === deleteDialog.current) {
         setFileToDelete('');
         setIsDeleteFileModalOpen(false);
-        keepFocusOnPage();
+        keepFocusOnPage(deletedAt.current);
       }
-      reloadFiles();
+      if (isReloadNeeded([selectedFile])) reloadFiles();
     } catch (error: unknown) {
       console.error('Error deleting file', error);
       const err = error as { response?: { data?: { error?: string; message?: string } } };
@@ -1837,6 +1871,7 @@ const StorageBrowser: React.FC = () => {
     deleteDialog.current += 1;
     setIsDeletingFolder(false);
     setSelectedFolder(prefix);
+    deletedAt.current = allItems.findIndex((item) => item.path === prefix);
     setFolderKind(listedDirectories.some((dir) => dir.isLink && dir.path === prefix) ? 'link' : 'folder');
     handleDeleteFolderModalToggle(event);
   };
@@ -1872,7 +1907,7 @@ const StorageBrowser: React.FC = () => {
       if (dialog === deleteDialog.current) {
         setFolderToDelete('');
         setIsDeleteFolderModalOpen(false);
-        keepFocusOnPage();
+        keepFocusOnPage(deletedAt.current);
       }
     } catch (error: unknown) {
       console.error('Error deleting folder', error);
@@ -2344,8 +2379,8 @@ const StorageBrowser: React.FC = () => {
     if (isLoadingMore || !before) return;
     loadedBefore.current = null;
     if (document.activeElement && document.activeElement !== document.body) return;
-    const added = allItems.find((item) => !before.has(item.path));
-    if (!focusRow(added?.path ?? firstPath.current)) searchInputRef.current?.focus();
+    const added = allItems.findIndex((item) => !before.has(item.path));
+    if (!focusNear(added)) searchInputRef.current?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the loading has ended
   }, [isLoadingMore]);
 
@@ -2755,7 +2790,7 @@ const StorageBrowser: React.FC = () => {
                 </Flex>
               </FlexItem>
               <FlexItem>
-                {selectedItems.size > 0 && (
+                {selectedItems.size > 0 && !isInitialLoading && (
                   <Toolbar>
                     <ToolbarContent>
                       <ToolbarItem>
@@ -3606,7 +3641,11 @@ const StorageBrowser: React.FC = () => {
         <ModalHeader labelId="upload-files-modal-title" title={t('upload.multiple.title')} />
         <ModalBody>
           <MultipleFileUpload onFileDrop={handleFileDrop} isHorizontal={false}>
-            <MultipleFileUploadMain titleIcon={<UploadIcon />} titleText={t('upload.multiple.dragDropText')} />
+            <MultipleFileUploadMain
+              titleIcon={<UploadIcon />}
+              titleText={t('upload.multiple.dragDropText')}
+              browseButtonText={t('upload.multiple.browseButton')}
+            />
             {showStatus && (
               <MultipleFileUploadStatus
                 statusToggleText={t('upload.multiple.statusText', {

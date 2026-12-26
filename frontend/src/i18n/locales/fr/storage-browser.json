@@ -77,8 +77,8 @@
   "fileDetails": {
     "title": "Détails du fichier : {{fileName}}",
     "tabs": {
-      "metadata": "Metadata",
-      "tags": "Tags"
+      "metadata": "Métadonnées",
+      "tags": "Étiquettes"
     },
     "metadata": {
       "key": "Clé",
@@ -86,7 +86,7 @@
       "lastModified": "Dernière modification",
       "contentType": "Type de contenu",
       "etag": "ETag",
-      "storageClass": "Storage Class",
+      "storageClass": "Classe de stockage",
       "customMetadata": "Metadata personnalisées"
     },
     "tags": {
@@ -119,7 +119,8 @@
       "dragDropText": "Glissez-déposez des fichiers ici ou cliquez pour parcourir",
       "filesSelected": "{{count}} fichiers sélectionnés",
       "startUpload": "Démarrer l'upload",
-      "statusText": "{{uploaded}} sur {{total}} fichiers uploadés"
+      "statusText": "{{uploaded}} sur {{total}} fichiers uploadés",
+      "browseButton": "Parcourir"
     },
     "success": "Fichier uploadé",
     "successMessage": "Le fichier « {{fileName}} » a été uploadé avec succès.",
