@@ -104,9 +104,12 @@
   },
   "overrides": {
     "tough-cookie": "^4.1.3",
-    "ws": "^8.22.0",
+    "ws": "^8.23.4",
     "@types/tar": "^6.1.13",
     "jsonpath-plus": "^10.3.0",
-    "semver": "^7.8.6"
+    "semver": "^7.8.6",
+    "@fastify/static": {
+      "glob": "^15.0.14"
+    }
   }
 }

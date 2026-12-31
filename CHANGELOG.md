@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.6.0] - 2026-12-26
+## [0.6.0] - 2026-12-31
 
 ### Security
 
@@ -53,6 +53,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The certificate of an HTTPS S3 endpoint given as an IP address is now checked against that address** when it is
   reached through a proxy. It was compared with the proxy's host name, so a certificate for the proxy's name was
   accepted and a certificate for the address was refused. This also applies to the proxy test in Settings.
+
+- Dependencies of the web server with published advisories are updated: `ws`, `minimatch` and `glob`.
 
 ### Added
 

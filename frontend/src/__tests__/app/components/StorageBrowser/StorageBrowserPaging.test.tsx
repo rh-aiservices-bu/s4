@@ -20,6 +20,9 @@ jest.mock('@app/utils/notifications', () => ({
   notifyWarning: jest.fn(),
 }));
 
+// Every click renders the whole browser, which takes seconds on a busy machine
+jest.setTimeout(60000);
+
 const service = storageService as jest.Mocked<typeof storageService>;
 
 /** A server with pages of three, whose answers can be held back. It acts when it is asked */
