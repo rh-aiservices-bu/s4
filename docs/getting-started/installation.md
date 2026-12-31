@@ -108,7 +108,7 @@ podman volume rm s4-data
 ### Quick Deploy (Helm — recommended)
 
 ```bash
-helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 \
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.6.0 \
   --namespace s4 --create-namespace \
   --set auth.username=admin --set auth.password=your-secure-password
 
@@ -356,7 +356,7 @@ aws s3 rb s3://test-bucket
 podman pull quay.io/rh-aiservices-bu/s4:latest
 
 # Use specific tag if latest fails
-podman pull quay.io/rh-aiservices-bu/s4:v1.0.0
+podman pull quay.io/rh-aiservices-bu/s4:0.6.0
 ```
 
 ### Port Already in Use

@@ -1,6 +1,6 @@
 # Upgrading to Native Bucket Notifications
 
-**Applies to**: upgrading from S4 0.4.x or 0.5.0. Coming from 0.3.x or earlier, follow [Upgrading to 0.4](migration-0.4.md): its data cannot be kept.
+**Applies to**: upgrading from S4 0.4.x or 0.5.0. Coming from 0.3.x or earlier, follow [Upgrading to 0.4](migration-0.4.md): its data cannot be kept. For everything else that changes, see [Upgrading to 0.6](migration-0.6.md).
 
 S4 used to watch the data volume and send webhooks itself. Notifications are now stored and delivered by the storage engine (Ceph RGW). Existing notifications are imported automatically at the first start, but delivery, payload and API have changed. See the [Notifications API](../api/notifications.md) for the full behavior.
 
@@ -71,7 +71,7 @@ Change those endpoints, and check that your receivers answer quickly, accept the
 Keep the same data volume. Replace the container, or upgrade the Helm release:
 
 ```bash
-helm upgrade s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version <new-version> \
+helm upgrade s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.6.0 \
   -n s4 --reset-then-reuse-values   # Helm 3.14+
 ```
 
