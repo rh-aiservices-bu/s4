@@ -77,12 +77,42 @@ con.close()
 PYEOF
 fi
 
-# Create initial RGW user if it does not exist (fails silently on later runs)
-"$RGW_ADMIN" -c "$CEPH_CONF" user create \
-  --uid s4admin \
-  --display-name "S4 Admin" \
-  --access-key "${AWS_ACCESS_KEY_ID:-s4admin}" \
-  --secret-key "${AWS_SECRET_ACCESS_KEY:-s4secret}" 2>/dev/null || true
+# Create the initial RGW user. An existing user is left as it is, keys included.
+#
+# On success the tool prints the user as JSON on stdout, secret key included, and
+# its log on stderr grows with the debug settings, so neither is forwarded: one
+# line reports the outcome. A failure does not stop the start.
+create_s3_user() {
+  local secret="${AWS_SECRET_ACCESS_KEY:-s4secret}" errors reason rc=0
+
+  # Keeps stderr and discards stdout. Only errors go to stderr: other log lines
+  # would land in the middle of the tool's own message. The options go in front of
+  # CEPH_ARGS, because on the command line a bad CEPH_ARGS value gets them refused
+  errors=$(CEPH_ARGS="--log-to-stderr=false --err-to-stderr=true ${CEPH_ARGS:-}" "$RGW_ADMIN" -c "$CEPH_CONF" user create \
+    --uid s4admin \
+    --display-name "S4 Admin" \
+    --access-key "${AWS_ACCESS_KEY_ID:-s4admin}" \
+    --secret-key "$secret" 2>&1 >/dev/null) || rc=$?
+
+  if ((rc == 0)); then
+    echo "[entrypoint] created S3 user s4admin"
+    return
+  fi
+
+  # Status 17 (EEXIST): the user is there. A key held by another user gives another
+  # status.
+  if ((rc == 17)); then
+    echo "[entrypoint] S3 user s4admin already exists; its keys are left unchanged"
+    return
+  fi
+
+  # Only the tool's own error message, never the rest of its log
+  reason=$(grep -aE "^(could not |couldn't |ERROR: |global_init: )| -1 ERROR: " <<<"$errors" |
+    sed 's/^.* -1 ERROR: /ERROR: /; s/[0-9]\{4\}-[0-9][0-9]-[0-9][0-9]T.*//' | paste -sd ';') || true
+  reason=${reason:-no error message}
+  echo "[entrypoint] could not create S3 user s4admin (exit status ${rc}): ${reason//"$secret"/***}" >&2
+}
+create_s3_user
 
 # Run one service in a restart loop. Signals are forwarded to the current child
 # so that `docker stop` / pod termination shuts both services down cleanly.

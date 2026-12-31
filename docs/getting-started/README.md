@@ -115,13 +115,13 @@ Access the web UI at http://localhost:5000
 
 ```bash
 # OpenShift — Route enabled
-helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 \
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.6.0 \
   --namespace s4 --create-namespace \
   --set route.enabled=true \
   --set auth.username=admin --set auth.password=your-secure-password
 
 # Kubernetes — Route disabled (default)
-helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 \
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.6.0 \
   --namespace s4 --create-namespace \
   --set auth.username=admin --set auth.password=your-secure-password
 ```

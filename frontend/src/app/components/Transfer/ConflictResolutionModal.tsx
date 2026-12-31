@@ -1,16 +1,16 @@
 import {
-  Alert,
   Button,
   Form,
   FormGroup,
   List,
   ListItem,
-  Modal,
   ModalBody,
   ModalFooter,
   ModalHeader,
   Radio,
 } from '@patternfly/react-core';
+import { Alert } from '@app/components/Alert/Alert';
+import { Modal } from '@app/components/Modal/Modal';
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 import { ExclamationTriangleIcon } from '@patternfly/react-icons';
@@ -35,18 +35,6 @@ export const ConflictResolutionModal: React.FC<ConflictResolutionModalProps> = (
 
   const handleResolve = () => {
     onResolve(resolution);
-  };
-
-  // Get action text for summary
-  const getActionText = (res: 'overwrite' | 'skip' | 'rename'): string => {
-    switch (res) {
-      case 'skip':
-        return t('conflicts.resolution.skip').toLowerCase();
-      case 'overwrite':
-        return t('conflicts.resolution.overwrite').toLowerCase();
-      case 'rename':
-        return t('conflicts.resolution.rename').toLowerCase();
-    }
   };
 
   return (
@@ -119,9 +107,7 @@ export const ConflictResolutionModal: React.FC<ConflictResolutionModalProps> = (
         <div className="conflict-summary">
           <h5>{t('conflicts.summary.title')}</h5>
           <p>• {t('conflicts.summary.autoCopy', { count: nonConflictingFiles.length })}</p>
-          <p>
-            • {t('conflicts.summary.willBe', { count: conflictingFiles.length, action: getActionText(resolution) })}
-          </p>
+          <p>• {t(`conflicts.summary.${resolution}`, { count: conflictingFiles.length })}</p>
           <p>
             •{' '}
             {t('conflicts.summary.total', {

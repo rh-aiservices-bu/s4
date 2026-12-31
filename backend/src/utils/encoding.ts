@@ -26,3 +26,20 @@ export function base64Decode(base64Str: string): string {
     throw new Error(`Failed to decode base64 string: ${errorMsg}`);
   }
 }
+
+/**
+ * Decodes a name from a URL segment. `base64Decode` skips what it cannot read,
+ * so that a segment such as `!!!!` silently becomes an empty string.
+ *
+ * @returns The name, or null if the segment is empty or not base64 (standard or
+ * URL-safe alphabet, with or without padding)
+ */
+export function decodeName(segment: string): string | null {
+  const match = /^([A-Za-z0-9+/_-]+)(={0,2})$/.exec(segment.replace(/\s/g, ''));
+  if (!match) {
+    return null;
+  }
+  const [, body, padding] = match;
+  const complete = padding ? (body.length + padding.length) % 4 === 0 : body.length % 4 !== 1;
+  return complete ? base64Decode(body) : null;
+}

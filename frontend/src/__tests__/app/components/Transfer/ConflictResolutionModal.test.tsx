@@ -94,7 +94,7 @@ describe('ConflictResolutionModal - Smart Conflict UI', () => {
 
     // Default: skip
     expect(screen.getByText(/Total: 1 files will be copied/i)).toBeInTheDocument();
-    expect(screen.getByText(/2 conflict\(s\) will be skip/i)).toBeInTheDocument();
+    expect(screen.getByText(/2 conflicting files will be skipped/i)).toBeInTheDocument();
   });
 
   it('should update summary based on resolution choice - overwrite', async () => {
@@ -115,7 +115,7 @@ describe('ConflictResolutionModal - Smart Conflict UI', () => {
     await user.click(overwriteRadio);
 
     expect(screen.getByText(/Total: 3 files will be copied/i)).toBeInTheDocument();
-    expect(screen.getByText(/2 conflict\(s\) will be overwrite/i)).toBeInTheDocument();
+    expect(screen.getByText(/2 existing files will be overwritten/i)).toBeInTheDocument();
   });
 
   it('should update summary based on resolution choice - rename', async () => {
@@ -136,7 +136,7 @@ describe('ConflictResolutionModal - Smart Conflict UI', () => {
     await user.click(renameRadio);
 
     expect(screen.getByText(/Total: 3 files will be copied/i)).toBeInTheDocument();
-    expect(screen.getByText(/2 conflict\(s\) will be rename/i)).toBeInTheDocument();
+    expect(screen.getByText(/2 conflicting files will be copied under new names/i)).toBeInTheDocument();
   });
 
   it('should handle no non-conflicting files', () => {

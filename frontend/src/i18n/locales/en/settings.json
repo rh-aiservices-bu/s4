@@ -73,6 +73,17 @@
     "save": "Save Proxy Settings",
     "test": "Test Connection",
     "testSuccess": "Proxy connection test passed!",
-    "saved": "Proxy settings saved successfully!"
-  }
+    "saved": "Proxy settings saved successfully!",
+    "maskedHelper": "The saved password is hidden. Leave ***REDACTED*** in place to keep it. If you change the scheme, user name, host or port, enter the password again.",
+    "hiddenHelper": "The saved value is hidden. Leave it as it is to keep it, or replace the whole value."
+  },
+  "secret": {
+    "savedPlaceholder": "Saved",
+    "savedHelper": "The saved value is not shown. Leave the field empty to keep it.",
+    "replaceHelper": "The saved value will be replaced when you save.",
+    "removeHelper": "The saved value will be removed when you save.",
+    "remove": "Remove saved token",
+    "keep": "Keep saved token"
+  },
+  "loadFailed": "Settings could not be loaded"
 }

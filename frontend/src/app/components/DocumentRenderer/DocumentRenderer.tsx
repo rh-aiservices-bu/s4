@@ -51,8 +51,52 @@ const getLanguageFromExtension = (extension: string) => {
   }
 };
 
+/**
+ * The text of a file: UTF-8, or UTF-16 if it starts with its byte order mark. A file that is not UTF-8
+ * is taken for Windows-1252, the usual encoding of older Western files, unless at least as much of it is
+ * good UTF-8 as not: a damaged byte, or a character cut in two, then shows as replacement characters.
+ */
+const decodeText = (fileData: string): string => {
+  const bytes = Uint8Array.from(atob(fileData), (character) => character.charCodeAt(0));
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes);
+  const utf8 = new TextDecoder('utf-8').decode(bytes);
+  // In Windows-1252 text hardly any byte above ASCII happens to be UTF-8
+  const beyondAscii = utf8.match(/\P{ASCII}/gu) ?? [];
+  const bad = beyondAscii.filter((character) => character === '\ufffd').length;
+  const good = beyondAscii.length - bad;
+  // One damaged byte can make two or three replacement characters
+  return bad <= good ? utf8 : new TextDecoder('windows-1252').decode(bytes);
+};
+
+// The type, never the name, goes into the address of the image: a "," or a "#" in a name would break it, and
+// an SVG needs its type to be shown. Scripts in an SVG do not run in an <img>
+const imageTypes = new Map([
+  ['jpg', 'image/jpeg'],
+  ['jpeg', 'image/jpeg'],
+  ['png', 'image/png'],
+  ['gif', 'image/gif'],
+  ['bmp', 'image/bmp'],
+  ['svg', 'image/svg+xml'],
+  ['webp', 'image/webp'],
+  ['ico', 'image/x-icon'],
+]);
+
+const DARK_THEME_CLASS = 'pf-v6-theme-dark';
+
+/** Whether the dark theme is on, also when it is switched while the editor is open */
+const useDarkTheme = (): boolean =>
+  React.useSyncExternalStore(
+    (onChange) => {
+      const observer = new MutationObserver(onChange);
+      observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+      return () => observer.disconnect();
+    },
+    () => document.documentElement.classList.contains(DARK_THEME_CLASS),
+  );
+
 const DocumentRenderer: React.FC<DocumentRendererProps> = ({ fileData, fileName }) => {
-  const imagesExtensions = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'svg', 'webp', 'ico'];
+  const isDarkTheme = useDarkTheme();
   const textFilesExtensions = [
     'txt',
     'md',
@@ -73,6 +117,7 @@ const DocumentRenderer: React.FC<DocumentRendererProps> = ({ fileData, fileName 
     'php',
     'rb',
     'sh',
+    'bash',
     'bat',
     'ps1',
     'psm1',
@@ -116,16 +161,18 @@ const DocumentRenderer: React.FC<DocumentRendererProps> = ({ fileData, fileName 
     'dockerignore',
     'dockerfile',
   ];
-  if (imagesExtensions.includes(fileName?.split('.').pop() || '')) {
-    return <img src={`data:${fileName};base64,${fileData}`} alt="image" />;
-  } else if (textFilesExtensions.includes(fileName?.split('.').pop() || '')) {
+  const imageType = imageTypes.get(fileName?.split('.').pop()?.toLowerCase() || '');
+  if (imageType) {
+    return <img src={`data:${imageType};base64,${fileData}`} alt={fileName} />;
+  } else if (textFilesExtensions.includes(fileName?.split('.').pop()?.toLowerCase() || '')) {
     return (
       <CodeEditor
         isLineNumbersVisible={true}
         isReadOnly={true}
-        code={atob(fileData)}
+        isDarkTheme={isDarkTheme}
+        code={decodeText(fileData)}
         isLanguageLabelVisible
-        language={getLanguageFromExtension(fileName.split('.').pop() || '')}
+        language={getLanguageFromExtension(fileName.split('.').pop()?.toLowerCase() || '')}
         height="100%"
       />
     );

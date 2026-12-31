@@ -19,6 +19,19 @@ import * as monaco from 'monaco-editor';
 
 // Configure the loader to use our webpack-bundled Monaco instance
 // This prevents the loader from attempting to load Monaco from CDN
+// Monaco would start its workers from a blob: URL, which the Content-Security-Policy (script-src
+// 'self') refuses. Start them from their own files instead.
+type Environment = { getWorkerUrl?: (moduleId: string, label: string) => string };
+const scope = self as unknown as { MonacoEnvironment?: Environment };
+const environment = scope.MonacoEnvironment;
+if (environment?.getWorkerUrl) {
+  const { getWorkerUrl } = environment;
+  scope.MonacoEnvironment = {
+    ...environment,
+    getWorker: (moduleId: string, label: string) => new Worker(getWorkerUrl(moduleId, label), { name: label }),
+  } as Environment;
+}
+
 loader.config({ monaco });
 
 export default loader;

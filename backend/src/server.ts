@@ -1,15 +1,26 @@
 import { fastify } from 'fastify';
 import fastifyMultipart from '@fastify/multipart';
-import { APP_ENV, PORT, IP, LOG_LEVEL, LOG_HEALTH_CHECKS } from './utils/constants';
+import {
+  APP_ENV,
+  PORT,
+  PORT_PROBLEM,
+  IP,
+  LOG_LEVEL,
+  LOG_LEVEL_PROBLEM,
+  LOG_HEALTH_CHECKS,
+  MAX_PARAM_LENGTH,
+} from './utils/constants';
 import { initializeApp } from './app';
 import { AddressInfo } from 'net';
-import https from 'https';
-import fs from 'fs';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
-import { getCorsConfig } from './config/cors';
+import { getAllowedOrigins, getCorsConfig } from './config/cors';
+import { isHealthCheckRequest } from './utils/healthCheck';
 import { getLocalStoragePaths } from './utils/config';
 import { getStorageLocations } from './utils/localStorage';
+import { findNestedLocations } from './utils/nestedLocations';
+import { trustCaBundles } from './utils/trustedCas';
+import { migrateNotifications } from './utils/notificationMigration';
 
 const app = fastify({
   logger: {
@@ -30,28 +41,20 @@ const app = fastify({
   },
   disableRequestLogging: true, // Disable default logging so we can filter health checks
   pluginTimeout: 10000,
-  maxParamLength: 1000,
+  maxParamLength: MAX_PARAM_LENGTH,
 });
 
-// Helper to check if request is a health check probe or idle culler request
-const isHealthCheckRequest = (url: string | undefined, method: string): boolean => {
-  if (method !== 'GET' || !url) {
-    return false;
-  }
-  // OpenShift liveness/readiness probes
-  if (url.endsWith('/api')) {
-    return true;
-  }
-  // Idle culler mechanism endpoints
-  if (url.endsWith('/api/kernels') || url.endsWith('/api/terminals')) {
-    return true;
-  }
-  return false;
-};
+if (LOG_LEVEL_PROBLEM) {
+  app.log.warn(LOG_LEVEL_PROBLEM);
+}
+if (PORT_PROBLEM) {
+  app.log.fatal(PORT_PROBLEM);
+  process.exit(1); // eslint-disable-line
+}
 
 // Custom request logging hook - filters out health check requests
 app.addHook('onRequest', async (request, _reply) => {
-  const isHealthCheck = isHealthCheckRequest(request.url, request.method);
+  const isHealthCheck = isHealthCheckRequest(request.routeOptions.url, request.method, request.url);
   if (!isHealthCheck || LOG_HEALTH_CHECKS) {
     request.log.info(
       {
@@ -67,7 +70,7 @@ app.addHook('onRequest', async (request, _reply) => {
 
 // Custom response logging hook - filters out health check requests
 app.addHook('onResponse', async (request, reply) => {
-  const isHealthCheck = isHealthCheckRequest(request.url, request.method);
+  const isHealthCheck = isHealthCheckRequest(request.routeOptions.url, request.method, request.url);
   if (!isHealthCheck || LOG_HEALTH_CHECKS) {
     request.log.info(
       {
@@ -142,6 +145,9 @@ app.register(fastifyMultipart);
 
 app.register(initializeApp);
 
+// Before the first outgoing connection
+trustCaBundles(app.log);
+
 app.listen({ port: PORT, host: IP }, (err) => {
   if (err) {
     app.log.error(err);
@@ -149,7 +155,18 @@ app.listen({ port: PORT, host: IP }, (err) => {
   }
 
   // Log CORS configuration
-  app.log.info('CORS configured to reflect request origin');
+  const allowed = getAllowedOrigins();
+  if (!allowed) {
+    app.log.info('CORS configured to reflect request origin');
+  } else {
+    app.log.info({ origins: allowed.origins }, 'CORS limited to ALLOWED_ORIGINS');
+    if (allowed.invalid.length > 0) {
+      app.log.warn(
+        { entries: allowed.invalid },
+        'ALLOWED_ORIGINS entries ignored: write each as scheme://host or scheme://host:port',
+      );
+    }
+  }
 
   // Log local storage configuration
   const localPaths = getLocalStoragePaths();
@@ -161,6 +178,19 @@ app.listen({ port: PORT, host: IP }, (err) => {
     },
     'Local storage paths configuration',
   );
+
+  findNestedLocations(localPaths)
+    .then((nested) => {
+      if (nested.length > 0) {
+        app.log.warn(
+          { nested },
+          'Local storage locations lie inside one another: a folder that holds another location cannot be deleted',
+        );
+      }
+    })
+    .catch((err) => {
+      app.log.error({ err }, 'Failed to compare local storage locations');
+    });
 
   // Check availability of local storage paths
   getStorageLocations(app.log)
@@ -200,33 +230,10 @@ app.listen({ port: PORT, host: IP }, (err) => {
       app.log.error({ err }, 'Failed to check local storage locations');
     });
 
-  // Load CA bundle used in our API calls
-  // tls-ca-bundle.pem is the default CA bundle used by the system in CentOS/RHEL
-  // ca.crt is the default CA bundle provided by the service account for kubernetes
-  // service-ca.crt is the CA bundle provided by the service account for kubernetes used by prometheus
-  // odh-ca-bundle.crt and odh-trusted-ca-bundle.crt are the CA bundles provided by the ODH platform
-  const caPaths = [
-    '/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem',
-    '/var/run/secrets/kubernetes.io/serviceaccount/ca.crt',
-    '/var/run/secrets/kubernetes.io/serviceaccount/service-ca.crt',
-    '/etc/pki/tls/certs/odh-ca-bundle.crt',
-    '/etc/pki/tls/certs/odh-trusted-ca-bundle.crt',
-  ]
-    .map(getCABundle)
-    .filter((ca) => ca !== undefined);
-
-  https.globalAgent.options.ca = caPaths as Buffer[];
+  // Not awaited: it waits for RGW, which may start after this server. Never rejects
+  migrateNotifications({ logger: app.log });
 
   const address: AddressInfo = app.server.address() as AddressInfo;
   console.log('Fastify Connected...');
   console.log(`Server listening on >>>  ${address.address}:${address.port}`);
 });
-
-const getCABundle = (path: string) => {
-  try {
-    return fs.readFileSync(path);
-  } catch (_e) {
-    // ignore
-  }
-  return undefined;
-};

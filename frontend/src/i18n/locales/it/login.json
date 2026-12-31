@@ -14,10 +14,12 @@
     "passwordRequired": "La password è obbligatoria"
   },
   "errors": {
+    "notConfigured": "Su questo server non è configurato alcun accesso, quindi nessuno può accedere. L'amministratore deve impostare UI_USERNAME e UI_PASSWORD oppure disattivare l'autenticazione (Helm: auth.enabled=false).",
     "invalidCredentials": "Nome utente o password non validi",
     "sessionExpired": "La sessione è scaduta. Accedi nuovamente.",
     "connectionError": "Impossibile connettersi al server",
-    "loginFailed": "Accesso non riuscito. Riprova."
+    "loginFailed": "Accesso non riuscito. Riprova.",
+    "tooManyAttempts": "Troppi tentativi di accesso. Attendi un minuto e riprova."
   },
   "brandAlt": "S4 - Super Simple Storage Service"
 }

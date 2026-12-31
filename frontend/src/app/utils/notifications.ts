@@ -1,4 +1,5 @@
 import Emitter from './emitter';
+import { translatedServerError } from './serverMessage';
 import { AxiosError } from 'axios';
 
 /**
@@ -100,7 +101,9 @@ export const notifyApiError = (operation: string, error: unknown): void => {
   console.error(`${operation} failed:`, error);
 
   if (error instanceof AxiosError) {
-    const title = error.response?.data?.error || `${operation} Failed`;
+    const code = error.response?.data?.error;
+    // Errors with a text of their own have a title too; others are named by their code
+    const title = translatedServerError(error.response?.data)?.title || code || `${operation} Failed`;
     const description = error.response?.data?.message || error.message || 'An error occurred';
 
     Emitter.emit('notification', {

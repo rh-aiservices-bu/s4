@@ -21,16 +21,14 @@ import {
   Tabs,
   TabsProps,
   TextInput,
-  TextInputGroup,
-  TextInputGroupMain,
-  TextInputGroupUtilities,
 } from '@patternfly/react-core';
-import { DatabaseIcon, EyeIcon, GlobeIcon } from '@patternfly/react-icons';
+import { DatabaseIcon, GlobeIcon } from '@patternfly/react-icons';
 import * as React from 'react';
 import apiClient from '@app/utils/apiClient';
-import { notifyApiError, notifySuccess } from '@app/utils/notifications';
+import { notifyApiError, notifyError, notifySuccess } from '@app/utils/notifications';
 import { storageService } from '../../services/storageService';
 import { PAGE_SIZE_PRESETS, snapToNearestPreset } from '@app/utils/paginationPresets';
+import SecretInput, { REDACTED_SECRET } from './SecretInput';
 
 class S3Settings {
   accessKeyId: string;
@@ -83,8 +81,12 @@ const SettingsManagement: React.FunctionComponent = () => {
   const [s3Settings, setS3Settings] = React.useState<S3Settings>(new S3Settings('', '', '', '', ''));
   const [s3SettingsChanged, setS3SettingsChanged] = React.useState<boolean>(false);
 
-  const [showS3SecretKey, setS3ShowSecretKey] = React.useState<boolean>(false);
+  const [s3SecretSaved, setS3SecretSaved] = React.useState<boolean>(false);
   const [s3Loading, setS3Loading] = React.useState(true);
+  // While saving, fields are read-only and buttons aria-disabled, because the form is updated
+  // when the save returns. Disabling them would drop the focus. For the same reason a Save
+  // button with nothing to save is aria-disabled too: it has the focus after a save.
+  const [s3Saving, setS3Saving] = React.useState(false);
 
   React.useEffect(() => {
     setS3Loading(true);
@@ -93,6 +95,7 @@ const SettingsManagement: React.FunctionComponent = () => {
       .then((response) => {
         const { settings } = response.data;
         if (settings !== undefined) {
+          setS3SecretSaved(settings.secretAccessKey === REDACTED_SECRET);
           setS3Settings(
             new S3Settings(
               settings.accessKeyId,
@@ -106,7 +109,7 @@ const SettingsManagement: React.FunctionComponent = () => {
       })
       .catch((error) => {
         console.error(error);
-        notifyApiError(t('s3.save'), error);
+        notifyError(t('loadFailed'), error.response?.data?.message || error.message);
       })
       .finally(() => {
         setS3Loading(false);
@@ -124,6 +127,8 @@ const SettingsManagement: React.FunctionComponent = () => {
 
   const handleSaveS3Settings = (event) => {
     event.preventDefault();
+    if (s3Saving || !s3SettingsChanged) return;
+    setS3Saving(true);
     apiClient
       .put(`/settings/s3`, s3Settings)
       .then((_response) => {
@@ -132,6 +137,9 @@ const SettingsManagement: React.FunctionComponent = () => {
           t('translation:notifications.settingsSavedMessage'),
         );
         setS3SettingsChanged(false);
+        // The typed secret is saved now: drop it from the page
+        setS3SecretSaved(true);
+        setS3Settings((prevState) => ({ ...prevState, secretAccessKey: REDACTED_SECRET }));
         // Refresh storage locations to reflect new S3 configuration
         storageService.refreshLocations().catch((error) => {
           console.error('Failed to refresh storage locations after S3 config update:', error);
@@ -141,6 +149,9 @@ const SettingsManagement: React.FunctionComponent = () => {
       .catch((error) => {
         console.error(error);
         notifyApiError(t('s3.save'), error);
+      })
+      .finally(() => {
+        setS3Saving(false);
       });
   };
 
@@ -161,8 +172,9 @@ const SettingsManagement: React.FunctionComponent = () => {
   const [hfSettings, setHfSettings] = React.useState<HuggingFaceSettings>(new HuggingFaceSettings(''));
   const [hfSettingsChanged, setHfSettingsChanged] = React.useState<boolean>(false);
 
-  const [showHfToken, setHfShowToken] = React.useState<boolean>(false);
+  const [hfTokenSaved, setHfTokenSaved] = React.useState<boolean>(false);
   const [hfLoading, setHfLoading] = React.useState(true);
+  const [hfSaving, setHfSaving] = React.useState(false);
 
   React.useEffect(() => {
     setHfLoading(true);
@@ -171,12 +183,13 @@ const SettingsManagement: React.FunctionComponent = () => {
       .then((response) => {
         const { settings } = response.data;
         if (settings !== undefined) {
+          setHfTokenSaved(settings.hfToken === REDACTED_SECRET);
           setHfSettings(new HuggingFaceSettings(settings.hfToken));
         }
       })
       .catch((error) => {
         console.error(error);
-        notifyApiError(t('huggingface.save'), error);
+        notifyError(t('loadFailed'), error.response?.data?.message || error.message);
       })
       .finally(() => {
         setHfLoading(false);
@@ -194,6 +207,8 @@ const SettingsManagement: React.FunctionComponent = () => {
 
   const handleSaveHfSettings = (event) => {
     event.preventDefault();
+    if (hfSaving || !hfSettingsChanged) return;
+    setHfSaving(true);
     apiClient
       .put(`/settings/huggingface`, hfSettings)
       .then((_response) => {
@@ -202,10 +217,17 @@ const SettingsManagement: React.FunctionComponent = () => {
           t('translation:notifications.settingsSavedMessage'),
         );
         setHfSettingsChanged(false);
+        // The typed token is saved (or removed) now: drop it from the page
+        const isSaved = hfSettings.hfToken !== '';
+        setHfTokenSaved(isSaved);
+        setHfSettings(new HuggingFaceSettings(isSaved ? REDACTED_SECRET : ''));
       })
       .catch((error) => {
         console.error(error);
         notifyApiError(t('huggingface.save'), error);
+      })
+      .finally(() => {
+        setHfSaving(false);
       });
   };
 
@@ -229,6 +251,9 @@ const SettingsManagement: React.FunctionComponent = () => {
 
   const [maxConcurrentTransfers, setMaxConcurrentTransfers] = React.useState<number>(0);
   const [maxFilesPerPage, setMaxFilesPerPage] = React.useState<number>(100);
+  // What the sliders show before the values have come from the server must not be saved
+  const [concurrencyLoaded, setConcurrencyLoaded] = React.useState(false);
+  const [maxFilesLoaded, setMaxFilesLoaded] = React.useState(false);
 
   // Build customSteps for the pagination slider — evenly-spaced percentage ticks
   const paginationSteps = React.useMemo(
@@ -258,11 +283,12 @@ const SettingsManagement: React.FunctionComponent = () => {
         const { maxConcurrentTransfers } = response.data;
         if (maxConcurrentTransfers !== undefined) {
           setMaxConcurrentTransfers(maxConcurrentTransfers);
+          setConcurrencyLoaded(true);
         }
       })
       .catch((error) => {
         console.error(error);
-        notifyApiError(t('concurrency.save'), error);
+        notifyError(t('loadFailed'), error.response?.data?.message || error.message);
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -274,11 +300,12 @@ const SettingsManagement: React.FunctionComponent = () => {
         const { maxFilesPerPage } = response.data;
         if (maxFilesPerPage !== undefined) {
           setMaxFilesPerPage(snapToNearestPreset(maxFilesPerPage));
+          setMaxFilesLoaded(true);
         }
       })
       .catch((error) => {
         console.error(error);
-        notifyApiError(t('pagination.save'), error);
+        notifyError(t('loadFailed'), error.response?.data?.message || error.message);
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -320,6 +347,13 @@ const SettingsManagement: React.FunctionComponent = () => {
   const [proxySettings, setProxySettings] = React.useState<ProxySettings>(new ProxySettings('', ''));
   const [proxySettingsChanged, setProxySettingsChanged] = React.useState<boolean>(false);
   const [proxyLoading, setProxyLoading] = React.useState(true);
+  const [proxySaving, setProxySaving] = React.useState(false);
+
+  // A saved proxy password comes back masked; say what that means for the field
+  const proxyHelper = (value: string, fallback: string) => {
+    if (value === REDACTED_SECRET) return t('proxy.hiddenHelper');
+    return value.includes(REDACTED_SECRET) ? t('proxy.maskedHelper') : fallback;
+  };
 
   React.useEffect(() => {
     setProxyLoading(true);
@@ -333,7 +367,7 @@ const SettingsManagement: React.FunctionComponent = () => {
       })
       .catch((error) => {
         console.error(error);
-        notifyApiError(t('proxy.save'), error);
+        notifyError(t('loadFailed'), error.response?.data?.message || error.message);
       })
       .finally(() => {
         setProxyLoading(false);
@@ -351,6 +385,8 @@ const SettingsManagement: React.FunctionComponent = () => {
 
   const handleSaveProxySettings = (event) => {
     event.preventDefault();
+    if (proxySaving || !proxySettingsChanged) return;
+    setProxySaving(true);
     apiClient
       .put(`/settings/proxy`, {
         httpProxy: proxySettings.httpProxy,
@@ -359,10 +395,27 @@ const SettingsManagement: React.FunctionComponent = () => {
       .then((_response) => {
         notifySuccess(t('translation:notifications.settingsSaved'), t('proxy.saved'));
         setProxySettingsChanged(false);
+        // Show the saved URLs the way they read back, so a typed password leaves the page
+        // Returned, so that the fields stay disabled until the reload is in
+        return apiClient
+          .get(`/settings/proxy`)
+          .then(({ data }) => {
+            setProxySettings((prevState) => ({
+              ...prevState,
+              httpProxy: data.settings.httpProxy,
+              httpsProxy: data.settings.httpsProxy,
+            }));
+          })
+          .catch((error) => {
+            console.error('Failed to reload proxy settings:', error);
+          });
       })
       .catch((error) => {
         console.error(error);
         notifyApiError(t('proxy.save'), error);
+      })
+      .finally(() => {
+        setProxySaving(false);
       });
   };
 
@@ -440,6 +493,7 @@ const SettingsManagement: React.FunctionComponent = () => {
                     onChange={(_event, value) => handleS3Change(value, 'accessKeyId')}
                     id="accessKeyId"
                     name="accessKeyId"
+                    readOnlyVariant={s3Saving ? 'default' : undefined}
                     className="form-settings"
                     aria-describedby="accessKeyId-helper"
                   />
@@ -450,24 +504,17 @@ const SettingsManagement: React.FunctionComponent = () => {
                   </FormHelperText>
                 </FormGroup>
                 <FormGroup label={t('s3.secretKey.label')} fieldId="secretAccessKey">
-                  <TextInputGroup className="form-settings">
-                    <TextInputGroupMain
-                      value={s3Settings.secretAccessKey}
-                      onChange={(_event, value) => handleS3Change(value, 'secretAccessKey')}
-                      id="secretAccessKey"
-                      name="secretAccessKey"
-                      type={showS3SecretKey ? 'text' : 'password'}
-                      aria-describedby="secretAccessKey-helper"
-                    />
-                    <TextInputGroupUtilities>
-                      <Button
-                        icon={<EyeIcon />}
-                        variant="plain"
-                        aria-label={showS3SecretKey ? t('s3.secretKey.hide') : t('s3.secretKey.show')}
-                        onClick={() => setS3ShowSecretKey(!showS3SecretKey)}
-                      />
-                    </TextInputGroupUtilities>
-                  </TextInputGroup>
+                  <SecretInput
+                    id="secretAccessKey"
+                    label={t('s3.secretKey.label')}
+                    value={s3Settings.secretAccessKey}
+                    isSaved={s3SecretSaved}
+                    onChange={(value) => handleS3Change(value, 'secretAccessKey')}
+                    isBusy={s3Saving}
+                    helperId="secretAccessKey-helper"
+                    showLabel={t('s3.secretKey.show')}
+                    hideLabel={t('s3.secretKey.hide')}
+                  />
                   <FormHelperText>
                     <HelperText>
                       <HelperTextItem id="secretAccessKey-helper">{t('s3.secretKey.helper')}</HelperTextItem>
@@ -480,6 +527,7 @@ const SettingsManagement: React.FunctionComponent = () => {
                     onChange={(_event, value) => handleS3Change(value, 'region')}
                     id="region"
                     name="region"
+                    readOnlyVariant={s3Saving ? 'default' : undefined}
                     className="form-settings"
                     aria-describedby="region-helper"
                   />
@@ -495,6 +543,7 @@ const SettingsManagement: React.FunctionComponent = () => {
                     onChange={(_event, value) => handleS3Change(value, 'endpoint')}
                     id="endpoint"
                     name="endpoint"
+                    readOnlyVariant={s3Saving ? 'default' : undefined}
                     className="form-settings-long"
                     aria-describedby="endpoint-helper"
                   />
@@ -510,6 +559,7 @@ const SettingsManagement: React.FunctionComponent = () => {
                     onChange={(_event, value) => handleS3Change(value, 'defaultBucket')}
                     id="defaultBucket"
                     name="defaultBucket"
+                    readOnlyVariant={s3Saving ? 'default' : undefined}
                     className="form-settings"
                     aria-describedby="defaultBucket-helper"
                   />
@@ -521,12 +571,16 @@ const SettingsManagement: React.FunctionComponent = () => {
                 </FormGroup>
                 <Flex>
                   <FlexItem>
-                    <Button type="submit" className="form-settings-submit" isDisabled={!s3SettingsChanged}>
+                    <Button
+                      type="submit"
+                      className="form-settings-submit"
+                      isAriaDisabled={!s3SettingsChanged || s3Saving}
+                    >
                       {t('s3.save')}
                     </Button>
                   </FlexItem>
                   <FlexItem>
-                    <Button className="form-settings-submit" onClick={handleTestS3Connection}>
+                    <Button className="form-settings-submit" onClick={handleTestS3Connection} isAriaDisabled={s3Saving}>
                       {t('s3.test')}
                     </Button>
                   </FlexItem>
@@ -562,33 +616,31 @@ const SettingsManagement: React.FunctionComponent = () => {
               </Form>
             ) : (
               <Form onSubmit={handleSaveHfSettings} className="settings-form">
-                <FormGroup label={t('huggingface.token.label')} fieldId="token">
-                  <TextInputGroup className="form-settings">
-                    <TextInputGroupMain
-                      value={hfSettings.hfToken}
-                      onChange={(_event, value) => handleHfChange(value, 'hfToken')}
-                      id="hfToken"
-                      name="hfToken"
-                      type={showHfToken ? 'text' : 'password'}
-                    />
-                    <TextInputGroupUtilities>
-                      <Button
-                        icon={<EyeIcon />}
-                        variant="plain"
-                        aria-label={showHfToken ? t('huggingface.token.hide') : t('huggingface.token.show')}
-                        onClick={() => setHfShowToken(!showHfToken)}
-                      />
-                    </TextInputGroupUtilities>
-                  </TextInputGroup>
+                <FormGroup label={t('huggingface.token.label')} fieldId="hfToken">
+                  <SecretInput
+                    id="hfToken"
+                    label={t('huggingface.token.label')}
+                    value={hfSettings.hfToken}
+                    isSaved={hfTokenSaved}
+                    onChange={(value) => handleHfChange(value, 'hfToken')}
+                    isBusy={hfSaving}
+                    showLabel={t('huggingface.token.show')}
+                    hideLabel={t('huggingface.token.hide')}
+                    isRemovable
+                  />
                 </FormGroup>
                 <Flex>
                   <FlexItem>
-                    <Button type="submit" className="form-settings-submit" isDisabled={!hfSettingsChanged}>
+                    <Button
+                      type="submit"
+                      className="form-settings-submit"
+                      isAriaDisabled={!hfSettingsChanged || hfSaving}
+                    >
                       {t('huggingface.save')}
                     </Button>
                   </FlexItem>
                   <FlexItem>
-                    <Button className="form-settings-submit" onClick={handleTestHfConnection}>
+                    <Button className="form-settings-submit" onClick={handleTestHfConnection} isAriaDisabled={hfSaving}>
                       {t('huggingface.test')}
                     </Button>
                   </FlexItem>
@@ -629,7 +681,7 @@ const SettingsManagement: React.FunctionComponent = () => {
                   </HelperText>
                 </FormHelperText>
               </FormGroup>
-              <Button type="submit" className="form-settings-submit">
+              <Button type="submit" className="form-settings-submit" isDisabled={!concurrencyLoaded}>
                 {t('concurrency.save')}
               </Button>
             </Form>
@@ -665,7 +717,7 @@ const SettingsManagement: React.FunctionComponent = () => {
                   </HelperText>
                 </FormHelperText>
               </FormGroup>
-              <Button type="submit" className="form-settings-submit">
+              <Button type="submit" className="form-settings-submit" isDisabled={!maxFilesLoaded}>
                 {t('pagination.save')}
               </Button>
             </Form>
@@ -710,13 +762,16 @@ const SettingsManagement: React.FunctionComponent = () => {
                     onChange={(_event, value) => handleProxyChange(value, 'httpProxy')}
                     id="httpProxy"
                     name="httpProxy"
+                    readOnlyVariant={proxySaving ? 'default' : undefined}
                     placeholder={t('proxy.httpProxy.placeholder')}
                     className="form-settings-long"
                     aria-describedby="httpProxy-helper"
                   />
                   <FormHelperText>
                     <HelperText>
-                      <HelperTextItem id="httpProxy-helper">{t('proxy.httpProxy.helper')}</HelperTextItem>
+                      <HelperTextItem id="httpProxy-helper">
+                        {proxyHelper(proxySettings.httpProxy, t('proxy.httpProxy.helper'))}
+                      </HelperTextItem>
                     </HelperText>
                   </FormHelperText>
                 </FormGroup>
@@ -726,13 +781,16 @@ const SettingsManagement: React.FunctionComponent = () => {
                     onChange={(_event, value) => handleProxyChange(value, 'httpsProxy')}
                     id="httpsProxy"
                     name="httpsProxy"
+                    readOnlyVariant={proxySaving ? 'default' : undefined}
                     placeholder={t('proxy.httpsProxy.placeholder')}
                     className="form-settings-long"
                     aria-describedby="httpsProxy-helper"
                   />
                   <FormHelperText>
                     <HelperText>
-                      <HelperTextItem id="httpsProxy-helper">{t('proxy.httpsProxy.helper')}</HelperTextItem>
+                      <HelperTextItem id="httpsProxy-helper">
+                        {proxyHelper(proxySettings.httpsProxy, t('proxy.httpsProxy.helper'))}
+                      </HelperTextItem>
                     </HelperText>
                   </FormHelperText>
                 </FormGroup>
@@ -742,6 +800,7 @@ const SettingsManagement: React.FunctionComponent = () => {
                     onChange={(_event, value) => handleProxyChange(value, 'testUrl')}
                     id="testUrl"
                     name="testUrl"
+                    readOnlyVariant={proxySaving ? 'default' : undefined}
                     placeholder={t('proxy.testUrl.placeholder')}
                     className="form-settings-long"
                     aria-describedby="testUrl-helper"
@@ -754,12 +813,20 @@ const SettingsManagement: React.FunctionComponent = () => {
                 </FormGroup>
                 <Flex>
                   <FlexItem>
-                    <Button type="submit" className="form-settings-submit" isDisabled={!proxySettingsChanged}>
+                    <Button
+                      type="submit"
+                      className="form-settings-submit"
+                      isAriaDisabled={!proxySettingsChanged || proxySaving}
+                    >
                       {t('proxy.save')}
                     </Button>
                   </FlexItem>
                   <FlexItem>
-                    <Button className="form-settings-submit" onClick={handleTestProxyConnection}>
+                    <Button
+                      className="form-settings-submit"
+                      onClick={handleTestProxyConnection}
+                      isAriaDisabled={proxySaving}
+                    >
                       {t('proxy.test')}
                     </Button>
                   </FlexItem>

@@ -68,6 +68,16 @@ npm test -- --watch
 npm test -- StorageBrowser.test.tsx
 ```
 
+### Integration Tests
+
+The integration tests run against the real RGW image. They check the webhook bodies it delivers, and that listings stay complete after many multipart uploads:
+
+```bash
+make test-integration            # or: cd backend && npm run test:integration
+```
+
+They need docker or podman (`CONTAINER_RUNTIME` chooses one), `openssl` and a free port **7480**, so stop a running S4 first. The image is the base image of `docker/Dockerfile`, pulled on first use; the tests remove their container. Files end in `.integration.ts`, so `npm test` does not run them. CI runs them in a job of its own.
+
 ## Backend Testing
 
 ### Test Structure

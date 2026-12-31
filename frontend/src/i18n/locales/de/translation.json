@@ -1,4 +1,32 @@
 {
+  "storageStatus": {
+    "notConfigured": {
+      "title": "Kein Speicher konfiguriert",
+      "message": "Richten Sie die S3-Verbindung und/oder LOCAL_STORAGE_PATHS ein, um den Speicher zu nutzen"
+    },
+    "s3Failed": {
+      "title": "S3-Verbindung fehlgeschlagen",
+      "message": "Bitte richten Sie die S3-Einstellungen ein, um den Speicher zu nutzen"
+    },
+    "noBuckets": {
+      "title": "Keine Buckets vorhanden",
+      "message": "Bitte legen Sie zuerst einen S3-Bucket an"
+    },
+    "allUnavailable": {
+      "title": "Alle Speicherorte nicht erreichbar",
+      "message": "Bitte prüfen Sie die S3-Einstellungen und die lokalen Speicherpfade"
+    },
+    "loadFailed": {
+      "title": "Fehler beim Laden der Speicherorte",
+      "message": "Die Speicherorte konnten nicht geladen werden"
+    },
+    "incomplete": {
+      "title": "Speicherorte konnten nicht geladen werden",
+      "s3": "S3-Buckets: {{reason}}",
+      "local": "Lokaler Speicher: {{reason}}",
+      "retry": "Erneut versuchen"
+    }
+  },
   "app_title": "S4",
   "app_header": {
     "powered_by": "Bereitgestellt von",
@@ -25,7 +53,7 @@
     "storageBrowser": "Speicher-Browser",
     "storageManagement": "Speicherverwaltung",
     "storageTools": "Speicher-Tools",
-    "transfers": "Transfers"
+    "transfers": "Übertragungen"
   },
   "common": {
     "actions": {
@@ -117,7 +145,7 @@
   },
   "disclaimer": {
     "title": "Haftungsausschluss",
-    "message": "Diese Anwendung wird unter einer MIT-Lizenz \"wie besehen\" und ohne jegliche Gewährleistung bereitgestellt.",
+    "message": "Diese Anwendung wird unter der Apache-2.0-Lizenz \"wie besehen\" und ohne jegliche Gewährleistung bereitgestellt.",
     "licenseLink": "Lizenzdatei",
     "moreDetails": "Weitere Einzelheiten finden Sie in der {link}",
     "accept": "Akzeptieren"
@@ -129,5 +157,26 @@
   "auth": {
     "logOut": "Abmelden",
     "logIn": "Anmelden"
+  },
+  "appFrame": {
+    "read": "gelesen",
+    "mainNavigation": "Hauptnavigation",
+    "loggedOut": "Abgemeldet",
+    "loggedOutMessage": "Sie wurden erfolgreich abgemeldet.",
+    "noStorage": "Kein Speicher verfügbar",
+    "noStorageMessage": "Legen Sie einen Bucket an, um zu beginnen",
+    "notifications": "Benachrichtigungen",
+    "unread": "ungelesen",
+    "closeNotifications": "Benachrichtigungen schließen",
+    "notificationActions": "Aktionen für Benachrichtigung {{number}}",
+    "help": "Hilfe",
+    "masthead": "Kopfzeile",
+    "alertLabel": "Meldung ({{variant}}):",
+    "closeAlert": "Meldung schließen: {{title}}"
+  },
+  "serverUnreachable": {
+    "title": "Der Server ist nicht erreichbar",
+    "message": "Es konnte nicht ermittelt werden, ob eine Anmeldung nötig ist. Prüfen Sie Ihre Verbindung; möglicherweise startet S4 noch.",
+    "retry": "Erneut versuchen"
   }
 }

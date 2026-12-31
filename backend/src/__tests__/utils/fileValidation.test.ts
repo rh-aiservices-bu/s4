@@ -208,9 +208,8 @@ describe('File Validation', () => {
     describe('ALLOWED_FILE_EXTENSIONS override', () => {
       it('should override default allowed extensions', async () => {
         process.env.ALLOWED_FILE_EXTENSIONS = '.custom,.proprietary';
-        const { validateFileType: validate, getAllowedExtensions: getAllowed } = await import(
-          '../../utils/fileValidation'
-        );
+        const { validateFileType: validate, getAllowedExtensions: getAllowed } =
+          await import('../../utils/fileValidation');
 
         const allowed = getAllowed();
         expect(allowed).toEqual(['.custom', '.proprietary']);
@@ -239,9 +238,8 @@ describe('File Validation', () => {
     describe('ALLOWED_FILE_EXTENSIONS_APPEND append', () => {
       it('should append to default allowed extensions', async () => {
         process.env.ALLOWED_FILE_EXTENSIONS_APPEND = '.custom,.proprietary';
-        const { validateFileType: validate, getAllowedExtensions: getAllowed } = await import(
-          '../../utils/fileValidation'
-        );
+        const { validateFileType: validate, getAllowedExtensions: getAllowed } =
+          await import('../../utils/fileValidation');
 
         const allowed = getAllowed();
         expect(allowed).toContain('.pdf'); // Default included
@@ -255,9 +253,8 @@ describe('File Validation', () => {
     describe('BLOCKED_FILE_EXTENSIONS override', () => {
       it('should override default blocked extensions', async () => {
         process.env.BLOCKED_FILE_EXTENSIONS = '.dangerous';
-        const { validateFileType: validate, getBlockedExtensions: getBlocked } = await import(
-          '../../utils/fileValidation'
-        );
+        const { validateFileType: validate, getBlockedExtensions: getBlocked } =
+          await import('../../utils/fileValidation');
 
         const blocked = getBlocked();
         expect(blocked).toEqual(['.dangerous']);
@@ -271,9 +268,8 @@ describe('File Validation', () => {
     describe('BLOCKED_FILE_EXTENSIONS_APPEND append', () => {
       it('should append to default blocked extensions', async () => {
         process.env.BLOCKED_FILE_EXTENSIONS_APPEND = '.dangerous';
-        const { validateFileType: validate, getBlockedExtensions: getBlocked } = await import(
-          '../../utils/fileValidation'
-        );
+        const { validateFileType: validate, getBlockedExtensions: getBlocked } =
+          await import('../../utils/fileValidation');
 
         const blocked = getBlocked();
         expect(blocked).toContain('.exe'); // Default included

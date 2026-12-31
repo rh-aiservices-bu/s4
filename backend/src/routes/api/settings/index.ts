@@ -19,9 +19,13 @@ import {
 } from '../../../utils/config';
 import { updateTransferQueueConcurrency } from '../../../utils/transferQueue';
 import { sanitizeErrorForLogging } from '../../../utils/errorLogging';
+import { proxiesFor, shouldBypassProxy } from '../../../utils/proxy';
+import { REDACTED_SECRET, maskProxyUrl, resolveProxyUrl, resolveSecret } from '../../../utils/secretRedaction';
 import { HttpProxyAgent } from 'http-proxy-agent';
 import { HttpsProxyAgent } from 'https-proxy-agent';
-import { NodeHttpHandler } from '@aws-sdk/node-http-handler';
+import { S3RequestHandler } from '../../../utils/requestHandler';
+import { TunnelAgent } from '../../../utils/httpsProxyAgent';
+import { describeCertificateError } from '../../../utils/certificateError';
 import { logAccess } from '../../../utils/logAccess';
 import {
   updateS3ConfigSchema,
@@ -44,15 +48,36 @@ import {
 } from '../../../types';
 import { handleS3Error, handleError } from '../../../utils/errorHandler';
 import { HttpStatus } from '../../../utils/httpStatus';
+import {
+  CONNECTION_TEST_TIMEOUT_MS,
+  connectionTimedOut,
+  proxyRefused,
+  testFailureStatus,
+} from '../../../utils/upstreamStatus';
 import { auditLogExtended, AuditEventType } from '../../../utils/auditLog';
 
-export const REDACTED_SECRET = '***REDACTED***';
+export { REDACTED_SECRET };
 
-const resolveSecretAccessKey = (submitted: string): string | null => {
-  if (submitted !== REDACTED_SECRET) return submitted; // real secret: use as given
-  const configured = getS3Config().secretAccessKey;
-  if (!configured || configured === REDACTED_SECRET) return null; // nothing usable to substitute
-  return configured;
+const resolveSecretAccessKey = (submitted: string): string | null =>
+  resolveSecret(submitted, getS3Config().secretAccessKey);
+
+const noSavedToken = {
+  error: 'InvalidHfToken',
+  message: 'No token is configured; provide a real hfToken instead of the redaction placeholder',
+};
+
+// Both proxies are compared with their own saved value
+const resolveProxyUrls = (submitted: ProxyConfigBody) => {
+  const saved = getProxyConfig();
+  const httpProxy = resolveProxyUrl(submitted.httpProxy, saved.httpProxy);
+  const httpsProxy = resolveProxyUrl(submitted.httpsProxy, saved.httpsProxy);
+  if (httpProxy !== null && httpsProxy !== null) return { httpProxy, httpsProxy };
+
+  const fields = [httpProxy === null && 'HTTP proxy', httpsProxy === null && 'HTTPS proxy'].filter(Boolean);
+  return {
+    error: 'InvalidProxyCredentials',
+    message: `${fields.join(' and ')}: enter the password again. The saved password is only kept while the scheme, user name, host and port stay the same.`,
+  };
 };
 
 export default async (fastify: FastifyInstance): Promise<void> => {
@@ -129,8 +154,9 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         message: 'No secret is configured; provide a real secretAccessKey instead of the redaction placeholder',
       });
     }
+    const timeout = AbortSignal.timeout(CONNECTION_TEST_TIMEOUT_MS);
     try {
-      const { httpProxy, httpsProxy } = getProxyConfig();
+      const { httpProxy, httpsProxy } = proxiesFor(endpoint, getProxyConfig());
       const s3ClientOptions: any = {
         region: region,
         endpoint: endpoint,
@@ -157,7 +183,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
 
       if (httpsProxy) {
         try {
-          agentConfig.httpsAgent = new HttpsProxyAgent<string>(httpsProxy);
+          agentConfig.httpsAgent = new TunnelAgent(httpsProxy);
         } catch (e: any) {
           // Log only error message, not full error object which may contain agent config
           req.log.error({ error: e?.message || String(e) }, 'Failed to create HttpsProxyAgent');
@@ -165,7 +191,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       }
 
       if (agentConfig.httpAgent || agentConfig.httpsAgent) {
-        s3ClientOptions.requestHandler = new NodeHttpHandler({
+        s3ClientOptions.requestHandler = new S3RequestHandler({
           ...(agentConfig.httpAgent && { httpAgent: agentConfig.httpAgent }),
           ...(agentConfig.httpsAgent && {
             httpsAgent: agentConfig.httpsAgent,
@@ -173,9 +199,22 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         });
       }
       const s3ClientTest = new S3Client(s3ClientOptions) as NodeJsClient<S3Client>;
-      await s3ClientTest.send(new ListBucketsCommand({}));
+      await s3ClientTest.send(new ListBucketsCommand({}), { abortSignal: timeout });
       reply.send({ message: 'Connection successful' });
     } catch (error) {
+      const refused = describeCertificateError(error);
+      if (refused) {
+        req.log.error(sanitizeErrorForLogging(error), 'S3 connection test failed');
+        return reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send(refused);
+      }
+      const { name, message, $metadata } = error as Error & { $metadata?: { httpStatusCode?: number } };
+      const status = $metadata?.httpStatusCode;
+      if (timeout.aborted || status === 407 || status === 401 || status === 403) {
+        req.log.error(sanitizeErrorForLogging(error), 'S3 connection test failed');
+        if (timeout.aborted) return reply.code(504).send(connectionTimedOut);
+        if (status === 407) return reply.code(502).send(proxyRefused);
+        return reply.code(testFailureStatus(status!)).send({ error: name, message });
+      }
       await handleS3Error(error, reply);
     }
   });
@@ -183,9 +222,8 @@ export default async (fastify: FastifyInstance): Promise<void> => {
   // Retrieve Hugging Face settings
   fastify.get('/huggingface', async (req: FastifyRequest, reply: FastifyReply) => {
     logAccess(req);
-    const hfToken = getHFConfig();
     const settings = {
-      hfToken: hfToken,
+      hfToken: getHFConfig() ? REDACTED_SECRET : '',
     };
     reply.send({ settings });
   });
@@ -193,7 +231,10 @@ export default async (fastify: FastifyInstance): Promise<void> => {
   // Update Hugging Face settings
   fastify.put<{ Body: HFConfigBody }>('/huggingface', { schema: updateHFConfigSchema }, async (req, reply) => {
     logAccess(req);
-    const { hfToken } = req.body;
+    const hfToken = resolveSecret(req.body.hfToken, getHFConfig());
+    if (hfToken === null) {
+      return reply.code(HttpStatus.BAD_REQUEST).send(noSavedToken);
+    }
     try {
       updateHFConfig(hfToken);
 
@@ -231,21 +272,27 @@ export default async (fastify: FastifyInstance): Promise<void> => {
   // Test Hugging Face connection
   fastify.post<{ Body: HFConfigBody }>('/test-huggingface', { schema: testHFConfigSchema }, async (req, reply) => {
     logAccess(req);
-    const { hfToken } = req.body;
+    const hfToken = resolveSecret(req.body.hfToken, getHFConfig());
+    if (hfToken === null) {
+      return reply.code(HttpStatus.BAD_REQUEST).send(noSavedToken);
+    }
+    const timeout = AbortSignal.timeout(CONNECTION_TEST_TIMEOUT_MS);
     try {
-      const { httpsProxy } = getProxyConfig();
+      const whoAmIUrl = 'https://huggingface.co/api/whoami-v2?';
+      const { httpsProxy } = proxiesFor(whoAmIUrl, getProxyConfig());
       const axiosOptions: AxiosRequestConfig = {
         headers: {
           Authorization: `Bearer ${hfToken}`,
         },
         proxy: false, // Disable axios default proxy handling
+        signal: timeout,
       };
 
       if (httpsProxy) {
         axiosOptions.httpsAgent = new HttpsProxyAgent(httpsProxy);
       }
 
-      const response = await axios.get('https://huggingface.co/api/whoami-v2?', axiosOptions);
+      const response = await axios.get(whoAmIUrl, axiosOptions);
       if (response.status === 200) {
         reply.send({
           message: 'Connection successful',
@@ -254,6 +301,12 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       }
     } catch (error: any) {
       req.log.error(sanitizeErrorForLogging(error), 'HuggingFace connection test failed');
+      const refused = describeCertificateError(error);
+      if (refused) {
+        return reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send(refused);
+      }
+      if (timeout.aborted) return reply.code(504).send(connectionTimedOut);
+      if (error.response?.status === 407) return reply.code(502).send(proxyRefused);
       reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send({
         error: error.response?.data?.error || 'Hugging Face API error',
         message: error.response?.data?.error || 'Error testing Hugging Face connection',
@@ -342,8 +395,8 @@ export default async (fastify: FastifyInstance): Promise<void> => {
     logAccess(req);
     const { httpProxy, httpsProxy } = getProxyConfig();
     const settings = {
-      httpProxy: httpProxy,
-      httpsProxy: httpsProxy,
+      httpProxy: maskProxyUrl(httpProxy),
+      httpsProxy: maskProxyUrl(httpsProxy),
     };
     reply.send({ settings });
   });
@@ -351,7 +404,11 @@ export default async (fastify: FastifyInstance): Promise<void> => {
   // Update proxy settings
   fastify.put<{ Body: ProxyConfigBody }>('/proxy', { schema: updateProxyConfigSchema }, async (req, reply) => {
     logAccess(req);
-    const { httpProxy, httpsProxy } = req.body;
+    const resolved = resolveProxyUrls(req.body);
+    if ('error' in resolved) {
+      return reply.code(HttpStatus.BAD_REQUEST).send(resolved);
+    }
+    const { httpProxy, httpsProxy } = resolved;
     try {
       updateProxyConfig(httpProxy, httpsProxy);
       // Reinitialize the S3 client to apply new proxy settings
@@ -379,22 +436,50 @@ export default async (fastify: FastifyInstance): Promise<void> => {
   // Test proxy connection
   fastify.post<{ Body: TestProxyConfigBody }>('/test-proxy', { schema: testProxyConfigSchema }, async (req, reply) => {
     logAccess(req);
-    const { httpProxy, httpsProxy, testUrl } = req.body;
+    const { testUrl } = req.body;
+    // Parsed here: an unhandled parse error would log the submitted value
+    let url: URL;
+    try {
+      url = new URL(testUrl);
+    } catch {
+      return reply
+        .code(HttpStatus.BAD_REQUEST)
+        .send({ error: 'InvalidTestUrl', message: 'testUrl is not a valid URL' });
+    }
+    const resolved = resolveProxyUrls(req.body);
+    if ('error' in resolved) {
+      return reply.code(HttpStatus.BAD_REQUEST).send(resolved);
+    }
+    const { httpProxy, httpsProxy } = resolved;
+    // A direct request would say nothing about the proxy, so none is sent
+    const proxyForTestUrl = url.protocol === 'https:' ? httpsProxy : url.protocol === 'http:' ? httpProxy : '';
+    if (!proxyForTestUrl) {
+      return reply.code(HttpStatus.BAD_REQUEST).send({
+        error: 'ProxyNotSet',
+        message: `Nothing to test: no proxy is given for ${url.protocol.replace(/:$/, '')} URLs`,
+      });
+    }
+    if (shouldBypassProxy(testUrl)) {
+      return reply.code(HttpStatus.BAD_REQUEST).send({
+        error: 'ProxyNotUsed',
+        message: `Proxy not tested: ${url.host} is reached directly, because it is a loopback address or listed in NO_PROXY. Use a different test URL.`,
+      });
+    }
     req.log.info(
       {
         httpProxy: httpProxy ? '[REDACTED]' : 'none',
         httpsProxy: httpsProxy ? '[REDACTED]' : 'none',
-        testUrlHost: testUrl ? new URL(testUrl).host : 'none',
+        testUrlHost: url.host,
       },
       'Testing proxy connection',
     );
     let httpAgentInstance;
     let httpsAgentInstance;
+    const timeout = AbortSignal.timeout(CONNECTION_TEST_TIMEOUT_MS);
     try {
-      const url = new URL(testUrl);
       if (url.protocol === 'https:') {
         if (httpsProxy) {
-          httpsAgentInstance = new HttpsProxyAgent(httpsProxy);
+          httpsAgentInstance = new TunnelAgent(httpsProxy);
         }
       } else if (url.protocol === 'http:') {
         if (httpProxy) {
@@ -402,7 +487,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         }
       }
 
-      const axiosOptions: AxiosRequestConfig = { proxy: false };
+      const axiosOptions: AxiosRequestConfig = { proxy: false, signal: timeout };
 
       if (httpAgentInstance) {
         axiosOptions.httpAgent = httpAgentInstance;
@@ -415,13 +500,22 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       if (response.status >= 200 && response.status < 300) {
         reply.send({ message: 'Connection successful' });
       } else {
-        reply.code(response.status).send({
+        reply.code(502).send({
           message: `Connection failed with status: ${response.status}`,
         });
       }
     } catch (error: any) {
       req.log.error(sanitizeErrorForLogging(error), 'Error testing proxy connection');
       const err = error as Error;
+
+      const refused = describeCertificateError(error);
+      if (refused) {
+        return reply.code(HttpStatus.INTERNAL_SERVER_ERROR).send(refused);
+      }
+      if (timeout.aborted) return reply.code(504).send(connectionTimedOut);
+      if ((error as { response?: { status?: number } } | undefined)?.response?.status === 407) {
+        return reply.code(502).send(proxyRefused);
+      }
 
       // Check for response field first (more specific)
       if (error && typeof error === 'object' && 'response' in error && error.response) {
@@ -430,12 +524,11 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         const responseMessage = `Connection failed with status: ${status} - ${
           axiosResponseError.response.statusText || ''
         }`;
-        reply
-          .code(status || 500) // Ensure status is a number, default to 500 if not
-          .send({
-            error: axiosResponseError.name || 'ProxyTestError',
-            message: responseMessage,
-          });
+        // The status of the far side is in the message; passed on, it would be taken for S4's own
+        reply.code(502).send({
+          error: axiosResponseError.name || 'ProxyTestError',
+          message: responseMessage,
+        });
         // Check for request field if no response field (less specific)
       } else if (error && typeof error === 'object' && 'request' in error && error.request) {
         const axiosRequestError = error as any; // Type assertion

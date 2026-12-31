@@ -5,6 +5,8 @@
  * injection attacks, path traversal, and other security vulnerabilities.
  */
 
+import { base64Decode } from './encoding';
+
 /**
  * Validates S3 bucket name according to AWS naming rules.
  *
@@ -62,12 +64,14 @@ export function validateBucketName(bucketName: string | undefined): string | nul
 /**
  * Validates search query parameter.
  *
- * Query validation rules:
+ * A query is compared with object names, as plain text: it is never part of a pattern, a header or
+ * a key sent to storage, and the logs escape it. So anything a name can hold may be searched for.
+ *
+ * Validation rules:
  * - Optional parameter (returns null if not provided)
  * - Must be a string
- * - Length between 1-256 characters
- * - Only allows: letters, numbers, dots, hyphens, underscores, spaces
- * - More restrictive than original QUERY_PATTERN to prevent injection
+ * - 1 to 1024 bytes of UTF-8, the longest a key can be
+ * - No null characters
  *
  * @param q - Query string to validate
  * @returns null if valid, error message string if invalid
@@ -81,13 +85,11 @@ export function validateQuery(q: string | undefined): string | null {
     return 'Query must be a string.';
   }
 
-  if (q.length === 0 || q.length > 256) {
-    return 'Query length must be between 1 and 256 characters.';
+  if (q.length === 0 || Buffer.byteLength(q) > 1024) {
+    return 'Query length must be between 1 and 1024 bytes.';
   }
 
-  // Restrictive pattern: alphanumeric, dot, dash, underscore, space only
-  // Explicitly excludes: ()+=/:@[] and other special characters
-  if (!/^[a-zA-Z0-9._\-\s]{1,256}$/.test(q)) {
+  if (q.includes('\0')) {
     return 'Query contains invalid characters.';
   }
 
@@ -95,16 +97,16 @@ export function validateQuery(q: string | undefined): string | null {
 }
 
 /**
- * Validates S3 continuation token format.
+ * Validates an S3 continuation token.
  *
- * Continuation tokens are used for pagination in S3 ListObjects operations.
- * They are base64-like strings returned by AWS.
+ * A token is opaque and only passed back to S3, so any characters are accepted. The built-in
+ * engine uses the last key or prefix of the page, which may hold anything a key can (spaces,
+ * any Unicode, control characters); other services send an encoded form of it.
  *
  * Validation rules:
  * - Optional parameter (returns null if not provided)
  * - Must be a string
- * - Length between 1-512 characters (reduced from original 1024)
- * - Must match base64-like format: [A-Za-z0-9+/=\-_]+
+ * - 1 to 4096 bytes of UTF-8: a key has at most 1024, and room is left for encoded tokens
  *
  * @param token - Continuation token to validate
  * @returns null if valid, error message string if invalid
@@ -118,13 +120,8 @@ export function validateContinuationToken(token: string | undefined): string | n
     return 'Continuation token must be a string.';
   }
 
-  if (token.length === 0 || token.length > 512) {
+  if (token.length === 0 || Buffer.byteLength(token) > 4096) {
     return 'Continuation token length is invalid.';
-  }
-
-  // S3 tokens are base64-like (standard base64 + URL-safe variants + dots for S3-compatible systems like Ceph)
-  if (!/^[A-Za-z0-9+/=\-_.]+$/.test(token)) {
-    return 'Continuation token format is invalid.';
   }
 
   return null; // Valid
@@ -139,9 +136,9 @@ export function validateContinuationToken(token: string | undefined): string | n
  * Validation rules:
  * - Optional parameter (returns empty string if not provided)
  * - Encoded form must be ≤ 2048 characters
- * - Must be valid base64
+ * - Must be valid base64, standard or URL-safe
  * - Decoded form must be ≤ 1024 characters
- * - Must not contain path traversal sequences (..)
+ * - No segment may be exactly `..` (names such as `v1..2` are ordinary folder names)
  * - Must not contain null bytes (\0)
  *
  * @param prefix - Base64-encoded prefix to validate and decode
@@ -160,24 +157,20 @@ export function validateAndDecodePrefix(prefix: string | undefined): {
   }
 
   // Validate base64 format before attempting decode
-  // Valid base64 characters: A-Z, a-z, 0-9, +, /, =
-  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(prefix)) {
+  // Valid base64 characters: A-Z, a-z, 0-9, =, and either + / (standard) or - _ (URL-safe)
+  if (!/^(?:[A-Za-z0-9+/]*|[A-Za-z0-9_-]*)={0,2}$/.test(prefix)) {
     return { decoded: '', error: 'Prefix is not valid base64.' };
   }
 
-  let decoded: string;
-  try {
-    decoded = atob(prefix);
-  } catch (_e) {
-    return { decoded: '', error: 'Prefix is not valid base64.' };
-  }
+  // UTF-8, like object keys: atob() would garble every non-Latin prefix
+  const decoded = base64Decode(prefix);
 
   if (decoded.length > 1024) {
     return { decoded: '', error: 'Decoded prefix is too long.' };
   }
 
   // Check for path traversal and null bytes
-  if (decoded.includes('..') || decoded.includes('\0')) {
+  if (decoded.split('/').includes('..') || decoded.includes('\0')) {
     return { decoded: '', error: 'Prefix contains invalid characters.' };
   }
 

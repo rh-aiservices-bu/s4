@@ -43,7 +43,8 @@ S4 supports core S3 operations:
 
 ### Does S4 replace MinIO or Ceph?
 
-No. S4 is a lightweight solution for specific use cases. For production object storage with features like versioning, lifecycle policies, replication, and multi-tenancy, use MinIO or full Ceph deployment.
+No. S4 is a lightweight solution for specific use cases. For production object storage with features like versioning, lifecycle policies, replication, and multi-tenancy, use MinIO or full Ceph deployment. Do not enable versioning on buckets of the built-in storage: see
+[S3 versioning](#does-s4-support-s3-versioning).
 
 ## Deployment Questions
 
@@ -135,6 +136,11 @@ Set HTTP_PROXY and HTTPS_PROXY:
 -e NO_PROXY=localhost,127.0.0.1
 ```
 
+The web server does not send its requests to `localhost` or other loopback addresses through a proxy.
+Webhooks follow [their own rules](../api/notifications.md#proxies). List other
+hosts to be reached directly in `NO_PROXY`, see
+[hosts reached without a proxy](../deployment/configuration.md#hosts-reached-without-a-proxy).
+
 ### How long do JWT tokens last?
 
 Default: 8 hours. Configure with:
@@ -168,22 +174,11 @@ kubectl logs -l app=s4 -f
 
 ### How do I backup S4 data?
 
-**Container** (named volumes):
-
-```bash
-podman stop s4
-podman run --rm -v s4-data:/source -v $(pwd):/backup \
-  alpine tar czf /backup/s4-backup.tar.gz -C /source .
-podman start s4
-```
-
-**Kubernetes** (Velero):
-
-```bash
-velero backup create s4-backup --include-namespaces s4
-```
+Bucket and object metadata is kept in `user.*` extended attributes, which a plain `tar` or `cp` drops. Follow [Volume Backup](../deployment/docker.md#volume-backup) for containers, or [Backup and Restore](../deployment/kubernetes.md#backup-and-restore) for Kubernetes and OpenShift. If you used an `alpine tar` command, see [backups made with the old command](../deployment/docker.md#backups-made-with-the-old-command).
 
 ### How do I upgrade S4?
+
+Coming from 0.4.x or 0.5.0, read [Upgrading to 0.6](migration-0.6.md) first.
 
 **Container**:
 
@@ -197,7 +192,7 @@ podman run -d --name s4 ... quay.io/rh-aiservices-bu/s4:latest
 **Kubernetes**:
 
 ```bash
-kubectl set image deployment/s4 s4=quay.io/rh-aiservices-bu/s4:v1.1.0
+kubectl set image deployment/s4 s4=quay.io/rh-aiservices-bu/s4:0.6.0
 kubectl rollout status deployment/s4
 ```
 
@@ -245,7 +240,8 @@ kubectl rollout restart deployment/s4
 
 ### Does S4 support S3 versioning?
 
-No. S4 uses Ceph RGW with SQLite backend which doesn't support S3 versioning.
+No. Do not enable versioning on buckets of the built-in storage: after a restart, new versions can replace older ones
+without an error, and removing a delete marker may bring back an older version than the latest.
 
 ### Does S4 support S3 lifecycle policies?
 
@@ -277,44 +273,23 @@ Then use the HuggingFace import feature in the UI.
 
 ### Does S4 support bucket notifications?
 
-Yes. S4 supports webhook-based bucket notifications. You can configure one or more HTTP/HTTPS webhook endpoints per bucket, and S4 will send POST requests with S3-compatible event payloads when objects are created, modified, or deleted. Notifications can be configured via the web UI (notification bell icon on each bucket) or via the [Notifications API](../api/notifications.md).
+Yes, to HTTP and HTTPS webhooks, using the native notifications of the storage engine. Configure them with the bell icon of a bucket, with `aws sns` and `aws s3api`, or with the [Notifications API](../api/notifications.md). AMQP and Kafka destinations are not supported by the UI.
 
 ### What webhook payload format does S4 use?
 
-S4 sends a simplified AWS S3 notification format:
-
-```json
-{
-  "Records": [
-    {
-      "eventVersion": "2.1",
-      "eventSource": "aws:s3",
-      "eventName": "s3:ObjectCreated:Put",
-      "eventTime": "2024-02-19T10:30:45.123Z",
-      "s3": {
-        "bucket": { "name": "my-bucket" },
-        "object": { "key": "path/to/file.txt", "size": 1024 }
-      }
-    }
-  ]
-}
-```
-
-This is a subset of the full AWS S3 notification format, containing the most commonly used fields.
+The AWS S3 event format as produced by Ceph RGW, with some differences: `eventSource` is `ceph:s3`, `eventTime` is often `"0.000000"` and keys are not URL-encoded. See [What the Webhook Receives](../api/notifications.md#what-the-webhook-receives).
 
 ### Are notification webhooks retried if they fail?
 
-No. S4 uses fire-and-forget delivery with a 5-second timeout. If a webhook endpoint is unreachable or returns an error, the notification is not retried. Failed deliveries are logged as warnings in S4's server logs.
+No. The upload or delete still succeeds, and the failure is written to the container log with the full webhook URL.
+
+### Do webhooks slow down uploads?
+
+Yes. Delivery is synchronous: the S3 request completes after the webhook has answered.
 
 ### Can I filter which events trigger notifications?
 
-Yes. Each notification configuration supports two types of filters:
-
-- **Event type selection** - Choose `s3:ObjectCreated:*` (object created/modified), `s3:ObjectRemoved:*` (object deleted), or both
-- **Prefix filter** - Only trigger for object keys starting with a specified string (e.g., `uploads/`)
-- **Suffix filter** - Only trigger for object keys ending with a specified string (e.g., `.json`)
-
-When both prefix and suffix filters are set, an object must match both to trigger the notification.
+Yes, by event type (all or specific creations and removals), key prefix and key suffix.
 
 ## Troubleshooting Questions
 
@@ -547,11 +522,11 @@ make run
 
 ### What license is S4 released under?
 
-Apache 2.0 License
+S4 itself is under the [Apache 2.0 License](../../LICENSE.md). The container image also contains software from others, such as Ceph and the Red Hat base image, under [their own licenses](../../THIRD_PARTY_NOTICES.md).
 
 ### Can I use S4 commercially?
 
-Yes! Apache 2.0 allows commercial use.
+Yes! Apache 2.0 allows commercial use. For the container image, the [licenses of its other components](../../THIRD_PARTY_NOTICES.md#container-image) apply as well.
 
 ### Can I modify S4?
 

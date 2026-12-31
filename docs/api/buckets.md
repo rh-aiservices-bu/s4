@@ -172,7 +172,7 @@ curl -X DELETE http://localhost:5000/api/buckets/my-bucket \
 **Notes**:
 
 - Bucket must be empty before deletion
-- Notifications and the bucket watcher are cleared only after S3 confirms the delete; a refused delete (for example **409 BucketNotEmpty**) leaves the bucket's notification configuration intact
+- The storage engine removes a bucket's [notification rules](notifications.md) with the bucket; a refused delete (for example **409 BucketNotEmpty**) leaves them in place
 - Delete all objects first, then delete the bucket
 - Operation is idempotent (deleting non-existent bucket returns 404)
 

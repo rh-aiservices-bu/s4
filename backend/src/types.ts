@@ -150,10 +150,59 @@ export interface NotificationEntry {
   suffix?: string;
 }
 
+/** Why S4 cannot fully represent a rule stored in RGW, and therefore never rewrites it */
+export type NotificationReadOnlyReason =
+  | 'filter' // regex, metadata or tag filter
+  | 'endpoint' // not http or https
+  | 'topicSettings' // the topic has settings that S4 would lose
+  | 'topicUnavailable' // the topic cannot be read
+  | 'event' // an event that RGW stored as s3:UnknownEvent
+  | 'duplicateId'; // several rules share the ID
+
+/** A notification rule as stored in RGW */
+export interface StoredNotification {
+  id: string;
+  topicArn: string;
+  /** null when the topic is unavailable */
+  endpoint: string | null;
+  /** null when the topic is unavailable; always true for http endpoints */
+  verifySsl: boolean | null;
+  events: string[];
+  prefix?: string;
+  suffix?: string;
+  readOnly: boolean;
+  readOnlyReasons?: NotificationReadOnlyReason[];
+}
+
+export interface NotificationList {
+  notifications: StoredNotification[];
+  /** Fingerprint of the stored configuration, to detect concurrent changes */
+  revision: string;
+}
+
+/** A rule to create or update */
+export interface NotificationRuleInput extends NotificationEntry {
+  /** Defaults to true */
+  verifySsl?: boolean;
+  readOnly?: false;
+}
+
+/** Leave the rule(s) with this ID as they are */
+export interface NotificationKeepInput {
+  id: string;
+  readOnly: true;
+}
+
+export type NotificationSaveEntry = NotificationRuleInput | NotificationKeepInput;
+
 export interface NotificationConfigBody {
-  notifications: NotificationEntry[];
+  notifications: NotificationSaveEntry[];
+  /** As returned by GET. If given, the save fails when the configuration has changed since */
+  revision?: string;
 }
 
 export interface TestEndpointBody {
   endpoint: string;
+  /** Defaults to true */
+  verifySsl?: boolean;
 }

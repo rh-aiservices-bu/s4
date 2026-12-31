@@ -39,9 +39,20 @@
     "clear": "Clear Search",
     "deepSearchActive": "Deep search active... scanned {{count}} additional page(s)...",
     "cancel": "Cancel",
-    "partialResults": "Showing partial results.",
-    "moreResultsAvailable": "More results may be available.",
-    "clientFiltering": "Client-side filtering active. Results may be incomplete. Deep search will auto-trigger if no matches found."
+    "outdated": {
+      "manualMessage": "It could not be loaded again because of the search limit. Reloading, possible in {{seconds}} seconds, shows the first page only.",
+      "reload": "Reload",
+      "title": "This list may be out of date",
+      "message": "It could not be loaded again because of the search limit. That happens by itself in {{seconds}} seconds."
+    },
+    "moreToSearch": "Not all files have been searched yet. There may be more results.",
+    "loadedOnly": "Only the files loaded so far are searched. Select \"Load more\" to search further.",
+    "limit": {
+      "title": "Search limit reached",
+      "nextPage": "The files found so far are shown. Try \"Load more\" again in {{seconds}} seconds.",
+      "firstPage": "The search has not run: only matches among the files already loaded are shown. Try again in {{seconds}} seconds.",
+      "retry": "Search again"
+    }
   },
   "actions": {
     "upload": "Upload",
@@ -87,7 +98,8 @@
       "saveTags": "Save Tags",
       "saving": "Saving...",
       "saved": "Tags saved",
-      "savedMessage": "Object tags have been updated successfully."
+      "savedMessage": "Object tags have been updated successfully.",
+      "duplicateKey": "A tag with this key already exists"
     },
     "notAvailable": "Object metadata and tags are only available for S3 storage locations."
   },
@@ -96,10 +108,10 @@
       "title": "Upload file",
       "dragDropText": "Drag and drop a file or upload one",
       "browseFiles": "Browse",
+      "clear": "Clear",
       "uploading": "Uploading...",
       "progress": {
-        "toBackend": "Upload to backend progress",
-        "toS3": "Upload to storage progress"
+        "toBackend": "Upload to backend progress"
       }
     },
     "multiple": {
@@ -107,13 +119,29 @@
       "dragDropText": "Drag and drop files here or click on the button to select files and folders.",
       "filesSelected": "{{count}} files selected",
       "startUpload": "Start Upload",
-      "statusText": "{{uploaded}} of {{total}} files uploaded"
+      "statusText": "{{uploaded}} of {{total}} files uploaded",
+      "browseButton": "Upload"
     },
     "success": "File uploaded",
     "successMessage": "File \"{{fileName}}\" has been successfully uploaded.",
     "failed": "File Upload Failed",
-    "abortError": "Error Aborting Upload",
-    "abortErrorMessage": "Failed to abort the upload process."
+    "cancelledLate": {
+      "title": "Upload cancelled late",
+      "message": "\"{{fileName}}\" had already been sent, so it may have been stored. Check the file list."
+    },
+    "waiting": "Waiting",
+    "stopped": {
+      "title": "Uploads stopped",
+      "message": "You left the folder or page. Unfinished uploads stopped: {{count}}. A file that had already been sent may still be stored."
+    },
+    "status": {
+      "queued": "queued",
+      "transferring": "transferring",
+      "uploading": "uploading",
+      "completed": "completed",
+      "failed": "failed"
+    },
+    "unreachable": "The server could not be reached. Check the connection and try again."
   },
   "createFolder": {
     "title": "Create a new folder",
@@ -123,11 +151,14 @@
     "success": "Folder created",
     "successMessage": "Folder \"{{folderName}}\" has been successfully created.",
     "failed": "Folder Creation Failed",
-    "rules": {
-      "header": "Folder names must:",
-      "unique": "be unique",
-      "s3Chars": "only contain letters (a-z, A-Z), numbers (0-9), and these special characters: ! . - _ * ' ( ). Spaces are not allowed",
-      "localChars": "only contain letters (a-z, A-Z), numbers (0-9), dots (.), underscores (_), and hyphens (-). Spaces and special characters are not allowed"
+    "exists": "\"{{folderName}}\" already exists.",
+    "problems": {
+      "encoded": "Names that decode to a path starting with \"/\", or leaving the folder with \"..\", are refused by local storage.",
+      "relative": "\".\" and \"..\" cannot be used as folder names.",
+      "emptyPart": "A folder name cannot be empty: remove the extra \"/\".",
+      "unsupported": "The name contains a character that cannot be stored.",
+      "backslash": "Local storage does not allow \"\\\" in names.",
+      "tooLong": "The name is too long."
     }
   },
   "delete": {
@@ -150,6 +181,13 @@
       "success": "Folder deleted",
       "successMessage": "Folder \"{{folderName}}\" and all its contents have been successfully deleted.",
       "failed": "Folder Deletion Failed"
+    },
+    "link": {
+      "title": "Delete link?",
+      "message": "Only the link is deleted. What it points to stays. This action cannot be undone.",
+      "confirm": "Delete link",
+      "success": "Link deleted",
+      "successMessage": "Link \"{{folderName}}\" has been deleted."
     },
     "selected": {
       "title": "Delete selected items?",
@@ -185,20 +223,29 @@
     },
     "cleanup": {
       "title": "Import Cancelled - Cleanup Files?",
-      "message": "The import has been cancelled. The following files were downloaded:",
+      "message_one": "The import has been cancelled. It added {{count}} file:",
+      "message_other": "The import has been cancelled. It added {{count}} files:",
+      "nothingToDelete": "The import has been cancelled. It added no files, so there is nothing to delete.",
+      "replaced_one": "{{count}} file that was already there has been replaced by the download. It is kept, because the old content cannot be restored.",
+      "replaced_other": "{{count}} files that were already there have been replaced by downloads. They are kept, because the old content cannot be restored.",
       "keepOrDelete": "Do you want to keep these files or delete them?",
-      "deleteAll": "Delete All Downloaded Files",
+      "stillStopping": "Transfers are still stopping, so files may still arrive. Check again before you delete.",
+      "checkAgain": "Check Again",
+      "deleteAll": "Delete Added Files",
       "keepFiles": "Keep Files"
     }
   },
   "selection": {
     "count": "{{count}} items selected",
-    "filesAndFolders": "{{files}} files, {{folders}} folders selected",
+    "filesAndFolders": "{{files}}, {{folders}} selected",
+    "filesFoldersAndLinks": "{{files}}, {{folders}}, {{links}} selected",
     "files_one": "{{count}} file",
     "files_other": "{{count}} files",
     "folders_one": "{{count}} folder",
     "folders_other": "{{count}} folders",
-    "selected": "selected"
+    "selected": "selected",
+    "links_one": "{{count}} link to a folder",
+    "links_other": "{{count}} links to folders"
   },
   "alerts": {
     "locationUnavailable": {
@@ -219,10 +266,16 @@
     "errorObjectMessage": "Failed to retrieve the object content."
   },
   "emptyState": {
+    "loadFailed": "Could not load this list",
+    "loadFailedDescription": "The files may be there all the same. See the notification, and try again.",
+    "retry": "Try again",
     "folderEmpty": "This folder is empty",
     "folderEmptyDescription": "Upload files or create folders to get started.",
     "noSearchResults": "No files match your search",
-    "noSearchResultsDescription": "No files or folders found matching \"{{searchText}}\"."
+    "noSearchResultsDescription": "No files or folders found matching \"{{searchText}}\".",
+    "noResultsSoFar": "No matches so far",
+    "folderMissing": "Folder not found",
+    "folderMissingDescription": "There is no folder at this address. Uploading a file here creates it."
   },
   "tooltips": {
     "viewFile": "View this file.",
@@ -234,13 +287,35 @@
   "pagination": {
     "loadMore": "Load more",
     "loading": "Loading\u2026",
-    "moreAvailable": "more available",
-    "lastPage": "last page"
+    "moreAvailable": "more available"
   },
   "notes": {
     "fileViewerLimit": "File viewer is only enabled for files smaller than 1MB and supported types.",
-    "lastItemDeletesFolder": "Deleting the last item in a folder will delete the folder.",
+    "lastItemDeletesFolder": "On S3, a folder made with \"Create Folder\" stays when its last file is deleted. Other folders disappear with it.",
     "largeDownloadWarning": "Download of large files may fail."
+  },
+  "aria": {
+    "link": "Link",
+    "breadcrumb": "Breadcrumb",
+    "selectFile": "Select file {{name}}",
+    "selectFolder": "Select folder {{name}}",
+    "selectAllRows": "Select all rows",
+    "folder": "Folder",
+    "deleteFolder": "Delete folder {{name}}",
+    "viewFile": "View file {{name}}",
+    "downloadFile": "Download file {{name}}",
+    "viewDetails": "View details for {{name}}",
+    "deleteFile": "Delete file {{name}}",
+    "loadingLocations": "Loading storage locations",
+    "searchMode": "Search mode",
+    "filesPerPage": "Files per page",
+    "loadingFiles": "Loading files",
+    "select": "Select",
+    "actions": "Actions",
+    "filesList": "Files list",
+    "typeToConfirm": "Type the name to confirm deletion",
+    "currentUploads": "Current uploads",
+    "removeFromList": "Remove from list"
   },
   "accessibility": {
     "loadingFilePreview": "Loading file preview",
@@ -319,16 +394,20 @@
       "startFailed": "Failed to start model import.",
       "cancelFailed": "Cancel failed",
       "cancelFailedMessage": "Failed to cancel import.",
-      "noLocations": "Cannot import model - no storage destinations available."
+      "noLocations": "Cannot import model - no storage destinations available.",
+      "notCancelled": "Nothing was cancelled",
+      "notCancelledMessage": "The import had already ended."
     },
     "connectionError": {
       "title": "Connection error",
-      "message": "Failed to establish import progress connection",
       "lost": "Lost connection to import progress stream. Please check the transfer queue for status."
     },
     "filesDeleted": {
       "title": "Files deleted",
-      "message": "All downloaded files have been deleted."
+      "message_one": "{{count}} file deleted.",
+      "message_other": "{{count}} files deleted.",
+      "kept_one": "{{count}} file was kept because it replaced a file or has changed since.",
+      "kept_other": "{{count}} files were kept because they replaced files or have changed since."
     },
     "cleanupFailed": {
       "title": "Cleanup failed",

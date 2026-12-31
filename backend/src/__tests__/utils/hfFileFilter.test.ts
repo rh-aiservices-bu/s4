@@ -76,10 +76,7 @@ describe('selectHfFiles', () => {
     expect(braced.selected).toEqual([]);
     expect(braced.excludedCount).toBe(files.length);
 
-    const literal = selectHfFiles(
-      [{ rfilename: 'x5y' }, { rfilename: 'x{0..99999999}y' }],
-      ['x{0..99999999}y'],
-    );
+    const literal = selectHfFiles([{ rfilename: 'x5y' }, { rfilename: 'x{0..99999999}y' }], ['x{0..99999999}y']);
     expect(literal.selected.map((f) => f.rfilename)).toEqual(['x{0..99999999}y']);
   });
 

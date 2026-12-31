@@ -129,6 +129,12 @@ jobs:
         id: version
         run: echo "version=$(jq -r .version package.json)" >> "$GITHUB_OUTPUT"
 
+      - name: Read version and build date for the image labels
+        id: labels
+        run: |
+          echo "version=$(jq -r .version package.json)" >> "$GITHUB_OUTPUT"
+          echo "created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
       - name: Log in to Quay.io
         uses: docker/login-action@v4
         with:
@@ -162,5 +168,15 @@ jobs:
             ${{ env.IMAGE_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.tag.outputs.tag }}
             ${{ env.IMAGE_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.version.outputs.version }}
             ${{ env.IMAGE_REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+          # Otherwise the image carries the commit, version and date of its base image
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ steps.labels.outputs.version }}
+            org.opencontainers.image.created=${{ steps.labels.outputs.created }}
+            vcs-ref=${{ github.sha }}
+            version=${{ steps.labels.outputs.version }}
+            release=${{ steps.tag.outputs.tag }}
+            build-date=${{ steps.labels.outputs.created }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

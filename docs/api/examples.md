@@ -15,7 +15,7 @@ curl -X POST http://localhost:5000/api/buckets \
   -d '{"bucketName": "my-data"}'
 
 # 2. Upload file
-key=$(echo -n "datasets/train.csv" | base64 | tr '+/' '-_' | tr -d '=')
+key=$(echo -n "datasets/train.csv" | base64 | tr '+/' '-_' | tr -d '=\n')
 curl -X POST "http://localhost:5000/api/objects/upload/my-data/$key" \
   -H "Authorization: Bearer $TOKEN" \
   -F "file=@train.csv"
@@ -149,6 +149,8 @@ curl -X POST http://localhost:5000/api/objects/huggingface-import \
 
 ## Notification Webhook Configuration
 
+See the [Notifications API](notifications.md), also for configuring notifications with `aws sns` and `aws s3api`.
+
 ```bash
 #!/bin/bash
 TOKEN="your-jwt-token"
@@ -158,16 +160,16 @@ BUCKET="my-bucket"
 curl -X POST http://localhost:5000/api/notifications/test-endpoint \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"endpoint": "https://example.com/webhook"}'
+  -d '{"endpoint": "http://webhook.example.com:8000/events"}'
 
-# 2. Configure notifications
+# 2. Set the rules (replaces the editable rules of the bucket)
 curl -X PUT "http://localhost:5000/api/notifications/$BUCKET" \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
     "notifications": [
       {
-        "endpoint": "https://example.com/webhook",
+        "endpoint": "http://webhook.example.com:8000/events",
         "events": ["s3:ObjectCreated:*", "s3:ObjectRemoved:*"],
         "prefix": "data/",
         "suffix": ".csv"
@@ -179,21 +181,21 @@ curl -X PUT "http://localhost:5000/api/notifications/$BUCKET" \
 curl "http://localhost:5000/api/notifications/$BUCKET" \
   -H "Authorization: Bearer $TOKEN"
 
-# 4. Add a second notification without removing existing ones
+# 4. Add a second rule without removing existing ones
 CURRENT=$(curl -s "http://localhost:5000/api/notifications/$BUCKET" \
   -H "Authorization: Bearer $TOKEN")
 echo "$CURRENT" | jq '.notifications += [{
-  "endpoint": "https://example.com/audit",
+  "endpoint": "http://webhook.example.com:8000/audit",
   "events": ["s3:ObjectRemoved:*"]
 }]' | curl -X PUT "http://localhost:5000/api/notifications/$BUCKET" \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d @-
 
-# 5. Delete a specific notification by ID
+# 5. Delete a specific rule by ID
 NOTIF_ID=$(curl -s "http://localhost:5000/api/notifications/$BUCKET" \
   -H "Authorization: Bearer $TOKEN" | jq -r '.notifications[0].id')
-curl -X DELETE "http://localhost:5000/api/notifications/$BUCKET/$NOTIF_ID" \
+curl -X DELETE "http://localhost:5000/api/notifications/$BUCKET/$(jq -rn --arg id "$NOTIF_ID" '$id|@uri')" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
@@ -207,7 +209,7 @@ BUCKET="my-bucket"
 FILES=("file1.txt" "file2.txt" "file3.txt")
 
 for file in "${FILES[@]}"; do
-  key=$(echo -n "$file" | base64 | tr '+/' '-_' | tr -d '=')
+  key=$(echo -n "$file" | base64 | tr '+/' '-_' | tr -d '=\n')
   curl -X DELETE "http://localhost:5000/api/objects/$BUCKET/$key" \
     -H "Authorization: Bearer $TOKEN"
 done

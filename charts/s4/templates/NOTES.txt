@@ -34,7 +34,7 @@ S3 API is exposed externally:
 {{- if .Values.route.s3Api.host }}
   https://{{ .Values.route.s3Api.host }}
 {{- else }}
-  kubectl get route {{ include "s4.fullname" . }}-s3 -n {{ .Release.Namespace }} -o jsonpath='{.spec.host}'
+  kubectl get route {{ include "s4.fullname" . }}-api -n {{ .Release.Namespace }} -o jsonpath='{.spec.host}'
 {{- end }}
 {{- end }}
 {{- if .Values.ingress.s3Api.enabled }}
@@ -51,6 +51,10 @@ S3 API is exposed externally:
 {{- if .Values.auth.enabled }}
 
 Authentication is enabled. Use the configured credentials to log in.
+{{- if .Values.s3.existingSecret }}
+The secret {{ .Values.s3.existingSecret }} has to hold UI_USERNAME and UI_PASSWORD: without them nobody can log in,
+and the log of the pod says so.
+{{- end }}
 {{- else }}
 
 Authentication is disabled. Anyone with access can use S4.
@@ -58,6 +62,7 @@ To enable authentication, set:
   auth.enabled=true
   auth.username=<username>
   auth.password=<password>
+(with s3.existingSecret: auth.enabled=true and UI_USERNAME/UI_PASSWORD in that secret)
 {{- end }}
 
 S3 Credentials:

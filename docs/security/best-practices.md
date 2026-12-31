@@ -246,7 +246,7 @@ spec:
 # ✅ GOOD - Specific origins
 ALLOWED_ORIGINS=https://s4.example.com,https://app.example.com
 
-# ❌ BAD - Wildcard (allows any origin)
+# ❌ BAD - Wildcard, the same as not setting it (allows any origin)
 ALLOWED_ORIGINS=*
 ```
 
@@ -321,15 +321,47 @@ securityContext:
 
 **Consider Read-Only Filesystem**:
 
+S4 writes to the data volume, to `/tmp`, to its log folder and to the local storage locations. Everything else can be
+read-only:
+
 ```yaml
+# Container
 securityContext:
   readOnlyRootFilesystem: true
 volumeMounts:
-  # Mount writable paths as volumes
+  - name: s4-data # as in the chart and the manifests
+    mountPath: /var/lib/ceph/radosgw
+  - name: tmp
+    mountPath: /tmp
+  - name: logs # the access log; without it S4 starts and keeps none
+    mountPath: /opt/app-root/bin/s4/logs
+  # and one for each path of LOCAL_STORAGE_PATHS
+
+# Pod
+volumes:
+  - name: tmp
+    emptyDir: {}
+  - name: logs
+    emptyDir: {}
+```
+
+With the Helm chart, add the two volumes through `extraVolumes` and `extraVolumeMounts` (the data volume is there
+already):
+
+```yaml
+# values.yaml
+securityContext:
+  readOnlyRootFilesystem: true
+extraVolumes:
+  - name: tmp
+    emptyDir: {}
+  - name: logs
+    emptyDir: {}
+extraVolumeMounts:
   - name: tmp
     mountPath: /tmp
   - name: logs
-    mountPath: /var/log
+    mountPath: /opt/app-root/bin/s4/logs
 ```
 
 ## Kubernetes/OpenShift Security

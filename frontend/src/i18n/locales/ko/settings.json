@@ -73,6 +73,17 @@
     "save": "Proxy 설정 저장",
     "test": "연결 테스트",
     "testSuccess": "Proxy 연결 테스트 통과!",
-    "saved": "Proxy 설정이 성공적으로 저장되었습니다!"
-  }
+    "saved": "Proxy 설정이 성공적으로 저장되었습니다!",
+    "maskedHelper": "저장된 비밀번호는 숨겨져 있습니다. 유지하려면 ***REDACTED*** 를 그대로 두세요. 스킴, 사용자 이름, 호스트 또는 포트를 변경하면 비밀번호를 다시 입력하세요.",
+    "hiddenHelper": "저장된 값은 숨겨져 있습니다. 유지하려면 그대로 두고, 바꾸려면 전체 값을 교체하세요."
+  },
+  "secret": {
+    "savedPlaceholder": "저장됨",
+    "savedHelper": "저장된 값은 표시되지 않습니다. 유지하려면 필드를 비워 두세요.",
+    "replaceHelper": "저장하면 저장된 값이 교체됩니다.",
+    "removeHelper": "저장하면 저장된 값이 제거됩니다.",
+    "remove": "저장된 Token 제거",
+    "keep": "저장된 Token 유지"
+  },
+  "loadFailed": "설정을 불러올 수 없습니다"
 }

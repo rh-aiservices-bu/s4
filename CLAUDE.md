@@ -28,6 +28,9 @@ npm run build
 # Run tests
 npm run test
 
+# Integration tests against the real RGW image (needs port 7480 free)
+make test-integration
+
 # Build container image
 make build
 
@@ -102,6 +105,7 @@ The application version is defined in `package.json` (source of truth). To bump:
 
 1. Update `version` in `package.json`
 2. Run `npm run version:sync` — this syncs `appVersion` in `charts/s4/Chart.yaml`
+3. Set `version` in `charts/s4/Chart.yaml` to the same value by hand, and the chart version in the `helm` commands of the docs
 
 Other consumers read from `package.json` automatically at build time:
 

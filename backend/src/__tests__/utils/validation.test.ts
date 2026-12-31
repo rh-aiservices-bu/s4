@@ -127,35 +127,37 @@ describe('validateQuery', () => {
   });
 
   describe('invalid queries - length violations', () => {
+    const message = 'Query length must be between 1 and 1024 bytes.';
+
     it('should reject empty string', () => {
-      expect(validateQuery('')).toBe('Query length must be between 1 and 256 characters.');
+      expect(validateQuery('')).toBe(message);
     });
 
-    it('should reject too long queries', () => {
-      const tooLong = 'a'.repeat(257);
-      expect(validateQuery(tooLong)).toBe('Query length must be between 1 and 256 characters.');
+    it('should reject queries longer than a key can be, counted in bytes', () => {
+      expect(validateQuery('a'.repeat(1024))).toBeNull();
+      expect(validateQuery('a'.repeat(1025))).toBe(message);
+      expect(validateQuery('я'.repeat(512))).toBeNull();
+      expect(validateQuery('я'.repeat(513))).toBe(message);
     });
   });
 
-  describe('invalid queries - special characters', () => {
-    it('should reject HTML/script tags', () => {
-      expect(validateQuery('<script>')).toBe('Query contains invalid characters.');
-      expect(validateQuery('<div>')).toBe('Query contains invalid characters.');
+  describe('anything a name can hold', () => {
+    it.each([
+      'файл',
+      '日本語',
+      'café',
+      'cafe\u0301',
+      'a file (1) 100% +#?&=',
+      '<script>',
+      '../passwd',
+      'test/path',
+      'test:value@[0]',
+    ])('can be searched for: %s', (query) => {
+      expect(validateQuery(query)).toBeNull();
     });
 
-    it('should reject path traversal sequences', () => {
-      expect(validateQuery('../../etc')).toBe('Query contains invalid characters.');
-      expect(validateQuery('../passwd')).toBe('Query contains invalid characters.');
-    });
-
-    it('should reject special characters not in allowlist', () => {
-      expect(validateQuery('test()')).toBe('Query contains invalid characters.');
-      expect(validateQuery('test+query')).toBe('Query contains invalid characters.');
-      expect(validateQuery('test=value')).toBe('Query contains invalid characters.');
-      expect(validateQuery('test/path')).toBe('Query contains invalid characters.');
-      expect(validateQuery('test:value')).toBe('Query contains invalid characters.');
-      expect(validateQuery('test@example')).toBe('Query contains invalid characters.');
-      expect(validateQuery('test[0]')).toBe('Query contains invalid characters.');
+    it('but no null character', () => {
+      expect(validateQuery('a\0b')).toBe('Query contains invalid characters.');
     });
   });
 });
@@ -201,22 +203,19 @@ describe('validateContinuationToken', () => {
     });
 
     it('should reject too long tokens', () => {
-      const tooLong = 'a'.repeat(513);
+      const tooLong = 'a'.repeat(4097);
       expect(validateContinuationToken(tooLong)).toBe('Continuation token length is invalid.');
     });
   });
 
-  describe('invalid tokens - format violations', () => {
-    it('should reject tokens with spaces', () => {
-      expect(validateContinuationToken('token with spaces')).toBe('Continuation token format is invalid.');
-    });
-
-    it('should reject tokens with special characters', () => {
-      expect(validateContinuationToken('token<script>')).toBe('Continuation token format is invalid.');
-      expect(validateContinuationToken('token@value')).toBe('Continuation token format is invalid.');
-      expect(validateContinuationToken('token#value')).toBe('Continuation token format is invalid.');
-      expect(validateContinuationToken('token$value')).toBe('Continuation token format is invalid.');
-    });
+  describe('tokens that are keys', () => {
+    // The built-in engine uses the last key of a page as the token
+    it.each(['m/ sp', 'отчёт.txt', '中文/报告', 'token<script>@#$', 'a\tb\r\n\u0001', 'я'.repeat(512)])(
+      'should accept %j',
+      (token) => {
+        expect(validateContinuationToken(token)).toBeNull();
+      },
+    );
   });
 });
 
@@ -294,6 +293,12 @@ describe('validateAndDecodePrefix', () => {
         expect(result.decoded).toBe('');
         expect(result.error).toBe('Prefix contains invalid characters.');
       });
+    });
+
+    it('should accept dots within a folder name', () => {
+      for (const prefix of ['v1..2/', 'a/..b/', 'c../', '.../', 'wait..']) {
+        expect(validateAndDecodePrefix(btoa(prefix))).toEqual({ decoded: prefix, error: null });
+      }
     });
 
     it('should reject null bytes', () => {

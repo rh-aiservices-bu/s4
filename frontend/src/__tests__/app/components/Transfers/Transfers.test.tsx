@@ -89,6 +89,15 @@ describe('Transfers', () => {
     expect(await screen.findByText('No transfers yet')).toBeInTheDocument();
   });
 
+  it('shows how many files were skipped', async () => {
+    const job = makeJob({ progress: { ...completedJob.progress, skippedFiles: 2 } });
+    mockGetTransferJobs.mockResolvedValue({ jobs: [job], total: 1 });
+
+    render(<Transfers />);
+
+    expect(await screen.findByText('2 skipped')).toBeInTheDocument();
+  });
+
   it('renders status, file counters and failed counts', async () => {
     mockGetTransferJobs.mockResolvedValue({ jobs: [completedJob, failedJob], total: 2 });
 
@@ -119,7 +128,7 @@ describe('Transfers', () => {
 
     render(<Transfers />);
 
-    await user.click(await screen.findByRole('button', { name: 'huggingface' }));
+    await user.click(await screen.findByRole('button', { name: 'Hugging Face import' }));
 
     await waitFor(() => expect(mockGetTransferJob).toHaveBeenCalledWith('transfer-1-2'));
     expect(await screen.findByText('s3:models/model.safetensors: permission denied')).toBeInTheDocument();
@@ -135,11 +144,11 @@ describe('Transfers', () => {
 
     render(<Transfers />);
 
-    const typeButton = await screen.findByRole('button', { name: 'huggingface' });
+    const typeButton = await screen.findByRole('button', { name: 'Hugging Face import' });
     const row = typeButton.closest('tr');
     expect(row).not.toBeNull();
     const cells = within(row!).getAllByRole('cell');
-    expect(cells).toHaveLength(8);
+    expect(cells).toHaveLength(7);
     expect(cells[5]).toHaveTextContent(new Date('2026-12-16T08:45:30.000Z').toLocaleString());
     expect(cells[5]).not.toHaveTextContent(new Date('2026-12-16T08:00:00.000Z').toLocaleString());
   });
@@ -158,14 +167,16 @@ describe('Transfers', () => {
 
     render(<Transfers />);
 
-    await user.click(await screen.findByRole('button', { name: 'huggingface' }));
+    await user.click(await screen.findByRole('button', { name: 'Hugging Face import' }));
 
     const dialog = await screen.findByRole('dialog');
     await waitFor(() => expect(mockGetTransferJob).toHaveBeenCalledWith('transfer-1-5'));
     const term = await within(dialog).findByText('Started');
     const group = term.closest('.pf-v6-c-description-list__group');
     expect(group).not.toBeNull();
-    expect(within(group as HTMLElement).getByText(new Date('2026-12-16T12:00:00.000Z').toLocaleString())).toBeInTheDocument();
+    expect(
+      within(group as HTMLElement).getByText(new Date('2026-12-16T12:00:00.000Z').toLocaleString()),
+    ).toBeInTheDocument();
     expect(within(group as HTMLElement).queryByText('-')).not.toBeInTheDocument();
   });
 
@@ -176,7 +187,7 @@ describe('Transfers', () => {
 
     render(<Transfers />);
 
-    await user.click(await screen.findByRole('button', { name: 'huggingface' }));
+    await user.click(await screen.findByRole('button', { name: 'Hugging Face import' }));
 
     const dialog = await screen.findByRole('dialog');
     await waitFor(() => expect(mockGetTransferJob).toHaveBeenCalledWith('transfer-1-2'));
@@ -208,7 +219,7 @@ describe('Transfers', () => {
     await user.click(within(dialog).getByLabelText('Close'));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(screen.getByText('cross-storage')).toBeInTheDocument();
+    expect(screen.getByText('Copy')).toBeInTheDocument();
     expect(mockGetTransferJobs).toHaveBeenCalledTimes(1);
   });
 
@@ -218,5 +229,53 @@ describe('Transfers', () => {
     render(<Transfers />);
 
     expect(await screen.findByText('Failed to load transfer history')).toBeInTheDocument();
+  });
+
+  it('shows where a copy came from and where it went, and "-" for an old record without them', async () => {
+    const copy = makeJob({
+      jobId: 'transfer-2-1',
+      type: 'cross-storage',
+      metadata: {
+        sourceType: 's3',
+        source: 'photos',
+        sourcePath: '2026/june',
+        destinationType: 's3',
+        destination: 'backup',
+        path: 'old/',
+      },
+    });
+    const old = makeJob({ jobId: 'transfer-2-2', type: 'cross-storage', metadata: { userId: 'admin' } });
+    mockGetTransferJobs.mockResolvedValue({ jobs: [copy, old], total: 2 });
+
+    render(<Transfers />);
+
+    expect(await screen.findByText('photos/2026/june')).toBeInTheDocument();
+    expect(screen.getByText('backup/old')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Copy' })).toHaveLength(2);
+    expect(screen.queryByText(/cross-storage/)).not.toBeInTheDocument();
+  });
+
+  it('does not say that there are no transfers when the history could not be loaded, and tries again', async () => {
+    const user = userEvent.setup();
+    mockGetTransferJobs.mockRejectedValueOnce(new Error('network down'));
+
+    render(<Transfers />);
+
+    await screen.findByText('Failed to load transfer history');
+    expect(screen.queryByText('No transfers yet')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Showing 0-0/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('No transfers yet')).toBeInTheDocument();
+  });
+
+  it('does not keep the table in the wrapper that is hidden on narrow screens', async () => {
+    mockGetTransferJobs.mockResolvedValue({ jobs: [completedJob], total: 1 });
+
+    render(<Transfers />);
+
+    const row = (await screen.findByText('Completed')).closest('tr')!;
+    // app.css hides ".s4-table-view" below 768px, for pages that show cards there instead
+    expect(row.closest('.s4-table-view')).toBeNull();
   });
 });

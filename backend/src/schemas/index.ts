@@ -228,6 +228,16 @@ export const deleteNotificationSchema = {
   },
 };
 
+// Either case, as RGW accepts both and GET returns the endpoint as stored
+const notificationEndpoint = {
+  type: 'string',
+  pattern: '^[Hh][Tt][Tt][Pp][Ss]?://.+',
+  minLength: 1,
+};
+
+// An enum without a type, so that null is refused instead of coerced to false
+const verifySsl = { enum: [true, false] };
+
 export const putNotificationsSchema = {
   params: {
     type: 'object',
@@ -240,28 +250,36 @@ export const putNotificationsSchema = {
     type: 'object',
     required: ['notifications'],
     properties: {
+      revision: { type: 'string', minLength: 1 },
       notifications: {
         type: 'array',
         items: {
           type: 'object',
-          required: ['endpoint', 'events'],
-          properties: {
-            id: { type: 'string' },
-            endpoint: {
-              type: 'string',
-              pattern: '^https?://.+',
-              minLength: 1,
-            },
-            events: {
-              type: 'array',
-              minItems: 1,
-              items: {
-                type: 'string',
-                enum: ['s3:ObjectCreated:*', 's3:ObjectRemoved:*'],
+          // A `readOnly: true` entry only names a rule to leave alone. `if` rather
+          // than `anyOf`, so that errors are about the kind of entry that was sent
+          if: { required: ['readOnly'], properties: { readOnly: { const: true } } },
+          then: {
+            required: ['id'],
+            properties: { id: { type: 'string', minLength: 1 } },
+          },
+          else: {
+            required: ['endpoint', 'events'],
+            properties: {
+              readOnly: { const: false },
+              id: { type: 'string' },
+              endpoint: notificationEndpoint,
+              verifySsl,
+              events: {
+                type: 'array',
+                minItems: 1,
+                items: {
+                  type: 'string',
+                  pattern: '^s3:[A-Za-z]+:([A-Za-z]+:)?([A-Za-z]+|\\*)$',
+                },
               },
+              prefix: { type: 'string' },
+              suffix: { type: 'string' },
             },
-            prefix: { type: 'string' },
-            suffix: { type: 'string' },
           },
         },
       },
@@ -274,11 +292,8 @@ export const testEndpointSchema = {
     type: 'object',
     required: ['endpoint'],
     properties: {
-      endpoint: {
-        type: 'string',
-        pattern: '^https?://.+',
-        minLength: 1,
-      },
+      endpoint: notificationEndpoint,
+      verifySsl,
     },
   },
 };

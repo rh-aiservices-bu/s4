@@ -28,7 +28,7 @@
   },
   "search": {
     "placeholder": "파일 및 폴더 검색",
-    "filterPlaceholder": "파일 필터 (서버 검색은 3자 이상)…",
+    "filterPlaceholder": "파일 필터 (서버 검색은 3자 이상)\u2026",
     "mode": {
       "contains": "포함",
       "startsWith": "시작 문자"
@@ -39,9 +39,20 @@
     "clear": "검색 지우기",
     "deepSearchActive": "심층 검색 진행 중... {{count}}개 추가 페이지 스캔 중...",
     "cancel": "취소",
-    "partialResults": "부분 결과를 표시 중입니다.",
-    "moreResultsAvailable": "더 많은 결과가 있을 수 있습니다.",
-    "clientFiltering": "클라이언트 측 필터링 활성화됨. 결과가 불완전할 수 있습니다. 일치하는 항목이 없으면 심층 검색이 자동으로 시작됩니다."
+    "outdated": {
+      "manualMessage": "검색 제한 때문에 다시 불러오지 못했습니다. {{seconds}}초 후에 다시 불러올 수 있으며 첫 페이지만 표시됩니다.",
+      "reload": "다시 불러오기",
+      "title": "이 목록은 최신 상태가 아닐 수 있습니다",
+      "message": "검색 제한 때문에 다시 불러올 수 없었습니다. {{seconds}}초 후에 자동으로 다시 불러옵니다."
+    },
+    "moreToSearch": "아직 모든 파일을 검색하지 않았습니다. 결과가 더 있을 수 있습니다.",
+    "loadedOnly": "지금까지 불러온 파일만 검색합니다. 계속 검색하려면 \"더 불러오기\"를 선택하세요.",
+    "limit": {
+      "title": "검색 한도에 도달했습니다",
+      "nextPage": "지금까지 찾은 파일을 표시합니다. {{seconds}}초 후에 \"더 불러오기\"를 다시 시도하세요.",
+      "firstPage": "검색이 실행되지 않았습니다. 이미 불러온 파일 중 일치 항목만 표시합니다. {{seconds}}초 후에 다시 시도하세요.",
+      "retry": "다시 검색"
+    }
   },
   "actions": {
     "upload": "업로드",
@@ -66,8 +77,8 @@
   "fileDetails": {
     "title": "파일 상세 정보: {{fileName}}",
     "tabs": {
-      "metadata": "Metadata",
-      "tags": "Tag"
+      "metadata": "메타데이터",
+      "tags": "태그"
     },
     "metadata": {
       "key": "키",
@@ -75,7 +86,7 @@
       "lastModified": "최종 수정일",
       "contentType": "콘텐츠 유형",
       "etag": "ETag",
-      "storageClass": "Storage Class",
+      "storageClass": "스토리지 클래스",
       "customMetadata": "사용자 정의 Metadata"
     },
     "tags": {
@@ -87,7 +98,8 @@
       "saveTags": "Tag 저장",
       "saving": "저장 중...",
       "saved": "Tag 저장됨",
-      "savedMessage": "Object tag가 성공적으로 업데이트되었습니다."
+      "savedMessage": "Object tag가 성공적으로 업데이트되었습니다.",
+      "duplicateKey": "이 키를 가진 태그가 이미 있습니다"
     },
     "notAvailable": "Object metadata와 tag는 S3 저장소 위치에서만 사용할 수 있습니다."
   },
@@ -96,10 +108,10 @@
       "title": "파일 업로드",
       "dragDropText": "파일을 드래그 앤 드롭하거나 업로드하세요",
       "browseFiles": "찾아보기",
+      "clear": "지우기",
       "uploading": "업로드 중...",
       "progress": {
-        "toBackend": "서버 업로드 진행률",
-        "toS3": "스토리지 업로드 진행률"
+        "toBackend": "서버 업로드 진행률"
       }
     },
     "multiple": {
@@ -107,13 +119,29 @@
       "dragDropText": "여기에 파일을 끌어다 놓거나 클릭하여 찾아보기",
       "filesSelected": "{{count}}개 파일 선택됨",
       "startUpload": "업로드 시작",
-      "statusText": "{{total}}개 중 {{uploaded}}개 파일 업로드 완료"
+      "statusText": "{{total}}개 중 {{uploaded}}개 파일 업로드 완료",
+      "browseButton": "찾아보기"
     },
     "success": "파일 업로드 완료",
     "successMessage": "파일 \"{{fileName}}\"이(가) 성공적으로 업로드되었습니다.",
     "failed": "파일 업로드 실패",
-    "abortError": "업로드 중단 오류",
-    "abortErrorMessage": "업로드 프로세스를 중단하지 못했습니다."
+    "cancelledLate": {
+      "title": "업로드 취소가 늦었습니다",
+      "message": "\"{{fileName}}\"은(는) 이미 전송되어 저장되었을 수 있습니다. 파일 목록을 확인하세요."
+    },
+    "waiting": "대기 중",
+    "stopped": {
+      "title": "업로드가 중지되었습니다",
+      "message": "폴더나 페이지를 벗어났습니다. 중지된 미완료 업로드: {{count}}. 이미 전송된 파일은 저장되었을 수 있습니다."
+    },
+    "status": {
+      "queued": "대기 중",
+      "transferring": "전송 중",
+      "uploading": "업로드 중",
+      "completed": "완료",
+      "failed": "실패"
+    },
+    "unreachable": "서버에 연결할 수 없습니다. 연결을 확인한 후 다시 시도하세요."
   },
   "createFolder": {
     "title": "새 폴더 생성",
@@ -123,11 +151,14 @@
     "success": "폴더 생성됨",
     "successMessage": "폴더 \"{{folderName}}\"이(가) 성공적으로 생성되었습니다.",
     "failed": "폴더 생성 실패",
-    "rules": {
-      "header": "폴더 이름 규칙:",
-      "unique": "고유해야 합니다",
-      "s3Chars": "영문자(a-z, A-Z), 숫자(0-9), 특수문자(! . - _ * ' ( ))만 사용 가능합니다. 공백은 허용되지 않습니다",
-      "localChars": "영문자(a-z, A-Z), 숫자(0-9), 마침표(.), 밑줄(_), 하이픈(-)만 사용 가능합니다. 공백 및 특수문자는 허용되지 않습니다"
+    "exists": "\"{{folderName}}\"이(가) 이미 있습니다.",
+    "problems": {
+      "encoded": "디코딩하면 \"/\"로 시작하거나 \"..\"로 폴더를 벗어나는 이름은 로컬 스토리지에서 사용할 수 없습니다.",
+      "relative": "\".\" 및 \"..\"는 폴더 이름으로 사용할 수 없습니다.",
+      "emptyPart": "폴더 이름은 비어 있을 수 없습니다. 불필요한 \"/\"를 삭제하세요.",
+      "unsupported": "이름에 저장할 수 없는 문자가 있습니다.",
+      "backslash": "로컬 저장소에서는 이름에 \"\\\"를 사용할 수 없습니다.",
+      "tooLong": "이름이 너무 깁니다."
     }
   },
   "delete": {
@@ -150,6 +181,13 @@
       "success": "폴더 삭제됨",
       "successMessage": "폴더 \"{{folderName}}\"과(와) 모든 내용이 성공적으로 삭제되었습니다.",
       "failed": "폴더 삭제 실패"
+    },
+    "link": {
+      "title": "링크를 삭제하시겠습니까?",
+      "message": "링크만 삭제됩니다. 링크가 가리키는 대상은 남습니다. 이 작업은 취소할 수 없습니다.",
+      "confirm": "링크 삭제",
+      "success": "링크 삭제됨",
+      "successMessage": "링크 \"{{folderName}}\"이(가) 삭제되었습니다."
     },
     "selected": {
       "title": "선택한 항목을 삭제하시겠습니까?",
@@ -178,27 +216,36 @@
       "helperText": "HuggingFace 모델 리포지토리 ID를 입력하세요. 모델은 현재 위치로 가져옵니다.",
       "importButton": "가져오기",
       "cancelImport": "가져오기 취소",
-      "includePatterns": "Include patterns (optional)",
-      "excludePatterns": "Exclude patterns (optional)",
-      "patternsPlaceholder": "e.g., *.safetensors, *.json",
-      "patternsHelper": "Comma-separated glob patterns matched against each file's repository path. '*.safetensors' matches root files only; '**/*.safetensors' matches files at any depth. Exclude patterns win over include patterns."
+      "includePatterns": "포함 패턴(선택 사항)",
+      "excludePatterns": "제외 패턴(선택 사항)",
+      "patternsPlaceholder": "예: *.safetensors, *.json",
+      "patternsHelper": "쉼표로 구분한 glob 패턴으로, 저장소 내 각 파일의 경로와 비교합니다. '*.safetensors'는 루트 파일만, '**/*.safetensors'는 모든 깊이의 파일과 일치합니다. 제외 패턴이 포함 패턴보다 우선합니다."
     },
     "cleanup": {
       "title": "가져오기 취소됨 – 파일을 정리하시겠습니까?",
-      "message": "가져오기가 취소되었습니다. 다음 파일이 다운로드되었습니다:",
+      "message_one": "가져오기가 취소되었습니다. 추가된 파일은 {{count}}개입니다:",
+      "message_other": "가져오기가 취소되었습니다. 추가된 파일은 {{count}}개입니다:",
+      "nothingToDelete": "가져오기가 취소되었습니다. 추가된 파일이 없으므로 삭제할 것이 없습니다.",
+      "replaced_one": "기존 파일 {{count}}개가 다운로드한 파일로 교체되었습니다. 이전 내용은 복원할 수 없으므로 유지됩니다.",
+      "replaced_other": "기존 파일 {{count}}개가 다운로드한 파일로 교체되었습니다. 이전 내용은 복원할 수 없으므로 유지됩니다.",
       "keepOrDelete": "이 파일을 유지하시겠습니까, 삭제하시겠습니까?",
-      "deleteAll": "다운로드한 모든 파일 삭제",
+      "stillStopping": "전송이 아직 중지되는 중이므로 파일이 더 도착할 수 있습니다. 삭제하기 전에 다시 확인하세요.",
+      "checkAgain": "다시 확인",
+      "deleteAll": "추가된 파일 삭제",
       "keepFiles": "파일 유지"
     }
   },
   "selection": {
     "count": "{{count}}개 항목 선택됨",
-    "filesAndFolders": "파일 {{files}}개, 폴더 {{folders}}개 선택됨",
+    "filesAndFolders": "{{files}}, {{folders}} 선택됨",
+    "filesFoldersAndLinks": "{{files}}, {{folders}}, {{links}} 선택됨",
     "files_one": "{{count}}개 파일",
     "files_other": "{{count}}개 파일",
     "folders_one": "{{count}}개 폴더",
     "folders_other": "{{count}}개 폴더",
-    "selected": "선택됨"
+    "selected": "선택됨",
+    "links_one": "폴더 링크 {{count}}개",
+    "links_other": "폴더 링크 {{count}}개"
   },
   "alerts": {
     "locationUnavailable": {
@@ -219,10 +266,16 @@
     "errorObjectMessage": "Object 내용을 가져오지 못했습니다."
   },
   "emptyState": {
+    "loadFailed": "이 목록을 불러올 수 없습니다",
+    "loadFailedDescription": "파일이 있을 수 있습니다. 알림을 확인하고 다시 시도하세요.",
+    "retry": "다시 시도",
     "folderEmpty": "이 폴더는 비어 있습니다",
     "folderEmptyDescription": "파일을 업로드하거나 폴더를 만들어 시작하세요.",
     "noSearchResults": "검색과 일치하는 파일이 없습니다",
-    "noSearchResultsDescription": "\"{{searchText}}\"와(과) 일치하는 파일 또는 폴더를 찾을 수 없습니다."
+    "noSearchResultsDescription": "\"{{searchText}}\"와(과) 일치하는 파일 또는 폴더를 찾을 수 없습니다.",
+    "noResultsSoFar": "아직 일치 항목이 없습니다",
+    "folderMissing": "폴더를 찾을 수 없음",
+    "folderMissingDescription": "이 주소에는 폴더가 없습니다. 여기에 파일을 업로드하면 생성됩니다."
   },
   "tooltips": {
     "viewFile": "이 파일을 봅니다.",
@@ -233,14 +286,36 @@
   },
   "pagination": {
     "loadMore": "더 불러오기",
-    "loading": "로딩 중…",
-    "moreAvailable": "추가 있음",
-    "lastPage": "마지막 페이지"
+    "loading": "로딩 중\u2026",
+    "moreAvailable": "추가 있음"
   },
   "notes": {
     "fileViewerLimit": "파일 뷰어는 1MB 미만의 파일과 지원되는 형식에서만 사용할 수 있습니다.",
-    "lastItemDeletesFolder": "폴더의 마지막 항목을 삭제하면 폴더도 삭제됩니다.",
+    "lastItemDeletesFolder": "S3에서 \"폴더 생성\"으로 만든 폴더는 마지막 파일을 삭제해도 남습니다. 다른 폴더는 파일과 함께 사라집니다.",
     "largeDownloadWarning": "대용량 파일 다운로드는 실패할 수 있습니다."
+  },
+  "aria": {
+    "link": "링크",
+    "breadcrumb": "탐색 경로",
+    "selectFile": "{{name}} 파일 선택",
+    "selectFolder": "{{name}} 폴더 선택",
+    "selectAllRows": "모든 행 선택",
+    "folder": "폴더",
+    "deleteFolder": "폴더 {{name}} 삭제",
+    "viewFile": "파일 {{name}} 보기",
+    "downloadFile": "파일 {{name}} 다운로드",
+    "viewDetails": "{{name}} 세부 정보 보기",
+    "deleteFile": "파일 {{name}} 삭제",
+    "loadingLocations": "저장 위치 로드 중",
+    "searchMode": "검색 모드",
+    "filesPerPage": "페이지당 파일 수",
+    "loadingFiles": "파일 로드 중",
+    "select": "선택",
+    "actions": "작업",
+    "filesList": "파일 목록",
+    "typeToConfirm": "삭제를 확인하려면 이름을 입력하세요",
+    "currentUploads": "현재 업로드",
+    "removeFromList": "목록에서 제거"
   },
   "accessibility": {
     "loadingFilePreview": "파일 미리보기 로딩 중",
@@ -315,20 +390,24 @@
       "cancelledMessage": "모델 \"{{modelName}}\" 가져오기가 취소되었습니다.",
       "started": "모델 가져오기 시작됨",
       "startedMessage": "모델 \"{{modelName}}\" 가져오기가 성공적으로 시작되었습니다.",
-      "startedMessageFiltered": "Model \"{{modelName}}\" import started: {{selectedFiles}} of {{totalFiles}} files selected.",
+      "startedMessageFiltered": "모델 \"{{modelName}}\" 가져오기를 시작했습니다: 파일 {{totalFiles}}개 중 {{selectedFiles}}개 선택.",
       "startFailed": "모델 가져오기를 시작하지 못했습니다.",
       "cancelFailed": "취소 실패",
       "cancelFailedMessage": "가져오기를 취소하지 못했습니다.",
-      "noLocations": "모델을 가져올 수 없습니다 - 사용 가능한 저장소 대상이 없습니다."
+      "noLocations": "모델을 가져올 수 없습니다 - 사용 가능한 저장소 대상이 없습니다.",
+      "notCancelled": "취소된 항목이 없습니다",
+      "notCancelledMessage": "가져오기가 이미 종료되었습니다."
     },
     "connectionError": {
       "title": "연결 오류",
-      "message": "가져오기 진행 연결을 설정하지 못했습니다",
       "lost": "가져오기 진행 스트림과의 연결이 끊겼습니다. 전송 대기열에서 상태를 확인하세요."
     },
     "filesDeleted": {
       "title": "파일 삭제됨",
-      "message": "다운로드된 모든 파일이 삭제되었습니다."
+      "message_one": "파일 {{count}}개를 삭제했습니다.",
+      "message_other": "파일 {{count}}개를 삭제했습니다.",
+      "kept_one": "파일 {{count}}개는 기존 파일을 교체했거나 이후 변경되어 유지되었습니다.",
+      "kept_other": "파일 {{count}}개는 기존 파일을 교체했거나 이후 변경되어 유지되었습니다."
     },
     "cleanupFailed": {
       "title": "정리 실패",

@@ -161,7 +161,7 @@ podman run -d \
 | `MAX_FILE_SIZE_GB`         | `20`                    | Max upload file size             |
 | `MAX_CONCURRENT_TRANSFERS` | `2`                     | Max concurrent transfers         |
 
-> **⚠️ Security Warning**: The default internal S3 credentials (`s4admin`/`s4secret`) are for development only. While the S3 endpoint is not exposed externally by default, you should change these credentials in production for defense-in-depth. Set custom values via `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` environment variables.
+> **⚠️ Security Warning**: The default internal S3 credentials (`s4admin`/`s4secret`) are for development only. While the S3 endpoint is not exposed externally by default, you should change these credentials in production for defense-in-depth. Set custom values via `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` environment variables. For a volume that already exists, see [Changing the S3 key of an existing volume](configuration.md#changing-the-s3-key-of-an-existing-volume).
 
 See [Configuration Guide](./configuration.md) for complete reference.
 
@@ -269,25 +269,178 @@ podman run -d \
 
 ### Volume Backup
 
+The storage engine keeps bucket and object metadata in `user.*` extended attributes of the files on the data volume. A backup must keep them: a plain `tar`, or the `tar` of the `alpine` image, drops them, and after a restore no bucket is listed. Use GNU tar with `--xattrs --xattrs-include='user.*'` for both backup and restore. The S4 image has no `tar`, so these commands use Red Hat's UBI image. With Docker, replace `podman` with `docker`.
+
+**Stop S4 first.** The databases and objects are live files. A backup taken while S4 is writing mixes different moments, and `tar` can fail with `file changed as we read it`.
+
+#### Back Up
+
 ```bash
-# Stop container
+BACKUP=s4-data-$(date +%Y%m%d-%H%M%S).tar.gz
 podman stop s4
-
-# Backup named volume
-podman run --rm \
-  -v s4-data:/source \
-  -v $(pwd):/backup \
-  alpine tar czf /backup/s4-data-backup.tar.gz -C /source .
-
-# Restore named volume
-podman run --rm \
-  -v s4-data:/target \
-  -v $(pwd):/backup \
-  alpine tar xzf /backup/s4-data-backup.tar.gz -C /target
-
-# Start container
+if podman run --rm --security-opt label=disable --volumes-from s4:ro docker.io/redhat/ubi9 \
+  tar --xattrs --xattrs-include='user.*' -czf - -C /var/lib/ceph/radosgw . > "$BACKUP"
+then echo "Backup written: $BACKUP"
+else echo "BACKUP FAILED: do not use $BACKUP" >&2; mv "$BACKUP" "$BACKUP.failed"
+fi
 podman start s4
 ```
+
+It archives the data volume or directory that the container `s4` has mounted, so it stays right after a restore. The message `socket ignored` is harmless. `--security-opt label=disable` is for SELinux hosts with bind mounts. The archive contains S3 secret keys and, if you use notifications, webhook URLs: keep it private.
+
+#### Check the Backup
+
+```bash
+# In a new shell, set BACKUP to the file name first
+if count=$(podman run --rm -i docker.io/redhat/ubi9 sh -c \
+  'tar --xattrs -tvvzf - > /tmp/list && grep -c "user\.X-RGW-POSIX-Bucket-Info" /tmp/list' < "$BACKUP")
+then echo "OK: $count entries with bucket metadata"
+else echo "BAD BACKUP: $BACKUP" >&2
+fi
+```
+
+The archive must be readable to the end and contain bucket metadata. The count must be at least the number of your buckets (without any bucket, the check reports a bad backup).
+
+#### Restore
+
+This restores into a new volume and replaces the container only if that succeeds. First note how your container was created (`podman inspect s4`): add its environment variables (with the same S3 keys), ports and other volumes to `podman run`.
+
+```bash
+# Set the archive to restore, then the name of a new volume
+BACKUP=s4-data-20260101-120000.tar.gz
+VOLUME=s4-data-$(date +%Y%m%d-%H%M%S)
+podman volume create "$VOLUME"
+if podman run --rm -i --security-opt label=disable -v "$VOLUME":/data docker.io/redhat/ubi9 sh -c \
+  '[ -z "$(ls -A /data)" ] || { echo "the target is not empty" >&2; exit 1; }
+   tar --xattrs --xattrs-include="user.*" --numeric-owner -xpzf - -C /data' < "$BACKUP"
+then
+  podman stop s4
+  podman rm s4
+  if podman run -d \
+    --name s4 \
+    -p 5000:5000 \
+    -p 7480:7480 \
+    -v "$VOLUME":/var/lib/ceph/radosgw \
+    quay.io/rh-aiservices-bu/s4:latest
+  then echo "S4 now uses $VOLUME"
+  else echo "S4 did NOT start. The restored data is in $VOLUME and the old volume is untouched" >&2
+  fi
+else
+  echo "RESTORE FAILED: the container s4 is unchanged" >&2
+fi
+```
+
+If S4 did not start, fix the cause and run the block again.
+
+From now on, use the new name instead of `s4-data` when you create the container again, for example to upgrade. Keep the old volume until you have verified the restore.
+
+For a data directory (bind mount), set `VOLUME` to a new absolute path and use `mkdir` instead of `podman volume create`.
+
+#### Verify the Restore
+
+```bash
+export AWS_ACCESS_KEY_ID=s4admin AWS_SECRET_ACCESS_KEY=s4secret AWS_DEFAULT_REGION=us-east-1
+aws --endpoint-url http://localhost:7480 s3 ls
+aws --endpoint-url http://localhost:7480 s3api head-object --bucket my-bucket --key my-object
+```
+
+All buckets must be listed, and the object must have its content type and metadata.
+
+#### Alternative: Copy Objects Through S3
+
+Use the volume backup to protect your data. Copying through S3 is only a way to move unversioned data, for example to another S4:
+
+```bash
+export AWS_ACCESS_KEY_ID=s4admin AWS_SECRET_ACCESS_KEY=s4secret AWS_DEFAULT_REGION=us-east-1
+SOURCE=http://localhost:7480
+# The other S4
+TARGET=http://localhost:7481
+
+for bucket in $(aws s3api list-buckets --endpoint-url "$SOURCE" --query 'Buckets[].Name' --output text); do
+  aws s3 sync "s3://$bucket" "s3copy/$bucket" --endpoint-url "$SOURCE"
+done
+
+for dir in s3copy/*/; do
+  bucket=$(basename "$dir")
+  aws s3 mb "s3://$bucket" --endpoint-url "$TARGET"
+  aws s3 sync "$dir" "s3://$bucket" --endpoint-url "$TARGET"
+done
+```
+
+The copy can be incomplete without any error. Some objects are missing from listings, such as multipart uploads in versioned buckets and names that start with a dot. Names like `/lead` or `a//b` change, and names ending in `/` are skipped. Only the latest content is copied, without user metadata, content types (they are guessed from the file name), tags, cache headers, older versions, bucket settings, notification rules, users or access keys.
+
+#### Backups Made With the Old Command
+
+Earlier versions of this page used `alpine tar`. Such an archive has no extended attributes:
+
+- **If the original volume still exists, make a new backup now.**
+- **Do not extract the old archive over that volume.** Buckets stay listed, but objects lose their metadata.
+- Restored into an empty volume, it shows no buckets and access fails with `403`. Creating a bucket with the same name fails with `BucketAlreadyExists`.
+
+The object content is still in the archive and can be uploaded into a new, empty S4. Save this as `recover.sh`:
+
+```bash
+#!/bin/bash
+# Upload the objects of an unpacked S4 backup through S3: bash recover.sh recovered/buckets
+if [[ $# -ne 1 || ! -d $1/../db/rgw_posix_lmdbs ]]; then
+  echo "usage: bash recover.sh <unpacked backup>/buckets" >&2
+  exit 2
+fi
+: "${AWS_ENDPOINT_URL:?set it to the URL of the S4 to upload to}"
+aws() { command aws --endpoint-url "$AWS_ENDPOINT_URL" "$@"; }
+tmp=$(mktemp) || exit 1
+trap 'rm -f "$tmp"' EXIT
+shopt -s dotglob nullglob
+uploaded=0 skipped=0 failed=0
+fail() { echo "FAILED: $1" >&2; failed=$((failed + 1)); }
+
+for dir in "${1%/}"/*/; do
+  bucket=$(basename "$dir")
+  aws s3api head-bucket --bucket "$bucket" > /dev/null 2>&1 || aws s3 mb "s3://$bucket" || fail "s3://$bucket"
+  for path in "$dir"*; do
+    name=${path##*/}
+    file=$path
+    if [[ -L $path/$name ]]; then                        # versioned: latest
+      file=$path/$(readlink "$path/$name")
+    elif [[ -d $path && $name == .multipart_* ]]; then   # unfinished upload
+      skipped=$((skipped + 1)); continue
+    fi
+    if [[ -f $file && -x $file ]]; then                  # delete marker
+      skipped=$((skipped + 1)); continue
+    fi
+    printf -v key '%b' "${name//%/\\x}"
+    [[ $key == __* ]] && key=${key#_}
+    if [[ -d $file ]]; then                              # multipart
+      parts=("$file"/part-*)
+      if (( ! ${#parts[@]} )) || ! cat "${parts[@]}" > "$tmp"; then
+        fail "s3://$bucket/$key"; continue
+      fi
+      file=$tmp
+    fi
+    if [[ $key == */ ]]; then
+      aws s3api put-object --bucket "$bucket" --key "$key" --body "$file" > /dev/null
+    else
+      aws s3 cp "$file" "s3://$bucket/$key" --only-show-errors
+    fi && uploaded=$((uploaded + 1)) || fail "s3://$bucket/$key"
+  done
+done
+
+echo "$uploaded uploaded, $skipped skipped, $failed failed"
+(( failed == 0 ))
+```
+
+Then, with a new S4 running and the AWS CLI installed:
+
+```bash
+export AWS_ACCESS_KEY_ID=s4admin AWS_SECRET_ACCESS_KEY=s4secret AWS_DEFAULT_REGION=us-east-1
+# The new S4
+export AWS_ENDPOINT_URL=http://localhost:7480
+mkdir recovered &&
+  tar -xzf s4-data-backup.tar.gz -C recovered &&
+  bash recover.sh recovered/buckets
+```
+
+The script takes up to about a second per object, needs room in `TMPDIR` for your largest multipart object, ends with a count and exits with an error if anything failed. It recovers object names and the latest content, but not metadata, content types, tags, versioning and other bucket settings, notification rules or users. Older versions are not uploaded; their content is in the `_%3A<version>_<name>` files under `recovered/buckets/<bucket>/<name>/`. Do not enable versioning on buckets of the built-in storage: after a restart, new versions can replace older ones without an error, and removing a delete marker may bring back an older version than the latest.
 
 ## Networking
 

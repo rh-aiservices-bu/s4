@@ -23,6 +23,77 @@ S4 is configured entirely through environment variables. Configuration can be pr
 | `AWS_DEFAULT_REGION`    | `us-east-1`             | No       | AWS region for S3 operations                  |
 | `AWS_S3_BUCKET`         | (none)                  | No       | Default S3 bucket (if needed)                 |
 
+#### Changing the S3 Key of an Existing Volume
+
+With the built-in engine, the S3 user is created on the first start and stored on the data volume. Changing
+`AWS_ACCESS_KEY_ID` or `AWS_SECRET_ACCESS_KEY` afterwards changes what the web UI signs its requests with, not the
+keys the engine accepts: the old secret keeps working on port 7480 and the UI gets `403` errors.
+
+To change the secret key (the container is named `s4` here):
+
+1. Read the new key into the environment, which keeps it out of your shell history. A key typed as
+   `-e AWS_SECRET_ACCESS_KEY=...` ends up there:
+
+   ```bash
+   printf 'New secret key: '; IFS= read -rs AWS_SECRET_ACCESS_KEY; echo
+   export AWS_SECRET_ACCESS_KEY
+   ```
+
+   Then recreate the container on the same volume, passing the name alone: `-e AWS_SECRET_ACCESS_KEY`. `sudo` drops
+   the variable unless told to keep it, so with `sudo` use:
+
+   ```bash
+   sudo --preserve-env=AWS_SECRET_ACCESS_KEY docker run -e AWS_SECRET_ACCESS_KEY ... # your other options and image
+   ```
+
+2. In the same shell, store the new key in the engine and, if that worked, restart the container. The command first
+   checks that the container has the key you typed, and that it is not empty: with an empty key the engine would keep
+   the old one. It discards the output of the tool, which includes the keys:
+
+   ```bash
+   printf '%s\n' "$AWS_SECRET_ACCESS_KEY" | docker exec -i s4 sh -c '
+     IFS= read -r new
+     [ -n "$new" ] && [ "$new" = "$AWS_SECRET_ACCESS_KEY" ] ||
+       { echo "no key typed, or the container does not have it" >&2; exit 1; }
+     rgw-standalone-admin -c /etc/ceph/ceph.conf user modify --uid s4admin \
+       --access-key "$AWS_ACCESS_KEY_ID" --secret-key "$AWS_SECRET_ACCESS_KEY" >/dev/null 2>&1 && echo changed' &&
+     docker restart s4
+   ```
+
+   If `changed` is not printed, the key was not changed and the container is not restarted. If the tool itself failed,
+   run the command again with `2>&1` removed to see why. The running engine accepts the old key until the restart.
+
+3. Only if you also changed `AWS_ACCESS_KEY_ID`: step 2 added a second key, and the old one stays valid. Check that
+   the new one works, then remove the old one, with its ID in place of `OLD_ACCESS_KEY_ID`:
+
+   ```bash
+   docker exec s4 sh -c 'rgw-standalone-admin -c /etc/ceph/ceph.conf key rm --uid s4admin \
+     --key-type s3 --access-key OLD_ACCESS_KEY_ID >/dev/null 2>&1 && echo removed' &&
+     docker restart s4
+   ```
+
+4. Check that the old key is refused. Give the engine a few seconds to start, then type the old key (`s4secret` if
+   you never set one). If you changed the access key ID, put the old ID in place of `$AWS_ACCESS_KEY_ID`:
+
+   ```bash
+   printf 'Old secret key: '; IFS= read -rs OLD_SECRET; echo
+   printf '%s\n' "$OLD_SECRET" | docker exec -i s4 sh -c '
+     IFS= read -r old
+     [ -n "$old" ] || { echo "no key typed" >&2; exit 1; }
+     curl -s -o /dev/null -w "%{http_code}\n" --aws-sigv4 aws:amz:us-east-1:s3 \
+       --user "$AWS_ACCESS_KEY_ID:$old" http://localhost:7480/'
+   ```
+
+   `403` means the old key is refused. `200` means it still works. `000` means the engine is not up yet.
+
+5. Forget the variables:
+
+   ```bash
+   unset AWS_SECRET_ACCESS_KEY OLD_SECRET
+   ```
+
+On Kubernetes and OpenShift, follow [Update Credentials](kubernetes.md#update-credentials).
+
 #### S3 Endpoint Examples
 
 ```bash
@@ -48,8 +119,7 @@ AWS_S3_ENDPOINT=https://rgw.example.com
 | `JWT_SECRET`             | (auto-generated) | No       | JWT signing secret (auto-generated if not provided)                    |
 | `JWT_EXPIRATION_HOURS`   | `8`              | No       | JWT token expiration time in hours                                     |
 | `SSE_TICKET_TTL_SECONDS` | `60`             | No       | Server-Sent Events one-time ticket TTL in seconds                      |
-| `NOTIFICATION_STORE_PATH`| `/var/lib/ceph/radosgw/db/notifications.json` | No | Path to JSON file storing notification configs |
-| `BUCKET_DATA_PATH`       | `/var/lib/ceph/radosgw/buckets` | No | Path to Ceph POSIX backend bucket data directory |
+| `NOTIFICATION_STORE_PATH`| `/var/lib/ceph/radosgw/db/notifications.json` | No | Notification file of S4 0.5.0 and earlier. Only read at startup, to [import it](../operations/migration-notifications.md) |
 
 #### Authentication Modes
 
@@ -58,6 +128,8 @@ AWS_S3_ENDPOINT=https://rgw.example.com
 - `UI_USERNAME` and `UI_PASSWORD` not set
 - No authentication required
 - Suitable for development and trusted environments
+- With `DISABLE_AUTH=false` (set by the Helm chart when `auth.enabled=true`) every request is refused instead, until
+  both are set
 
 **Enabled**:
 
@@ -84,6 +156,10 @@ JWT_SECRET=your-random-secret-key  # Optional but recommended for production
 | `MAX_FILE_SIZE_GB`         | `20`         | No       | Maximum upload file size in GB                    |
 | `MAX_CONCURRENT_TRANSFERS` | `2`          | No       | Maximum concurrent file transfers                 |
 
+`MAX_FILE_SIZE_GB` may be a fraction, such as `0.5`. An invalid `MAX_FILE_SIZE_GB`, `MAX_CONCURRENT_TRANSFERS` (a
+whole number from 1) or `LOG_LEVEL` is reported in the log, and the default is used. With an invalid `PORT` the server
+says so and does not start.
+
 #### Local Storage Configuration
 
 S4 can browse and transfer files between local volumes and S3 buckets. To enable this, you must **both** mount volume(s) into the container **and** set `LOCAL_STORAGE_PATHS` to the container-side paths you want exposed in the UI. Without `LOCAL_STORAGE_PATHS`, any mounted volumes are not visible in the web interface.
@@ -95,6 +171,15 @@ LOCAL_STORAGE_PATHS=/opt/app-root/src/data
 # Multiple paths (comma-separated)
 LOCAL_STORAGE_PATHS=/data/models,/data/datasets,/data/artifacts
 ```
+
+**Upload quota**: each location accepts at most **10,000 files and 100 GB** through uploads to local storage
+(`POST /api/local/files/...`). Both limits are fixed. The count is kept in memory and starts at zero when the server
+starts, so files already on the volume are not counted, and neither are transfers or Hugging Face imports. Over a
+limit, uploads are refused with `413` and `QuotaExceeded`. To make room, delete through S4 files
+that were uploaded since the start, or restart the server. Deleting other files does not lower the count.
+
+Avoid locations inside one another, such as `/data,/data/sub`: the same files then show in both. A folder that is,
+or contains, another location cannot be deleted, and the server warns about such a setup at start.
 
 **Docker/Podman example:**
 
@@ -116,6 +201,7 @@ podman run -d \
 storage:
   localPaths: '/models,/datasets'
   localStorage:
+    enabled: true
     size: 50Gi
 ```
 
@@ -140,6 +226,8 @@ HF_TOKEN=hf_xxxxxxxxxxxxxxxxxxxx
 | `HTTPS_PROXY` | (none)  | No       | HTTPS proxy URL                                        |
 | `NO_PROXY`    | (none)  | No       | Comma-separated list of hosts to exclude from proxying |
 
+Webhook deliveries read these variables differently, see [notification proxies](../api/notifications.md#proxies).
+
 ```bash
 # Corporate proxy configuration
 HTTP_PROXY=http://proxy.corp.example.com:8080
@@ -147,16 +235,88 @@ HTTPS_PROXY=http://proxy.corp.example.com:8080
 NO_PROXY=localhost,127.0.0.1,.cluster.local
 ```
 
+#### Hosts Reached Without a Proxy
+
+The web server always connects directly to `localhost`, `127.0.0.0/8` and `::1`, so the built-in storage
+engine needs no entry. Other hosts are excluded with `no_proxy` or `NO_PROXY` (the lowercase one wins if
+both are set). This applies to proxies from the environment and to proxies saved in Settings, for S3
+requests, Hugging Face, the GitHub star count and the S3, Hugging Face and proxy tests.
+
+The webhook endpoint test is different: it takes the route the storage engine will take, so that loopback
+addresses are not exempt and `NO_PROXY` is read differently. It uses the environment variables only:
+proxies saved in Settings do not apply to it. See [notification proxies](../api/notifications.md#proxies).
+
+Entries are separated by commas or spaces:
+
+| Entry                                          | Reached directly                                       |
+| ---------------------------------------------- | ------------------------------------------------------ |
+| `example.com`, `.example.com`, `*.example.com` | `example.com` and all its subdomains (case is ignored) |
+| `10.1.2.3`, `fd00::1`                          | That IP address                                        |
+| `10.0.0.0/8`, `fd00::/8`                       | IP addresses in the block                              |
+| `example.com:9000`, `[fd00::1]:9000`           | Only that port (80 and 443 if the URL names none)      |
+| `*`                                            | Everything                                             |
+
+Host names are not resolved: an address or block matches only a URL written with an IP address. Other
+wildcards, such as `10.*`, are not supported.
+
+### Private Certificate Authorities
+
+If an HTTPS S3 endpoint, or an `https://` proxy, uses a certificate from a private authority, mount that authority's
+certificate in PEM form (`-----BEGIN CERTIFICATE-----`; DER and `TRUSTED CERTIFICATE` files are ignored, with a
+warning at start) into the container at `/etc/pki/tls/certs/odh-trusted-ca-bundle.crt` and restart S4:
+
+```bash
+# Docker/Podman: add to your usual `run` options (`,Z` is for SELinux)
+-v "$PWD/my-ca.crt:/etc/pki/tls/certs/odh-trusted-ca-bundle.crt:ro,Z"
+```
+
+On Kubernetes and OpenShift, put the file in a ConfigMap and mount it. With the Helm chart:
+
+```bash
+kubectl create configmap s4-private-ca -n s4 --from-file=ca.crt=my-ca.crt
+```
+
+```yaml
+extraVolumes:
+  - name: private-ca
+    configMap:
+      name: s4-private-ca
+extraVolumeMounts:
+  - name: private-ca
+    mountPath: /etc/pki/tls/certs/odh-trusted-ca-bundle.crt
+    subPath: ca.crt
+    readOnly: true
+```
+
+With plain manifests, add the same volume and mount to the deployment. On OpenShift AI, the platform's bundles at
+`/etc/pki/tls/certs/odh-ca-bundle.crt` and `odh-trusted-ca-bundle.crt` are used if they are mounted.
+
+The web server reads these files, the system bundle and the Kubernetes service account CA at start, and trusts them
+in addition to the public authorities and `NODE_EXTRA_CA_CERTS`. This applies to its S3 requests, the connection and
+proxy tests, proxies and Hugging Face. Certificates are still checked: the name or address must match and the
+certificate must not have expired. When running S4 from source, this needs Node.js 22.19 or later.
+
+Webhook notifications are delivered by the storage engine, which reads only the system bundle, see
+[Private CA for webhooks](../api/notifications.md#private-ca).
+
 ### CORS Configuration
 
-| Variable          | Default                                                       | Required | Description                                  |
-| ----------------- | ------------------------------------------------------------- | -------- | -------------------------------------------- |
-| `ALLOWED_ORIGINS` | `localhost:8888,localhost:9000,127.0.0.1:8888,127.0.0.1:9000` | No       | Comma-separated list of allowed CORS origins |
+| Variable          | Default      | Required | Description                                                     |
+| ----------------- | ------------ | -------- | --------------------------------------------------------------- |
+| `ALLOWED_ORIGINS` | (any origin) | No       | Comma-separated list of other origins a browser may let call it |
 
 ```bash
 # Production CORS configuration
 ALLOWED_ORIGINS=https://s4.example.com,https://app.example.com
 ```
+
+The web UI is served from the same origin as the API and needs no entry. When the variable is unset or empty, or
+lists `*`, the origin of every request is allowed. Otherwise only the listed origins get CORS headers. Write each
+as `scheme://host` or `scheme://host:port`, without a path or wildcard (`https://*.example.com` is not supported):
+other entries are ignored, with a warning at start, and
+if no entry is valid no other origin is allowed.
+
+CORS only tells browsers which pages may read responses. It does not replace authentication.
 
 ### Security Configuration
 
@@ -202,9 +362,10 @@ S4 implements in-memory rate limiting for abuse prevention. **Rate limits are ha
 **Current Rate Limits** (per IP address):
 
 - **Login attempts**: 5 per minute
+- **Starting a transfer (copy)**: 10 per minute
 - **SSE ticket generation**: 20 per minute
 - **Object contains search**: 5 per minute
-- **Local file uploads**: 20 per minute
+- **Local file uploads**: 1000 per minute. The web page waits for `retryAfter` and continues by itself
 - **HuggingFace import**: 5 per minute
 
 **Implementation Details**:
@@ -437,7 +598,8 @@ storage:
     storageClass: ''
     existingClaim: ''
   localStorage:
-    size: 50Gi # Local storage PVC (only created when localPaths is set)
+    enabled: true # Creates the local storage PVC; setting localPaths alone does not
+    size: 50Gi
     storageClass: ''
     existingClaim: ''
 ```
@@ -462,10 +624,10 @@ resources:
 
 ```bash
 # Deploy with custom values
-helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 -n s4 --create-namespace -f values.yaml
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.6.0 -n s4 --create-namespace -f values.yaml
 
 # Override specific values (auth credentials required by default)
-helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 -n s4 --create-namespace \
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.6.0 -n s4 --create-namespace \
   --set auth.username=admin \
   --set auth.password=your-secure-password
 ```

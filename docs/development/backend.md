@@ -192,11 +192,11 @@ fastify.post('/', { schema: createBucketSchema }, async (req, reply) => {
 Sanitize user input before using in headers or logs.
 
 ```typescript
-import { sanitizeFileName } from '../../../utils/sanitization';
+import { attachmentDisposition } from '../../../utils/sanitization';
 import { sanitizeErrorForLogging } from '../../../utils/errorLogging';
 
 // Prevent header injection
-reply.header('Content-Disposition', `attachment; filename="${sanitizeFileName(fileName)}"`);
+reply.header('Content-Disposition', attachmentDisposition(fileName));
 
 // Prevent credential leakage in logs
 req.log.error(sanitizeErrorForLogging(error));

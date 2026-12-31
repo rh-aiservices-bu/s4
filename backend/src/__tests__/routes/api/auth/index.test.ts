@@ -7,6 +7,9 @@ import { User } from '../../../../plugins/auth';
 jest.mock('../../../../utils/authConfig', () => ({
   getAuthMode: jest.fn(),
   isAuthEnabled: jest.fn(),
+  isLoginRequired: jest.fn(() =>
+    jest.requireMock<typeof import('../../../../utils/authConfig')>('../../../../utils/authConfig').isAuthEnabled(),
+  ),
   validateCredentials: jest.fn(),
   getJwtSecret: jest.fn().mockReturnValue('test-secret-key-for-jwt-signing'),
   getJwtExpirationSeconds: jest.fn().mockReturnValue(28800),
@@ -46,7 +49,7 @@ jest.mock('../../../../utils/auditLog', () => ({
   },
 }));
 
-import { getAuthMode, isAuthEnabled, validateCredentials } from '../../../../utils/authConfig';
+import { getAuthMode, isAuthEnabled, isLoginRequired, validateCredentials } from '../../../../utils/authConfig';
 import { generateSseTicket } from '../../../../utils/sseTickets';
 import { checkRateLimit, getRateLimitResetTime } from '../../../../utils/rateLimit';
 import { auditLogExtended } from '../../../../utils/auditLog';
@@ -125,6 +128,20 @@ describe('Auth Routes', () => {
       const payload = JSON.parse(response.payload);
       expect(payload.error).toBe('Bad Request');
       expect(payload.message).toBe('Authentication is not enabled');
+    });
+
+    it('says that no login is configured when one is demanded without credentials', async () => {
+      (isAuthEnabled as jest.Mock).mockReturnValue(false);
+      (isLoginRequired as jest.Mock).mockReturnValueOnce(true);
+
+      const response = await fastify.inject({
+        method: 'POST',
+        url: '/login',
+        payload: { username: 'admin', password: 'secret' },
+      });
+
+      expect(response.statusCode).toBe(503);
+      expect(JSON.parse(response.payload).error).toBe('LoginNotConfigured');
     });
 
     it('should return 429 when rate limit is exceeded', async () => {

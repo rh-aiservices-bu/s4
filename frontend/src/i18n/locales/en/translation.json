@@ -1,4 +1,32 @@
 {
+  "storageStatus": {
+    "notConfigured": {
+      "title": "No storage configured",
+      "message": "Configure S3 connection settings and/or LOCAL_STORAGE_PATHS to enable storage operations"
+    },
+    "s3Failed": {
+      "title": "S3 connection failed",
+      "message": "Please configure S3 settings to enable storage operations"
+    },
+    "noBuckets": {
+      "title": "No buckets available",
+      "message": "Please create an S3 bucket first to enable storage operations"
+    },
+    "allUnavailable": {
+      "title": "All storage locations unavailable",
+      "message": "Please check your S3 connection settings and local storage paths"
+    },
+    "loadFailed": {
+      "title": "Error loading storage locations",
+      "message": "Failed to load storage locations"
+    },
+    "incomplete": {
+      "title": "Storage locations could not be loaded",
+      "s3": "S3 buckets: {{reason}}",
+      "local": "Local storage: {{reason}}",
+      "retry": "Try again"
+    }
+  },
   "app_title": "S4",
   "app_header": {
     "powered_by": "Powered by",
@@ -117,7 +145,7 @@
   },
   "disclaimer": {
     "title": "Disclaimer",
-    "message": "This application is provided \"as is\" under a MIT licence, without any warranty of any kind.",
+    "message": "This application is provided \"as is\" under the Apache 2.0 licence, without any warranty of any kind.",
     "licenseLink": "license file",
     "moreDetails": "Please refer to the {link} for more details",
     "accept": "Accept"
@@ -129,5 +157,26 @@
   "auth": {
     "logOut": "Log out",
     "logIn": "Log in"
+  },
+  "appFrame": {
+    "read": "read",
+    "mainNavigation": "Global",
+    "loggedOut": "Logged Out",
+    "loggedOutMessage": "You have been logged out successfully.",
+    "noStorage": "No storage available",
+    "noStorageMessage": "Please create a bucket to get started",
+    "notifications": "Notifications",
+    "unread": "unread",
+    "closeNotifications": "Close notifications",
+    "notificationActions": "Actions for notification {{number}}",
+    "help": "Help",
+    "masthead": "page masthead",
+    "alertLabel": "{{variant}} alert:",
+    "closeAlert": "Close alert: {{title}}"
+  },
+  "serverUnreachable": {
+    "title": "The server cannot be reached",
+    "message": "It could not be determined whether you need to log in. Check your connection; S4 may still be starting.",
+    "retry": "Try again"
   }
 }

@@ -42,7 +42,7 @@ aws s3 mb s3://my-bucket
 
 ```bash
 # Install with Helm (UI authentication is required by default)
-helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --namespace s4 --create-namespace \
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.6.0 --namespace s4 --create-namespace \
   --set auth.username=admin --set auth.password=your-secure-password
 
 # Alternative (development): clone the repo and use the local chart
@@ -73,7 +73,7 @@ For detailed instructions on using S4 — browsing storage, managing buckets, tr
 - **Object Operations** - Upload, download, browse, and delete objects
 - **Standard Filesystem Operations** - Browse and manage mounted filesystem/PVC storage
 - **Cross-Storage Transfers** - Transfer files between storage locations in any combination (S3 ↔ PVC, S3 ↔ S3, PVC ↔ PVC)
-- **Bucket Notifications** - Webhook-based notifications for object changes (create, modify, delete)
+- **Bucket Notifications** - Native S3 notifications to HTTP(S) webhooks, configured in the UI or with `aws sns` / `aws s3api`
 - **HuggingFace Integration** - Direct model import from HuggingFace Hub
 
 ## Documentation
@@ -88,4 +88,4 @@ For detailed instructions on using S4 — browsing storage, managing buckets, tr
 
 ## License
 
-Apache 2.0
+[Apache 2.0](LICENSE.md). Software from others, in the code and in the container image, keeps its own license: see [Third-Party Notices](THIRD_PARTY_NOTICES.md).

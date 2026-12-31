@@ -4,6 +4,7 @@ import jwt, { SignOptions } from 'jsonwebtoken';
 import {
   getAuthMode,
   isAuthEnabled,
+  isLoginRequired,
   validateCredentials,
   getJwtSecret,
   getJwtExpirationSeconds,
@@ -31,12 +32,14 @@ export default async (fastify: FastifyInstance): Promise<void> => {
   fastify.get('/info', async (req: FastifyRequest, reply: FastifyReply) => {
     logAccess(req);
 
-    const authMode = getAuthMode();
-    const authRequired = isAuthEnabled();
+    const authRequired = isLoginRequired();
+    // A login page, also while nobody can log in: see loginConfigured
+    const authMode = authRequired ? 'simple' : getAuthMode();
 
     reply.send({
       authMode,
       authRequired,
+      ...(authRequired && !isAuthEnabled() && { loginConfigured: false }),
     });
   });
 
@@ -51,6 +54,13 @@ export default async (fastify: FastifyInstance): Promise<void> => {
 
     // Check if auth is enabled
     if (!isAuthEnabled()) {
+      if (isLoginRequired()) {
+        // Every other request is refused too: see loginConfigured in /info
+        return reply.code(HttpStatus.SERVICE_UNAVAILABLE).send({
+          error: 'LoginNotConfigured',
+          message: 'No login is configured: set UI_USERNAME and UI_PASSWORD',
+        });
+      }
       return reply.code(HttpStatus.BAD_REQUEST).send({
         error: 'Bad Request',
         message: 'Authentication is not enabled',
@@ -297,7 +307,8 @@ export default async (fastify: FastifyInstance): Promise<void> => {
       const sseUrl =
         resourceType === 'transfer'
           ? `/transfer/progress/${resource}?ticket=${ticket}`
-          : `/objects/upload-progress/${resource}?ticket=${ticket}`;
+          : // An encoded key in standard base64 may contain "/"
+            `/objects/upload-progress/${encodeURIComponent(resource)}?ticket=${ticket}`;
 
       const expiresIn = Math.floor((expiresAt - Date.now()) / 1000);
 

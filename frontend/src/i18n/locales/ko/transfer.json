@@ -15,8 +15,7 @@
     "newFolder": {
       "title": "새 폴더 생성",
       "label": "폴더 이름",
-      "placeholder": "1자 이상 입력하세요",
-      "rulesTitle": "폴더 이름 규칙:"
+      "placeholder": "1자 이상 입력하세요"
     },
     "loadError": "디렉터리를 로드하지 못했습니다",
     "notifications": {
@@ -44,7 +43,7 @@
       "overwrite": "덮어쓰기",
       "overwriteDescription": "기존 파일을 원본 파일로 대체합니다",
       "rename": "이름 변경",
-      "renameDescription": "원본 파일을 새 이름으로 복사합니다 (예: file.txt -> file (1).txt)"
+      "renameDescription": "원본 파일을 새 이름으로 복사합니다 (예: file.txt -> file-1.txt)"
     },
     "fileList": {
       "title": "충돌하는 파일:",
@@ -53,8 +52,13 @@
     "summary": {
       "title": "요약",
       "autoCopy": "{{count}}개 파일이 자동으로 복사됩니다",
-      "willBe": "{{count}}개 충돌이 {{action}}됩니다",
-      "total": "합계: {{count}}개 파일이 복사됩니다"
+      "total": "합계: {{count}}개 파일이 복사됩니다",
+      "skip_one": "충돌하는 파일 {{count}}개를 건너뜁니다",
+      "skip_other": "충돌하는 파일 {{count}}개를 건너뜁니다",
+      "overwrite_one": "기존 파일 {{count}}개를 덮어씁니다",
+      "overwrite_other": "기존 파일 {{count}}개를 덮어씁니다",
+      "rename_one": "충돌하는 파일 {{count}}개를 새 이름으로 복사합니다",
+      "rename_other": "충돌하는 파일 {{count}}개를 새 이름으로 복사합니다"
     },
     "checkError": "충돌을 확인하지 못했습니다"
   },
@@ -63,11 +67,16 @@
     "titleWithSummary": "파일 전송 진행 상황: {{summary}}",
     "fileCount": "{{completed}} / {{total}} 파일",
     "failedCount": "{{count}}개 실패",
+    "totalFiles_one": "총 {{count}}개 파일",
+    "totalFiles_other": "총 {{count}}개 파일",
     "status": {
       "error": "오류",
       "complete": "완료",
       "queued": "대기 중",
-      "transferring": "전송 중"
+      "transferring": "전송 중",
+      "unknown": "알 수 없음",
+      "skipped": "건너뜀",
+      "cancelled": "취소됨"
     },
     "errorAlert": "전송 오류",
     "noTransfers": {
@@ -77,11 +86,14 @@
     "notifications": {
       "completed": {
         "title": "전송 완료",
-        "message": "{{count}}개 파일이 성공적으로 전송되었습니다"
+        "message": "{{count}}개 파일이 성공적으로 전송되었습니다",
+        "allSkipped": "복사한 항목 없음: 파일 {{count}}개가 이미 있습니다",
+        "skipped": "{{count}}개는 이미 있어 건너뛰었습니다"
       },
       "failed": {
         "title": "전송 실패",
-        "message": "{{count}}개 파일 전송에 실패했습니다"
+        "message": "{{count}}개 파일 전송에 실패했습니다",
+        "stopped": "전송이 완료되기 전에 중단되었습니다."
       },
       "connectionError": {
         "title": "전송 연결 오류",
@@ -91,8 +103,30 @@
         "title": "전송 취소됨",
         "message": "파일 전송이 취소되었습니다"
       },
-      "cancelError": "전송을 취소하지 못했습니다"
+      "cancelError": "전송을 취소하지 못했습니다",
+      "notCancelled": {
+        "title": "취소된 항목이 없습니다",
+        "message": "전송이 이미 실행 중이 아니었습니다"
+      }
+    },
+    "reconnecting": {
+      "title": "전송과의 연결이 끊어졌습니다",
+      "message": "표시된 내용이 최신이 아닐 수 있습니다. 서버에 다시 확인하는 중\u2026"
+    },
+    "unknown": {
+      "title": "전송 상태를 알 수 없음",
+      "message": "서버에 이 전송이 더 이상 없습니다. 대상에서 어떤 파일이 도착했는지 확인하세요."
     }
+  },
+  "skippedLinks": {
+    "title": "링크 {{count}}개가 복사되지 않음",
+    "folder": "폴더 또는 특수 파일 링크 {{count}}개",
+    "broken": "끊어진 링크 {{count}}개",
+    "loop": "자기 자신으로 돌아오는 링크 {{count}}개",
+    "outside": "저장 위치 밖을 가리키는 링크 {{count}}개",
+    "unreadable": "읽을 수 없는 대상을 가리키는 링크 {{count}}개",
+    "unreadableFolders_one": "읽을 수 없어 복사되지 않는 폴더 {{count}}개",
+    "unreadableFolders_other": "읽을 수 없어 복사되지 않는 폴더 {{count}}개"
   },
   "actions": {
     "cancel": "취소",
@@ -129,6 +163,7 @@
     "totalSize": "전체 크기: {{size}}"
   },
   "errors": {
+    "unknown": "알 수 없는 오류",
     "noDestination": "대상을 선택하세요",
     "sameLocation": "원본과 대상이 같을 수 없습니다",
     "transferFailed": "전송 실패",
@@ -140,46 +175,56 @@
     "downloadProgress": "다운로드 진행 상황"
   },
   "history": {
-    "title": "Transfer History",
-    "description": "Past and running transfers. Queue-backed imports and copies only.",
-    "refresh": "Refresh",
-    "loadError": "Failed to load transfer history",
+    "title": "전송 기록",
+    "description": "지난 전송과 진행 중인 전송입니다. 대기열을 거치는 가져오기와 복사만 표시됩니다.",
+    "refresh": "새로 고침",
+    "loadError": "전송 기록을 불러오지 못했습니다",
     "emptyState": {
-      "title": "No transfers yet",
-      "description": "Transfers you start from the Storage Browser will appear here."
+      "title": "아직 전송이 없습니다",
+      "description": "저장소 브라우저에서 시작한 전송이 여기에 표시됩니다."
     },
     "columns": {
-      "type": "Type",
-      "source": "Source",
-      "destination": "Destination",
-      "status": "Status",
-      "files": "Files",
-      "started": "Started",
-      "duration": "Duration",
-      "actions": "Actions"
+      "type": "유형",
+      "source": "원본",
+      "destination": "대상",
+      "status": "상태",
+      "files": "파일",
+      "started": "시작",
+      "duration": "소요 시간",
+      "actions": "작업"
     },
     "status": {
-      "queued": "Queued",
-      "active": "Running",
-      "completed": "Completed",
-      "failed": "Failed",
-      "cancelled": "Cancelled"
+      "queued": "대기 중",
+      "active": "진행 중",
+      "completed": "완료",
+      "failed": "실패",
+      "cancelled": "취소됨"
     },
     "actions": {
-      "watch": "Watch",
-      "details": "Details"
+      "watch": "진행 상황 보기",
+      "details": "세부 정보"
     },
     "detail": {
-      "title": "Transfer {{jobId}}",
-      "metadata": "Request",
-      "error": "Transfer error",
-      "errorsTitle": "File errors",
-      "noErrors": "No file errors were recorded.",
-      "loading": "Loading transfer details…"
+      "title": "전송 {{jobId}}",
+      "metadata": "요청",
+      "error": "전송 오류",
+      "errorsTitle": "파일 오류",
+      "noErrors": "기록된 파일 오류가 없습니다.",
+      "loading": "전송 세부 정보를 불러오는 중\u2026"
     },
     "files": {
       "progress": "{{completed}}/{{total}}",
-      "failed": "{{count}} failed"
+      "failed": "{{count}}개 실패",
+      "skipped_one": "{{count}}개 건너뜀",
+      "skipped_other": "{{count}}개 건너뜀"
+    },
+    "retry": "다시 시도",
+    "type": {
+      "cross-storage": "복사",
+      "huggingface": "Hugging Face 가져오기",
+      "s3-upload": "S3 업로드",
+      "s3-download": "S3 다운로드",
+      "local-upload": "로컬 업로드"
     }
   }
 }

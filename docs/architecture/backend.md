@@ -8,7 +8,7 @@ The S4 backend is a TypeScript-based Fastify application that provides a RESTful
 - **Runtime**: Node.js 22.15+
 - **Language**: TypeScript
 - **S3 Client**: AWS SDK v3
-- **Notifications**: Filesystem watching with webhook dispatch
+- **Notifications**: Native RGW bucket notifications (`@aws-sdk/client-sns` and `client-s3`)
 - **Authentication**: JWT (jsonwebtoken)
 - **Validation**: Fastify JSON Schema
 - **Logging**: Pino (Fastify's built-in logger)
@@ -124,7 +124,7 @@ try {
 **Credential Protection**:
 
 - `sanitizeErrorForLogging()` masks credentials in logs
-- `sanitizeFileName()` prevents header injection
+- `attachmentDisposition()` and `sanitizeFileName()` prevent header injection in download names
 - Rate limiting on authentication and expensive operations
 
 **Authentication**:
@@ -161,9 +161,8 @@ backend/
 │   │   ├── httpStatus.ts     # HTTP status constants
 │   │   ├── transferQueue.ts  # Transfer job management
 │   │   ├── sseTickets.ts     # SSE ticket generation
-│   │   ├── notificationStore.ts # Notification config persistence
-│   │   ├── bucketWatcher.ts    # Filesystem watcher for bucket events
-│   │   ├── webhookDispatcher.ts # Webhook dispatch for notifications
+│   │   ├── rgwNotifications.ts # Bucket notifications through RGW
+│   │   ├── notificationMigration.ts # Import of the former notification file
 │   │   └── ...               # Other utilities
 │   │
 │   ├── types.ts              # TypeScript type definitions
@@ -206,17 +205,19 @@ Routes are organized under `/api/*` and auto-loaded from `src/routes/api/`:
 
 ### Notification Routes (`/api/notifications`)
 
-- `GET /:bucketName` - Get notification configurations for a bucket
-- `PUT /:bucketName` - Set notification configurations (starts filesystem watcher)
-- `DELETE /:bucketName/:notificationId` - Remove a single notification (stops watcher if none remain)
+- `GET /:bucketName` - Get the notification rules of a bucket, with a revision
+- `PUT /:bucketName` - Replace the editable rules of a bucket
+- `DELETE /:bucketName/:notificationId` - Remove a single rule
 - `POST /test-endpoint` - Test an HTTP endpoint by sending a sample S3 event
+
+See [Bucket Notifications](#bucket-notifications).
 
 ### Transfer Routes (`/api/transfer`)
 
 - `POST /` - Create transfer job
 - `GET /progress/:jobId` - SSE endpoint for transfer progress (requires ticket)
-- `POST /cancel/:jobId` - Cancel transfer job
-- `POST /cleanup/:jobId` - Clean up completed transfer
+- `DELETE /:jobId` - Cancel transfer job
+- `POST /:jobId/cleanup` - Delete the files a cancelled job added
 - `POST /check-conflicts` - Check for destination conflicts
 
 ### Settings Routes (`/api/settings`)
@@ -289,10 +290,11 @@ Routes are organized under `/api/*` and auto-loaded from `src/routes/api/`:
 
 - `HTTP_PROXY` - HTTP proxy URL
 - `HTTPS_PROXY` - HTTPS proxy URL
+- `NO_PROXY` - Hosts reached without the proxy (loopback addresses always are)
 
 **CORS**:
 
-- `ALLOWED_ORIGINS` - Comma-separated allowed origins (default: localhost)
+- `ALLOWED_ORIGINS` - Comma-separated allowed origins (default: any origin)
 
 **Local Storage**:
 
@@ -378,7 +380,7 @@ Configuration can be updated via `/api/settings` endpoints:
 - Login: 5 attempts per minute per IP
 - SSE tickets: 20 requests per minute per IP
 - Contains search: 5 requests per minute per IP
-- Local upload: 20 requests per minute per IP
+- Local upload: 1000 requests per minute per IP
 
 **Limitations**:
 
@@ -604,6 +606,34 @@ See [Production Readiness](../deployment/production-readiness.md) for complete d
 - Configure shared JWT secret if scaling beyond single replica
 - Enable HTTPS at ingress/load balancer
 - Review and tighten CORS configuration
+
+## Bucket Notifications
+
+RGW stores the rules and delivers the events. The backend keeps no state of its own and only translates between its API and the S3 and SNS APIs (`utils/rgwNotifications.ts`). `config.ts` builds the SNS client from the same settings as the S3 client, and `isLocalRgwEndpoint` refuses external servers before any request.
+
+```
+UI / REST API ──> backend ──> CreateTopic, GetTopicAttributes ──┐
+                         └──> Get/PutBucketNotificationConfiguration,
+                              DELETE ?notification=<id> ────────┼──> RGW ──> webhook
+aws sns, aws s3api ─────────────────────────────────────────────┘
+```
+
+Behavior of RGW that the module works around. Keep it in mind when changing it:
+
+- **PUT merges** by (rule ID, topic). An edit that keeps its topic is overwritten in place; a change of topic needs a delete first.
+- **`DELETE ?notification=` with an empty ID removes every rule.** The SDK has no command for this extension, so a signed GET is rewritten. It is deliberately not built on `DeleteBucket`.
+- **An empty configuration clears everything.**
+- **A rule holds a copy of its topic's settings**, taken at PUT. `GetTopicAttributes` can differ from what a rule does.
+- **Concurrent writes to a bucket are lost** with a 200 response. Writes are serialized per bucket in one process (another reason for a single replica), and the result is re-read.
+- **The SDK drops metadata and tag filters.** The raw XML is captured, and such rules are read-only and never sent back.
+- **Rule space per bucket is small** (ext4), so topic names and IDs are short, and a save that does not fit is retried after removing the replaced rules.
+- **Endpoints are normalized** (percent-encoded, including `@` after the host, which RGW takes for a password).
+
+Topics named `s4-<hash of certificate setting and URL>` are shared between buckets and never deleted. A save is not atomic: on failure the previous rules are restored, and lost ones are logged. The `revision` covers both the configuration and the topics.
+
+`utils/notificationMigration.ts` imports `notifications.json` of older versions after the server has started (see [upgrading](../operations/migration-notifications.md)).
+
+Unit tests use a fake RGW server (`__tests__/utils/fakeRgw.ts`), because mocking `send()` would skip the middleware. The integration tests run against the real image, see [Testing](../development/testing.md#integration-tests).
 
 ## Further Reading
 

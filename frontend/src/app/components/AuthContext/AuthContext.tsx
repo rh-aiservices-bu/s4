@@ -1,7 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import apiClient, { clearAuthToken, getAuthToken, setAuthToken } from '@app/utils/apiClient';
+import { storageService } from '@app/services/storageService';
 import Emitter from '@app/utils/emitter';
 import { notifySuccess } from '@app/utils/notifications';
+import i18n from 'i18next';
 
 /**
  * Authentication mode types
@@ -25,6 +27,8 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
   authMode: AuthMode;
+  /** False while the server asks for a login and has none configured */
+  loginConfigured: boolean;
   user: AuthUser | null;
   error: string | null;
 
@@ -44,6 +48,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [authMode, setAuthMode] = useState<AuthMode>('none');
+  const [loginConfigured, setLoginConfigured] = useState(true);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -58,9 +63,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       // First, check what auth mode the server is using
       const infoResponse = await apiClient.get('/auth/info');
-      const { authMode: serverAuthMode, authRequired } = infoResponse.data;
+      const { authMode: serverAuthMode, authRequired, loginConfigured: configured } = infoResponse.data;
 
       setAuthMode(serverAuthMode);
+      setLoginConfigured(configured !== false);
+
+      // Such as the page of a proxy in between: who may open what is then not known either
+      if (typeof authRequired !== 'boolean') {
+        throw new Error('The answer to /auth/info is not one of S4');
+      }
 
       // If auth is not required, user is considered authenticated
       if (!authRequired) {
@@ -84,7 +95,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const meResponse = await apiClient.get('/auth/me');
         setIsAuthenticated(true);
         setUser(meResponse.data.user);
-      } catch {
+      } catch (meError) {
+        // Without an answer the token may well be good
+        if ((meError as { response?: { status?: number } }).response?.status !== 401) throw meError;
         // Token is invalid or expired
         clearAuthToken();
         setIsAuthenticated(false);
@@ -129,7 +142,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (err) {
       // Handle login errors
       const axiosError = err as { response?: { status?: number } };
-      setError(axiosError.response?.status === 401 ? 'invalidCredentials' : 'loginFailed');
+      const status = axiosError.response?.status;
+      setError(status === 401 ? 'invalidCredentials' : status === 429 ? 'tooManyAttempts' : 'loginFailed');
 
       return false;
     }
@@ -146,13 +160,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     // Clear the token
     clearAuthToken();
+    // The next user may see other locations
+    storageService.clearLocations();
 
     // Reset state
     setIsAuthenticated(false);
     setUser(null);
     setError(null);
 
-    notifySuccess('Logged Out', 'You have been logged out successfully.');
+    notifySuccess(i18n.t('appFrame.loggedOut'), i18n.t('appFrame.loggedOutMessage'));
   }, []);
 
   // Check auth status on mount
@@ -163,6 +179,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Listen for unauthorized events from apiClient
   useEffect(() => {
     const handleUnauthorized = () => {
+      storageService.clearLocations();
       setIsAuthenticated(false);
       setUser(null);
       setError('sessionExpired');
@@ -179,6 +196,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     isAuthenticated,
     isLoading,
     authMode,
+    loginConfigured,
     user,
     error,
     login,

@@ -172,6 +172,42 @@ export function updateQuota(locationId: string, bytesChange: number, filesChange
   if (quota.currentFileCount < 0) quota.currentFileCount = 0;
 }
 
+// What uploads have added to each location's count: path and size. A file takes one unit
+// of the file quota, so a location never has more entries than that quota allows
+const countedFiles = new Map<string, Map<string, number>>();
+
+/**
+ * Remember a file that an upload has counted with updateQuota, so that deleting it frees
+ * what it took and nothing else. A path that was counted before (the file went away without
+ * S4) is counted once, with its new size, whichever location counted it
+ */
+export function rememberCounted(locationId: string, filePath: string, size: number): void {
+  const files = countedFiles.get(locationId) ?? new Map<string, number>();
+  countedFiles.set(locationId, files);
+  countedFiles.forEach((counted, countedIn) => {
+    const earlier = counted.get(filePath);
+    if (earlier === undefined) return;
+    counted.delete(filePath);
+    updateQuota(countedIn, -earlier, -1);
+  });
+  files.set(filePath, size);
+}
+
+/**
+ * Free the quota of a deleted file or folder: that of the counted files at or under the path,
+ * in whichever location they were counted
+ */
+export function releaseCounted(deletedPath: string): void {
+  countedFiles.forEach((files, locationId) => {
+    files.forEach((size, filePath) => {
+      if (filePath === deletedPath || filePath.startsWith(`${deletedPath}/`)) {
+        files.delete(filePath);
+        updateQuota(locationId, -size, -1);
+      }
+    });
+  });
+}
+
 /**
  * Get current quota status for a storage location
  *

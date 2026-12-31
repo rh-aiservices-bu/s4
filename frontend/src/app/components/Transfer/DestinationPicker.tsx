@@ -14,30 +14,43 @@ import {
   FormSelectOption,
   HelperText,
   HelperTextItem,
-  Modal,
   ModalBody,
   ModalFooter,
   ModalHeader,
   TextInput,
 } from '@patternfly/react-core';
+import { hasFailures } from '@app/utils/locationFailures';
+import { Modal } from '@app/components/Modal/Modal';
 import { FolderIcon, PlusIcon } from '@patternfly/react-icons';
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 import { FileEntry, storageService } from '@app/services/storageService';
+import { LocationsError } from '@app/components/StorageRouteGuard/LocationsError';
 import { notifyError, notifySuccess } from '@app/utils/notifications';
-import { getFolderNameRules, validateS3ObjectName } from '@app/utils/validation';
-import { useStorageLocations } from '@app/hooks';
+import { folderPath, getFolderNameProblem } from '@app/utils/validation';
+import { useOncePerDialog, useStorageLocations } from '@app/hooks';
 
 interface DestinationPickerProps {
   isOpen: boolean;
+  /** A choice has been made and is being dealt with */
+  isBusy?: boolean;
+  /** Another dialog lies on top: Escape is meant for that one */
+  isCovered?: boolean;
   onSelect: (locationId: string, path: string) => void;
   onCancel: () => void;
 }
 
-export const DestinationPicker: React.FC<DestinationPickerProps> = ({ isOpen, onSelect, onCancel }) => {
+export const DestinationPicker: React.FC<DestinationPickerProps> = ({
+  isOpen,
+  isBusy,
+  isCovered,
+  onSelect,
+  onCancel,
+}) => {
   const { t } = useTranslation('transfer');
+  const { t: tBrowser } = useTranslation('storage-browser');
   // Suppress notifications - this modal only appears when user is already browsing storage
-  const { locations } = useStorageLocations({ suppressNotifications: true });
+  const { locations, failures, refreshLocations } = useStorageLocations({ suppressNotifications: true });
   const [selectedLocation, setSelectedLocation] = React.useState<string>('');
   const [currentPath, setCurrentPath] = React.useState<string>('');
   const [directories, setDirectories] = React.useState<FileEntry[]>([]);
@@ -45,7 +58,6 @@ export const DestinationPicker: React.FC<DestinationPickerProps> = ({ isOpen, on
   // Folder creation modal state
   const [isCreateFolderModalOpen, setIsCreateFolderModalOpen] = React.useState(false);
   const [newFolderName, setNewFolderName] = React.useState('');
-  const [newFolderNameRulesVisibility, setNewFolderNameRulesVisibility] = React.useState(false);
 
   // Note: Storage locations are loaded by useStorageLocations hook
 
@@ -59,26 +71,23 @@ export const DestinationPicker: React.FC<DestinationPickerProps> = ({ isOpen, on
         })
         .catch((error: unknown) => {
           console.error('Failed to list directories:', error);
-          const message = error instanceof Error ? error.message : 'Unknown error';
+          const message = error instanceof Error ? error.message : t('errors.unknown');
           notifyError(t('destination.loadError'), message);
         });
     }
   }, [selectedLocation, currentPath, t]);
 
-  // Folder name validation using centralized utility
-  const validateFolderName = (folderName: string, storageType?: 's3' | 'local'): boolean => {
-    return validateS3ObjectName(folderName, storageType);
-  };
-
-  // Real-time validation feedback for folder name - only show rules on validation failure
+  // The folder dialog on top goes with the picker
   React.useEffect(() => {
-    if (newFolderName.length > 0) {
-      const location = locations.find((loc) => loc.id === selectedLocation);
-      setNewFolderNameRulesVisibility(!validateFolderName(newFolderName, location?.type));
-    } else {
-      setNewFolderNameRulesVisibility(false);
+    if (!isOpen) {
+      setIsCreateFolderModalOpen(false);
+      setNewFolderName('');
     }
-  }, [newFolderName, selectedLocation, locations]);
+  }, [isOpen]);
+
+  const newFolderProblem = newFolderName
+    ? getFolderNameProblem(newFolderName, locations.find((loc) => loc.id === selectedLocation)?.type, currentPath)
+    : null;
 
   const handleNavigateInto = (dir: FileEntry) => {
     setCurrentPath(dir.path);
@@ -93,35 +102,47 @@ export const DestinationPicker: React.FC<DestinationPickerProps> = ({ isOpen, on
     setIsCreateFolderModalOpen(true);
   };
 
+  const folderRequest = useOncePerDialog(isCreateFolderModalOpen);
+  // Where the picker is now: an answer about another place is not for its list
+  const shownPlace = React.useRef('');
+  shownPlace.current = `${selectedLocation}\n${currentPath}`;
+
   // Handle folder creation confirmation
   const handleCreateFolderConfirm = async () => {
-    const location = locations.find((loc) => loc.id === selectedLocation);
-    if (!validateFolderName(newFolderName, location?.type)) {
+    if (!newFolderName || newFolderProblem) {
       return;
     }
 
-    const newPath = currentPath ? `${currentPath}/${newFolderName}` : newFolderName;
+    await folderRequest.run(async (isSameDialog) => {
+      const place = shownPlace.current;
+      try {
+        await storageService.createDirectory(selectedLocation, folderPath(currentPath, newFolderName));
 
-    try {
-      await storageService.createDirectory(selectedLocation, newPath);
+        // Refresh directory list
+        const { files } = await storageService.listFiles(selectedLocation, currentPath);
+        if (place === shownPlace.current) setDirectories(files.filter((f) => f.type === 'directory'));
 
-      // Refresh directory list
-      const { files } = await storageService.listFiles(selectedLocation, currentPath);
-      setDirectories(files.filter((f) => f.type === 'directory'));
+        notifySuccess(
+          t('destination.notifications.folderCreated.title'),
+          t('destination.notifications.folderCreated.message', { name: newFolderName }),
+        );
 
-      notifySuccess(
-        t('destination.notifications.folderCreated.title'),
-        t('destination.notifications.folderCreated.message', { name: newFolderName }),
-      );
-
-      // Close modal and reset state
-      setNewFolderName('');
-      setIsCreateFolderModalOpen(false);
-    } catch (error: unknown) {
-      console.error('Failed to create folder:', error);
-      const message = error instanceof Error ? error.message : 'Unknown error';
-      notifyError(t('destination.notifications.folderCreateError'), message);
-    }
+        // Close modal and reset state
+        if (isSameDialog()) {
+          setNewFolderName('');
+          setIsCreateFolderModalOpen(false);
+        }
+      } catch (error: unknown) {
+        console.error('Failed to create folder:', error);
+        const data = (error as { response?: { data?: { error?: string; message?: string } } }).response?.data;
+        const answer =
+          data?.error === 'FolderExists'
+            ? tBrowser('createFolder.exists', { folderName: newFolderName })
+            : data?.message;
+        const message = answer || (error instanceof Error ? error.message : t('errors.unknown'));
+        notifyError(t('destination.notifications.folderCreateError'), message);
+      }
+    });
   };
 
   // Cancel folder creation
@@ -136,11 +157,16 @@ export const DestinationPicker: React.FC<DestinationPickerProps> = ({ isOpen, on
         className="standard-modal"
         isOpen={isOpen}
         onClose={onCancel}
+        // This dialog hears Escape before those opened after it, which are still there then
+        onEscapePress={() => {
+          if (!isCovered && !isCreateFolderModalOpen) onCancel();
+        }}
         aria-labelledby="destination-picker-modal-title"
       >
         <ModalHeader labelId="destination-picker-modal-title" title={t('destination.title')} />
         <ModalBody>
           <Form>
+            {hasFailures(failures) && <LocationsError failures={failures} onRetry={() => void refreshLocations()} />}
             <FormGroup label={t('destination.location')} isRequired>
               <FormSelect
                 id="destination-location-select"
@@ -165,7 +191,7 @@ export const DestinationPicker: React.FC<DestinationPickerProps> = ({ isOpen, on
 
             {selectedLocation && (
               <>
-                <Breadcrumb>
+                <Breadcrumb aria-label={tBrowser('aria.breadcrumb')}>
                   <BreadcrumbItem>
                     <Button
                       variant="link"
@@ -228,7 +254,9 @@ export const DestinationPicker: React.FC<DestinationPickerProps> = ({ isOpen, on
             key="select"
             variant="primary"
             onClick={() => onSelect(selectedLocation, currentPath)}
-            isDisabled={!selectedLocation}
+            isDisabled={!selectedLocation || isBusy}
+            isLoading={isBusy}
+            spinnerAriaValueText={t('translation:common.actions.loading')}
           >
             {t('destination.selectDestination')}
           </Button>
@@ -251,7 +279,7 @@ export const DestinationPicker: React.FC<DestinationPickerProps> = ({ isOpen, on
           <Form
             onSubmit={(event) => {
               event.preventDefault();
-              if (newFolderName.length > 0 && !newFolderNameRulesVisibility) {
+              if (newFolderName.length > 0 && !newFolderProblem) {
                 handleCreateFolderConfirm();
               }
             }}
@@ -262,39 +290,25 @@ export const DestinationPicker: React.FC<DestinationPickerProps> = ({ isOpen, on
                 type="text"
                 id="folder-name"
                 name="folder-name"
-                aria-describedby="folder-name-helper"
+                aria-describedby={newFolderProblem ? 'folder-name-helper' : undefined}
                 placeholder={t('destination.newFolder.placeholder')}
                 value={newFolderName}
                 onChange={(_event, newFolderName) => setNewFolderName(newFolderName)}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') {
                     event.preventDefault();
-                    if (newFolderName.length > 0 && !newFolderNameRulesVisibility) {
+                    if (newFolderName.length > 0 && !newFolderProblem) {
                       handleCreateFolderConfirm();
                     }
                   }
                 }}
-                validated={newFolderNameRulesVisibility ? 'error' : 'default'}
+                validated={newFolderProblem ? 'error' : 'default'}
               />
-              {newFolderNameRulesVisibility && (
+              {newFolderProblem && (
                 <FormHelperText>
                   <HelperText id="folder-name-helper">
-                    <HelperTextItem
-                      variant={
-                        newFolderName.length > 0 &&
-                        !validateFolderName(newFolderName, locations.find((loc) => loc.id === selectedLocation)?.type)
-                          ? 'error'
-                          : 'indeterminate'
-                      }
-                    >
-                      {t('destination.newFolder.rulesTitle')}
-                      <ul>
-                        {getFolderNameRules(locations.find((loc) => loc.id === selectedLocation)?.type).map(
-                          (rule, index) => (
-                            <li key={index}>{rule}</li>
-                          ),
-                        )}
-                      </ul>
+                    <HelperTextItem variant="error">
+                      {tBrowser(`createFolder.problems.${newFolderProblem}`)}
                     </HelperTextItem>
                   </HelperText>
                 </FormHelperText>
@@ -307,7 +321,9 @@ export const DestinationPicker: React.FC<DestinationPickerProps> = ({ isOpen, on
             key="create"
             variant="primary"
             onClick={handleCreateFolderConfirm}
-            isDisabled={newFolderName.length < 1 || newFolderNameRulesVisibility}
+            isDisabled={newFolderName.length < 1 || !!newFolderProblem || folderRequest.isRunning}
+            isLoading={folderRequest.isRunning}
+            spinnerAriaValueText={t('translation:common.actions.loading')}
           >
             {t('destination.create')}
           </Button>

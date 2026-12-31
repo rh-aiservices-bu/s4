@@ -1,5 +1,4 @@
 import React, { FormEvent, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { LoginForm, LoginPage } from '@patternfly/react-core';
 import { useAuth } from '@app/components/AuthContext/AuthContext';
@@ -14,8 +13,8 @@ import logo from '@app/assets/bgimages/s4-icon.svg';
  */
 const Login: React.FC = () => {
   const { t } = useTranslation('login');
-  const navigate = useNavigate();
-  const { login, error: authError } = useAuth();
+  const { login, error: authError, loginConfigured } = useAuth();
+  const problem = loginConfigured ? authError : 'notConfigured';
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -49,7 +48,7 @@ const Login: React.FC = () => {
       isValid = false;
     }
 
-    if (!isValid) {
+    if (!isValid || !loginConfigured) {
       return;
     }
 
@@ -60,17 +59,15 @@ const Login: React.FC = () => {
     setIsLoading(false);
 
     if (success) {
-      // Navigation will happen automatically via AuthGate re-render
+      // AuthGate shows the app at the address that was asked for
       // after isAuthenticated becomes true
-      // Navigate to browse page
-      navigate('/browse');
     }
   };
 
   const loginForm = (
     <LoginForm
-      showHelperText={!!authError}
-      helperText={authError ? t(`errors.${authError}`) : undefined}
+      showHelperText={!!problem}
+      helperText={problem ? t(`errors.${problem}`) : undefined}
       helperTextIcon={undefined}
       usernameLabel={t('form.username')}
       usernameValue={username}
@@ -85,7 +82,7 @@ const Login: React.FC = () => {
       isValidPassword={passwordValidated !== 'error'}
       onLoginButtonClick={handleSubmit}
       loginButtonLabel={isLoading ? t('form.loggingIn') : t('form.logIn')}
-      isLoginButtonDisabled={isLoading}
+      isLoginButtonDisabled={isLoading || !loginConfigured}
     />
   );
 

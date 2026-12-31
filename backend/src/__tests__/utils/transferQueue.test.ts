@@ -261,6 +261,17 @@ describe('TransferQueue', () => {
     });
   });
 
+  describe('skipped files', () => {
+    it('are counted in the progress, which the history keeps', async () => {
+      const files = ['a', 'b'].map((name) => ({ sourcePath: name, destinationPath: name, size: 1 }));
+      const jobId = queue.queueJob('cross-storage', files, async (file) => {
+        if (file.sourcePath === 'a') file.skipped = true;
+      });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(queue.getJob(jobId)!.progress).toMatchObject({ completedFiles: 2, skippedFiles: 1 });
+    });
+  });
+
   describe('Job Cancellation', () => {
     it('should cancel active job and update status', async () => {
       const files = [
@@ -319,6 +330,36 @@ describe('TransferQueue', () => {
       expect(completedFile?.status).toBe('completed');
       expect(cancelledFile?.status).toBe('error');
       expect(cancelledFile?.error).toBe('Cancelled by user');
+      // Not copied, but nothing went wrong with it
+      expect(job?.progress.failedFiles).toBe(0);
+      await new Promise((resolve) => setTimeout(resolve, 2100));
+      expect(job?.progress.failedFiles).toBe(0);
+    });
+
+    it.each([
+      ['completed', () => Promise.resolve()],
+      ['failed', () => Promise.reject(new Error('refused'))],
+    ])('should leave a %s job as it is', async (status, executor) => {
+      const jobId = queue.queueJob('s3-download', [{ sourcePath: 'a', destinationPath: 'b', size: 1 }], executor);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      const before = JSON.stringify(queue.getJob(jobId));
+      const updated = jest.fn();
+      queue.on('job-updated', updated);
+
+      expect(queue.cancelJob(jobId)).toBe(false);
+      expect(queue.getJob(jobId)?.status).toBe(status);
+      expect(JSON.stringify(queue.getJob(jobId))).toBe(before);
+      expect(updated).not.toHaveBeenCalled();
+    });
+
+    it('should cancel a job only once', () => {
+      const jobId = queue.queueJob(
+        's3-download',
+        [{ sourcePath: 'a', destinationPath: 'b', size: 1 }],
+        () => new Promise(() => undefined),
+      );
+      expect(queue.cancelJob(jobId)).toBe(true);
+      expect(queue.cancelJob(jobId)).toBe(false);
     });
 
     it('should return false when cancelling non-existent job', () => {

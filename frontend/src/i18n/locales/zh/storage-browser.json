@@ -28,7 +28,7 @@
   },
   "search": {
     "placeholder": "搜索文件和文件夹",
-    "filterPlaceholder": "筛选文件（至少3个字符进行服务端搜索）…",
+    "filterPlaceholder": "筛选文件（至少3个字符进行服务端搜索）\u2026",
     "mode": {
       "contains": "包含",
       "startsWith": "开头为"
@@ -39,9 +39,20 @@
     "clear": "清除搜索",
     "deepSearchActive": "深度搜索进行中... 已扫描 {{count}} 个额外页面...",
     "cancel": "取消",
-    "partialResults": "显示部分结果。",
-    "moreResultsAvailable": "可能还有更多结果。",
-    "clientFiltering": "客户端筛选已启用。结果可能不完整。如果未找到匹配项，将自动触发深度搜索。"
+    "outdated": {
+      "manualMessage": "由于搜索限制，无法重新加载。{{seconds}} 秒后可重新加载，但只显示第一页。",
+      "reload": "重新加载",
+      "title": "此列表可能不是最新的",
+      "message": "由于搜索次数限制，无法重新加载。{{seconds}} 秒后将自动重新加载。"
+    },
+    "moreToSearch": "尚未搜索完所有文件，可能还有更多结果。",
+    "loadedOnly": "仅搜索目前已加载的文件。选择\"加载更多\"可继续搜索。",
+    "limit": {
+      "title": "已达到搜索次数上限",
+      "nextPage": "显示目前找到的文件。请在 {{seconds}} 秒后再次尝试\"加载更多\"。",
+      "firstPage": "搜索尚未执行：仅显示已加载文件中的匹配项。请在 {{seconds}} 秒后重试。",
+      "retry": "重新搜索"
+    }
   },
   "actions": {
     "upload": "上传",
@@ -66,8 +77,8 @@
   "fileDetails": {
     "title": "文件详情：{{fileName}}",
     "tabs": {
-      "metadata": "Metadata",
-      "tags": "Tags"
+      "metadata": "元数据",
+      "tags": "标签"
     },
     "metadata": {
       "key": "Key",
@@ -75,7 +86,7 @@
       "lastModified": "最后修改时间",
       "contentType": "内容类型",
       "etag": "ETag",
-      "storageClass": "Storage Class",
+      "storageClass": "存储类别",
       "customMetadata": "自定义 Metadata"
     },
     "tags": {
@@ -87,7 +98,8 @@
       "saveTags": "保存 Tags",
       "saving": "保存中...",
       "saved": "Tags 已保存",
-      "savedMessage": "Object tags 已成功更新。"
+      "savedMessage": "Object tags 已成功更新。",
+      "duplicateKey": "已存在使用此键的标签"
     },
     "notAvailable": "Object metadata 和 tags 仅适用于 S3 存储位置。"
   },
@@ -96,10 +108,10 @@
       "title": "上传文件",
       "dragDropText": "拖放文件或上传一个文件",
       "browseFiles": "浏览",
+      "clear": "清除",
       "uploading": "上传中...",
       "progress": {
-        "toBackend": "上传到服务器进度",
-        "toS3": "上传到存储进度"
+        "toBackend": "上传到服务器进度"
       }
     },
     "multiple": {
@@ -107,13 +119,29 @@
       "dragDropText": "将文件拖放到此处或点击浏览",
       "filesSelected": "已选择 {{count}} 个文件",
       "startUpload": "开始上传",
-      "statusText": "已上传 {{uploaded}}/{{total}} 个文件"
+      "statusText": "已上传 {{uploaded}}/{{total}} 个文件",
+      "browseButton": "浏览"
     },
     "success": "文件已上传",
     "successMessage": "文件 \"{{fileName}}\" 已成功上传。",
     "failed": "文件上传失败",
-    "abortError": "中止上传时出错",
-    "abortErrorMessage": "无法中止上传过程。"
+    "cancelledLate": {
+      "title": "取消上传过晚",
+      "message": "“{{fileName}}”已发送完毕，可能已经保存。请检查文件列表。"
+    },
+    "waiting": "等待中",
+    "stopped": {
+      "title": "上传已停止",
+      "message": "您离开了文件夹或页面。已停止的未完成上传数：{{count}}。已发送完毕的文件仍可能已被存储。"
+    },
+    "status": {
+      "queued": "排队中",
+      "transferring": "传输中",
+      "uploading": "上传中",
+      "completed": "已完成",
+      "failed": "失败"
+    },
+    "unreachable": "无法连接到服务器。请检查连接后重试。"
   },
   "createFolder": {
     "title": "创建新文件夹",
@@ -123,11 +151,14 @@
     "success": "文件夹已创建",
     "successMessage": "文件夹 \"{{folderName}}\" 已成功创建。",
     "failed": "文件夹创建失败",
-    "rules": {
-      "header": "文件夹名称要求：",
-      "unique": "必须唯一",
-      "s3Chars": "只能包含字母（a-z、A-Z）、数字（0-9）和以下特殊字符：! . - _ * ' ( )。不允许使用空格",
-      "localChars": "只能包含字母（a-z、A-Z）、数字（0-9）、点（.）、下划线（_）和连字符（-）。不允许使用空格和特殊字符"
+    "exists": "“{{folderName}}”已存在。",
+    "problems": {
+      "encoded": "本地存储不接受解码后以“/”开头或用“..”离开文件夹的名称。",
+      "relative": "\".\" 和 \"..\" 不能用作文件夹名称。",
+      "emptyPart": "文件夹名称不能为空：请删除多余的 \"/\"。",
+      "unsupported": "名称中包含无法存储的字符。",
+      "backslash": "本地存储不允许在名称中使用 \"\\\"。",
+      "tooLong": "名称过长。"
     }
   },
   "delete": {
@@ -150,6 +181,13 @@
       "success": "文件夹已删除",
       "successMessage": "文件夹 \"{{folderName}}\" 及其所有内容已成功删除。",
       "failed": "文件夹删除失败"
+    },
+    "link": {
+      "title": "删除链接?",
+      "message": "只删除链接。它指向的内容会保留。此操作无法撤消。",
+      "confirm": "删除链接",
+      "success": "链接已删除",
+      "successMessage": "链接 \"{{folderName}}\" 已删除。"
     },
     "selected": {
       "title": "删除所选项目？",
@@ -178,27 +216,36 @@
       "helperText": "输入 HuggingFace 模型仓库 ID。模型将导入到当前位置。",
       "importButton": "导入",
       "cancelImport": "取消导入",
-      "includePatterns": "Include patterns (optional)",
-      "excludePatterns": "Exclude patterns (optional)",
-      "patternsPlaceholder": "e.g., *.safetensors, *.json",
-      "patternsHelper": "Comma-separated glob patterns matched against each file's repository path. '*.safetensors' matches root files only; '**/*.safetensors' matches files at any depth. Exclude patterns win over include patterns."
+      "includePatterns": "包含模式（可选）",
+      "excludePatterns": "排除模式（可选）",
+      "patternsPlaceholder": "例如：*.safetensors, *.json",
+      "patternsHelper": "以逗号分隔的 glob 模式，与每个文件在仓库中的路径匹配。'*.safetensors' 仅匹配根目录文件；'**/*.safetensors' 匹配任意深度的文件。排除模式优先于包含模式。"
     },
     "cleanup": {
       "title": "导入已取消 – 是否清理文件？",
-      "message": "导入已取消。以下文件已下载：",
+      "message_one": "导入已取消。本次导入新增了 {{count}} 个文件：",
+      "message_other": "导入已取消。本次导入新增了 {{count}} 个文件：",
+      "nothingToDelete": "导入已取消。本次导入没有新增任何文件，因此没有可删除的内容。",
+      "replaced_one": "{{count}} 个原有文件已被下载的文件替换。由于旧内容无法恢复，这些文件将予以保留。",
+      "replaced_other": "{{count}} 个原有文件已被下载的文件替换。由于旧内容无法恢复，这些文件将予以保留。",
       "keepOrDelete": "是否保留这些文件还是删除它们？",
-      "deleteAll": "删除所有已下载的文件",
+      "stillStopping": "传输仍在停止中，因此可能还会有文件到达。删除前请再次检查。",
+      "checkAgain": "再次检查",
+      "deleteAll": "删除新增的文件",
       "keepFiles": "保留文件"
     }
   },
   "selection": {
     "count": "已选择 {{count}} 个项目",
-    "filesAndFolders": "已选择 {{files}} 个文件和 {{folders}} 个文件夹",
+    "filesAndFolders": "已选择 {{files}}、{{folders}}",
+    "filesFoldersAndLinks": "已选择 {{files}}、{{folders}}、{{links}}",
     "files_one": "{{count}} 个文件",
     "files_other": "{{count}} 个文件",
     "folders_one": "{{count}} 个文件夹",
     "folders_other": "{{count}} 个文件夹",
-    "selected": "已选择"
+    "selected": "已选择",
+    "links_one": "{{count}} 个指向文件夹的链接",
+    "links_other": "{{count}} 个指向文件夹的链接"
   },
   "alerts": {
     "locationUnavailable": {
@@ -219,10 +266,16 @@
     "errorObjectMessage": "无法获取 object 内容。"
   },
   "emptyState": {
+    "loadFailed": "无法加载此列表",
+    "loadFailedDescription": "文件可能仍然存在。请查看通知后重试。",
+    "retry": "重试",
     "folderEmpty": "此文件夹为空",
     "folderEmptyDescription": "上传文件或创建文件夹以开始使用。",
     "noSearchResults": "没有匹配搜索的文件",
-    "noSearchResultsDescription": "未找到与\u201c{{searchText}}\u201d匹配的文件或文件夹。"
+    "noSearchResultsDescription": "未找到与“{{searchText}}”匹配的文件或文件夹。",
+    "noResultsSoFar": "暂无匹配项",
+    "folderMissing": "找不到文件夹",
+    "folderMissingDescription": "此地址没有文件夹。在此上传文件即可创建。"
   },
   "tooltips": {
     "viewFile": "查看此文件。",
@@ -234,13 +287,35 @@
   "pagination": {
     "loadMore": "加载更多",
     "loading": "加载中\u2026",
-    "moreAvailable": "还有更多",
-    "lastPage": "最后一页"
+    "moreAvailable": "还有更多"
   },
   "notes": {
     "fileViewerLimit": "文件查看器仅对小于 1MB 的文件和受支持的类型启用。",
-    "lastItemDeletesFolder": "删除文件夹中的最后一个项目将删除该文件夹。",
+    "lastItemDeletesFolder": "在 S3 上，使用“创建文件夹”创建的文件夹在删除其最后一个文件后仍会保留。其他文件夹会随之消失。",
     "largeDownloadWarning": "大文件的下载可能会失败。"
+  },
+  "aria": {
+    "link": "链接",
+    "breadcrumb": "面包屑导航",
+    "selectFile": "选择文件 {{name}}",
+    "selectFolder": "选择文件夹 {{name}}",
+    "selectAllRows": "选择所有行",
+    "folder": "文件夹",
+    "deleteFolder": "删除文件夹 {{name}}",
+    "viewFile": "查看文件 {{name}}",
+    "downloadFile": "下载文件 {{name}}",
+    "viewDetails": "查看 {{name}} 的详细信息",
+    "deleteFile": "删除文件 {{name}}",
+    "loadingLocations": "正在加载存储位置",
+    "searchMode": "搜索模式",
+    "filesPerPage": "每页文件数",
+    "loadingFiles": "正在加载文件",
+    "select": "选择",
+    "actions": "操作",
+    "filesList": "文件列表",
+    "typeToConfirm": "输入名称以确认删除",
+    "currentUploads": "当前上传",
+    "removeFromList": "从列表中移除"
   },
   "accessibility": {
     "loadingFilePreview": "正在加载文件预览",
@@ -315,20 +390,24 @@
       "cancelledMessage": "模型 \"{{modelName}}\" 的导入已被取消。",
       "started": "模型导入已开始",
       "startedMessage": "模型 \"{{modelName}}\" 的导入已成功开始。",
-      "startedMessageFiltered": "Model \"{{modelName}}\" import started: {{selectedFiles}} of {{totalFiles}} files selected.",
+      "startedMessageFiltered": "模型“{{modelName}}”已开始导入：已选择 {{totalFiles}} 个文件中的 {{selectedFiles}} 个。",
       "startFailed": "无法启动模型导入。",
       "cancelFailed": "取消失败",
       "cancelFailedMessage": "无法取消导入。",
-      "noLocations": "无法导入模型 - 没有可用的存储目标。"
+      "noLocations": "无法导入模型 - 没有可用的存储目标。",
+      "notCancelled": "未取消任何内容",
+      "notCancelledMessage": "导入已经结束。"
     },
     "connectionError": {
       "title": "连接错误",
-      "message": "无法建立导入进度连接",
       "lost": "与导入进度流的连接已断开。请检查传输队列了解状态。"
     },
     "filesDeleted": {
       "title": "文件已删除",
-      "message": "所有已下载的文件已被删除。"
+      "message_one": "已删除 {{count}} 个文件。",
+      "message_other": "已删除 {{count}} 个文件。",
+      "kept_one": "保留了 {{count}} 个文件，因为它们替换了原有文件或之后已被更改。",
+      "kept_other": "保留了 {{count}} 个文件，因为它们替换了原有文件或之后已被更改。"
     },
     "cleanupFailed": {
       "title": "清理失败",

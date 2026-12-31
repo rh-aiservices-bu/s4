@@ -73,6 +73,17 @@
     "save": "Enregistrer les paramètres du proxy",
     "test": "Tester la connexion",
     "testSuccess": "Test de connexion au proxy réussi !",
-    "saved": "Paramètres du proxy enregistrés avec succès !"
-  }
+    "saved": "Paramètres du proxy enregistrés avec succès !",
+    "maskedHelper": "Le mot de passe enregistré est masqué. Laissez ***REDACTED*** pour le conserver. Si vous modifiez le schéma, le nom d’utilisateur, l’hôte ou le port, saisissez à nouveau le mot de passe.",
+    "hiddenHelper": "La valeur enregistrée est masquée. Laissez-la telle quelle pour la conserver, ou remplacez la valeur entière."
+  },
+  "secret": {
+    "savedPlaceholder": "Enregistré",
+    "savedHelper": "La valeur enregistrée n’est pas affichée. Laissez le champ vide pour la conserver.",
+    "replaceHelper": "La valeur enregistrée sera remplacée lors de l’enregistrement.",
+    "removeHelper": "La valeur enregistrée sera supprimée lors de l’enregistrement.",
+    "remove": "Supprimer le token enregistré",
+    "keep": "Conserver le token enregistré"
+  },
+  "loadFailed": "Impossible de charger les paramètres"
 }

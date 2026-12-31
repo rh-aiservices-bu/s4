@@ -3,6 +3,7 @@ import {
   S3Client,
   ListObjectsV2Command,
   GetObjectCommand,
+  HeadBucketCommand,
   DeleteObjectCommand,
   DeleteObjectsCommand,
   S3ServiceException,
@@ -20,9 +21,11 @@ import { checkRateLimit, getRateLimitResetTime } from '../../../../utils/rateLim
 // Mock config
 jest.mock('../../../../utils/config', () => ({
   getS3Config: jest.fn(),
+  getMaxFileSizeBytes: jest.fn().mockReturnValue(10 * 1024 * 1024),
   getHFConfig: jest.fn(),
   getMaxConcurrentTransfers: jest.fn().mockReturnValue(2), // Default value for transferQueue initialization
   getProxyConfig: jest.fn().mockReturnValue({ httpProxy: undefined, httpsProxy: undefined }),
+  isLocalRgwEndpoint: (url: string) => url === 'http://localhost:7480',
 }));
 
 // Mock logAccess
@@ -56,13 +59,11 @@ const mockUploadDone = jest.fn();
 const mockUploadOn = jest.fn();
 const mockRemoveAllListeners = jest.fn();
 jest.mock('@aws-sdk/lib-storage', () => ({
-  Upload: jest.fn().mockImplementation(
-    (): Partial<AwsUpload> => ({
-      done: mockUploadDone,
-      on: mockUploadOn,
-      removeAllListeners: mockRemoveAllListeners,
-    }),
-  ),
+  Upload: jest.fn().mockImplementation((): Partial<AwsUpload> => ({
+    done: mockUploadDone,
+    on: mockUploadOn,
+    removeAllListeners: mockRemoveAllListeners,
+  })),
 }));
 // Note: Upload is mocked above, no need to import it here
 
@@ -411,9 +412,27 @@ describe('Object Routes', () => {
       });
 
       expect(response.statusCode).toBe(200);
-      expect(response.headers['content-disposition']).toBe(`attachment; filename="${key}"`);
+      expect(response.headers['content-disposition']).toBe(`attachment; filename="${key}"; filename*=UTF-8''${key}`);
       expect(response.headers['content-type']).toBe('application/octet-stream');
       expect(response.payload).toBe('zip content');
+    });
+
+    it('should download an object whose name is outside Latin-1', async () => {
+      const key = 'folder/\u6587\u4ef6.bin';
+      s3Mock.on(GetObjectCommand, { Bucket: 'test-bucket', Key: key }).resolves({
+        Body: Readable.from(['content']) as any,
+      });
+
+      const response = await fastify.inject({
+        method: 'GET',
+        url: `/download/test-bucket/${Buffer.from(key).toString('base64')}`,
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.headers['content-disposition']).toBe(
+        `attachment; filename="__.bin"; filename*=UTF-8''%E6%96%87%E4%BB%B6.bin`,
+      );
+      expect(response.payload).toBe('content');
     });
 
     it('should handle S3ServiceException when downloading an object', async () => {
@@ -460,10 +479,6 @@ describe('Object Routes', () => {
       const key = 'fileToDelete.txt';
       const encodedKey = Buffer.from(key).toString('base64');
 
-      // Mock ListObjectsV2Command to return empty - triggers single object delete path
-      s3Mock.on(ListObjectsV2Command, { Bucket: 'test-bucket', Prefix: key }).resolves({
-        Contents: [], // Empty contents triggers DeleteObjectCommand
-      });
       s3Mock.on(DeleteObjectCommand, { Bucket: 'test-bucket', Key: key }).resolves({});
 
       const response = await fastify.inject({
@@ -473,7 +488,8 @@ describe('Object Routes', () => {
 
       expect(response.statusCode).toBe(200);
       const payload = JSON.parse(response.payload);
-      expect(payload.message).toBe('Object deleted successfully');
+      expect(payload).toEqual({ message: 'Object deleted successfully', count: 1 });
+      expect(s3Mock.commandCalls(ListObjectsV2Command)).toHaveLength(0);
     });
 
     it('should delete objects under a prefix successfully', async () => {
@@ -504,7 +520,7 @@ describe('Object Routes', () => {
     });
 
     it('should handle S3ServiceException when deleting', async () => {
-      const key = 'cantDelete.txt';
+      const key = 'cantDelete/';
       const encodedKey = Buffer.from(key).toString('base64');
       const s3Error = new S3ServiceException({
         name: 'AccessDenied',
@@ -529,10 +545,6 @@ describe('Object Routes', () => {
       const key = 'fileToDeleteSingleError.txt';
       const encodedKey = Buffer.from(key).toString('base64');
 
-      // Mock ListObjectsV2Command to return no Contents, so DeleteObjectCommand is called
-      s3Mock.on(ListObjectsV2Command, { Bucket: 'test-bucket', Prefix: key }).resolves({
-        Contents: [],
-      });
       const s3DeleteError = new S3ServiceException({
         name: 'InternalError',
         $fault: 'server',
@@ -588,7 +600,7 @@ describe('Object Routes', () => {
     });
 
     it('should handle other errors when deleting', async () => {
-      const key = 'otherErrorDelete.txt';
+      const key = 'otherErrorDelete/';
       const encodedKey = Buffer.from(key).toString('base64');
       s3Mock
         .on(ListObjectsV2Command, { Bucket: 'test-bucket', Prefix: key })
@@ -678,6 +690,41 @@ describe('Object Routes', () => {
       const resPayload = JSON.parse(response.payload);
       expect(resPayload.error).toBe('AccessDenied');
       expect(resPayload.message).toBe('Upload access denied.');
+    });
+
+    const builtIn = 'http://localhost:7480';
+
+    it.each([
+      ['says that a name too long for the storage is the reason', builtIn, 'я'.repeat(60), 400, 'KeyTooLong'],
+      ['says so also at the length where only an upload in parts fails', builtIn, 'm'.repeat(212), 400, 'KeyTooLong'],
+      ['passes on the failure for any other name', builtIn, 'short.txt', 500, 'UnknownError'],
+      ['passes on the failure of an external S3', 'https://s3.example.com', 'я'.repeat(60), 500, 'UnknownError'],
+    ])('%s', async (_label, endpoint, name, status, code) => {
+      (getS3Config as jest.Mock).mockReturnValue({ s3Client: new S3Client({ region: 'us-east-1' }), endpoint });
+      mockUploadDone.mockRejectedValueOnce(
+        new S3ServiceException({
+          name: 'UnknownError',
+          message: 'UnknownError',
+          $fault: 'server',
+          $metadata: { httpStatusCode: 500 },
+        }),
+      );
+      const boundary = 'boundary';
+
+      // A name in a URL can be as long as in the app
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const app: FastifyInstance = require('fastify')({ routerOptions: { maxParamLength: 2000 } });
+      await app.register(multipart);
+      await app.register(objectsRoutes);
+      const response = await app.inject({
+        method: 'POST',
+        // eslint-disable-next-line no-restricted-syntax -- the API takes keys in this form
+        url: `/upload/test-bucket/${Buffer.from(name).toString('base64url')}`,
+        payload: `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="f"\r\n\r\nx\r\n--${boundary}--\r\n`,
+        headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
+      });
+
+      expect([response.statusCode, response.json().error]).toEqual([status, code]);
     });
 
     // Note: More detailed tests for huggingface model import logic
@@ -776,6 +823,27 @@ describe('Object Routes', () => {
       expect(JSON.parse(invalidPattern.payload).message).toMatch(/^include/);
 
       expect(transferQueue.queueJob).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['hf_saved', 200],
+      ['', 400],
+    ])('takes the placeholder for the saved token "%s" (%i)', async (saved, status) => {
+      (getHFConfig as jest.Mock).mockReturnValueOnce(saved);
+      const response = await fastify.inject({
+        method: 'POST',
+        url: '/huggingface-import',
+        payload: { modelId: 'org/model', bucketName: 'models', hfToken: '***REDACTED***' },
+      });
+
+      expect(response.statusCode).toBe(status);
+      expect(JSON.stringify((axios.get as jest.Mock).mock.calls)).not.toContain('REDACTED');
+      if (status === 200) {
+        expect((axios.get as jest.Mock).mock.calls[0][1].headers).toEqual({ Authorization: `Bearer ${saved}` });
+      } else {
+        expect(response.json().error).toBe('InvalidHfToken');
+        expect(axios.get).not.toHaveBeenCalled();
+      }
     });
 
     it('without filters queues every sibling file', async () => {
@@ -927,6 +995,107 @@ describe('Object Routes', () => {
       const metadata = (transferQueue.queueJob as jest.Mock).mock.calls[0][3];
       expect(metadata.exclude).toBeUndefined();
       expect(metadata.userId).toBeUndefined();
+    });
+
+    describe('when Hugging Face does not let the import start', () => {
+      const start = () =>
+        fastify.inject({
+          method: 'POST',
+          url: '/huggingface-import',
+          payload: { destinationType: 's3', modelId: 'org/model', bucketName: 'b', hfToken: 'hf_stand_in' },
+        });
+      const refused = Object.assign(new Error('refused'), { response: { status: 401, data: {} } });
+
+      afterEach(() => jest.restoreAllMocks());
+
+      // A 401 would say that the session with S4 has ended: the web UI logs out
+      it('answers 403 when the token is not accepted', async () => {
+        (axios.get as jest.Mock)
+          .mockResolvedValueOnce({ data: { gated: 'auto', siblings: [{ rfilename: 'f' }] } })
+          .mockRejectedValueOnce(refused);
+        const response = await start();
+        expect(response.statusCode).toBe(403);
+        expect(response.json().error).toBe('HuggingFaceAccessDenied');
+
+        (axios.get as jest.Mock).mockResolvedValueOnce({ data: { gated: 'auto', siblings: [{ rfilename: 'f' }] } });
+        (getHFConfig as jest.Mock).mockReturnValueOnce('');
+        const withoutToken = await fastify.inject({
+          method: 'POST',
+          url: '/huggingface-import',
+          payload: { destinationType: 's3', modelId: 'org/model', bucketName: 'b' },
+        });
+        expect(withoutToken.statusCode).toBe(403);
+      });
+
+      // Also what a private model gets, with or without a token
+      it.each([401, 403])('answers 403 when the question about the model gets %d', async (status) => {
+        (axios.get as jest.Mock).mockRejectedValue(
+          Object.assign(new Error('refused'), {
+            response: { status, data: { error: 'Invalid username or password.' } },
+          }),
+        );
+        const response = await start();
+        expect(response.statusCode).toBe(403);
+        expect(response.json().error).toBe('HuggingFaceAccessDenied');
+      });
+
+      it('does not take the 403 page of something in between for a refusal of the model', async () => {
+        (axios.get as jest.Mock).mockRejectedValue(
+          Object.assign(new Error('refused'), { response: { status: 403, data: '<html>Blocked</html>' } }),
+        );
+        expect((await start()).statusCode).toBe(502);
+      });
+
+      it.each([{ gated: false }, '<html>Sign in</html>'])(
+        'answers 502 to an answer without files (%j)',
+        async (data) => {
+          (axios.get as jest.Mock).mockResolvedValue({ data });
+          const response = await start();
+          expect(response.statusCode).toBe(502);
+          expect(response.json().message).toContain('no list of files');
+          expect(transferQueue.queueJob).not.toHaveBeenCalled();
+        },
+      );
+
+      it('answers 404 for a bucket that is not there, without asking Hugging Face', async () => {
+        s3Mock
+          .on(HeadBucketCommand)
+          .rejects(Object.assign(new Error('UnknownError'), { name: 'NotFound', $metadata: { httpStatusCode: 404 } }));
+        const response = await start();
+        expect(response.statusCode).toBe(404);
+        expect(response.json().error).toBe('NoSuchBucket');
+        expect(axios.get).not.toHaveBeenCalled();
+      });
+
+      it('does not wait for storage that does not answer the question about the bucket', async () => {
+        jest.spyOn(AbortSignal, 'timeout').mockImplementation(() => AbortSignal.abort());
+        const send = jest
+          .spyOn(S3Client.prototype, 'send')
+          .mockImplementation(((_: unknown, options: any) =>
+            options?.abortSignal?.aborted
+              ? Promise.reject(new Error('aborted'))
+              : new Promise(() => undefined)) as any);
+        (axios.get as jest.Mock).mockResolvedValue({ data: { gated: false, siblings: [{ rfilename: 'f' }] } });
+        expect((await start()).statusCode).toBe(200);
+        expect(send).toHaveBeenCalledTimes(1);
+      });
+
+      it.each(['model', 'token'])('answers 504 when the question about the %s gets no answer', async (question) => {
+        jest.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
+          const limit = new AbortController();
+          setTimeout(() => limit.abort(), 20);
+          return limit.signal;
+        });
+        const answer = { data: { gated: 'auto', siblings: [{ rfilename: 'f' }] } };
+        (axios.get as jest.Mock).mockImplementation((url: string, options: { signal?: AbortSignal }) =>
+          question === 'token' && !url.includes('whoami')
+            ? Promise.resolve(answer)
+            : new Promise((_, reject) => {
+                options.signal?.addEventListener('abort', () => reject(new Error('canceled')));
+              }),
+        );
+        expect((await start()).statusCode).toBe(504);
+      });
     });
   });
 

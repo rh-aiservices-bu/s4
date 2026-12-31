@@ -78,7 +78,7 @@ git clone https://github.com/rh-aiservices-bu/s4.git
 cd s4
 
 # Install from the published chart (no clone needed)
-helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --namespace s4 --create-namespace \
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.6.0 --namespace s4 --create-namespace \
   --set auth.username=admin \
   --set auth.password=your-secure-password
 
@@ -148,7 +148,7 @@ resources:
 Deploy with custom values:
 
 ```bash
-helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 -n s4 --create-namespace -f values.yaml
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.6.0 -n s4 --create-namespace -f values.yaml
 ```
 
 ### Common Helm Scenarios
@@ -158,7 +158,7 @@ helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 -n s4
 #### Basic Installation
 
 ```bash
-helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --namespace s4 --create-namespace \
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.6.0 --namespace s4 --create-namespace \
   --set auth.username=admin \
   --set auth.password=your-secure-password
 ```
@@ -166,14 +166,14 @@ helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --nam
 #### Without Authentication
 
 ```bash
-helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --namespace s4 --create-namespace \
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.6.0 --namespace s4 --create-namespace \
   --set auth.enabled=false
 ```
 
 #### With Ingress (Web UI)
 
 ```bash
-helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --namespace s4 --create-namespace \
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.6.0 --namespace s4 --create-namespace \
   --set auth.username=admin \
   --set auth.password=your-secure-password \
   --set ingress.enabled=true \
@@ -187,7 +187,7 @@ helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --nam
 To also expose the S3 API externally for use with `aws s3`, `mc`, or other S3 clients:
 
 ```bash
-helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --namespace s4 --create-namespace \
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.6.0 --namespace s4 --create-namespace \
   --set auth.username=admin \
   --set auth.password=your-secure-password \
   --set ingress.enabled=true \
@@ -205,7 +205,7 @@ helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --nam
 #### With OpenShift Route
 
 ```bash
-helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --namespace s4 --create-namespace \
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.6.0 --namespace s4 --create-namespace \
   --set auth.username=admin \
   --set auth.password=your-secure-password \
   --set route.enabled=true \
@@ -215,7 +215,7 @@ helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --nam
 #### With Existing PVCs
 
 ```bash
-helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --namespace s4 --create-namespace \
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.6.0 --namespace s4 --create-namespace \
   --set auth.username=admin \
   --set auth.password=your-secure-password \
   --set storage.data.existingClaim=my-data-pvc \
@@ -225,7 +225,8 @@ helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --nam
 #### With Existing Secret
 
 ```bash
-# Create secret first (include auth credentials if auth is enabled)
+# Create secret first. With auth.enabled (the default) UI_USERNAME and UI_PASSWORD are required:
+# without them the web UI refuses every request
 kubectl create secret generic my-s4-credentials \
   --from-literal=AWS_ACCESS_KEY_ID=mykey \
   --from-literal=AWS_SECRET_ACCESS_KEY=mysecret \
@@ -234,10 +235,8 @@ kubectl create secret generic my-s4-credentials \
   -n s4
 
 # Deploy using existing secret
-helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --namespace s4 \
-  --set s3.existingSecret=my-s4-credentials \
-  --set auth.username=admin \
-  --set auth.password=your-secure-password
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.6.0 --namespace s4 \
+  --set s3.existingSecret=my-s4-credentials
 ```
 
 #### With an Initial Bucket
@@ -245,7 +244,7 @@ helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --nam
 To have one bucket created automatically after the install:
 
 ```bash
-helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 --namespace s4 --create-namespace \
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.6.0 --namespace s4 --create-namespace \
   --set auth.username=admin \
   --set auth.password=your-secure-password \
   --set initialBucket=my-bucket
@@ -281,12 +280,18 @@ Key configuration groups:
 
 ### Upgrading with Helm
 
+Coming from 0.4.x or 0.5.0, read [Upgrading to 0.6](../operations/migration-0.6.md) first.
+
+**Behind an OAuth proxy** or another login of its own, with `auth.enabled` left at `true` and an existing Secret
+without `UI_USERNAME`/`UI_PASSWORD`: set `auth.enabled=false` before upgrading, or the web UI refuses every request.
+With the raw manifests in `kubernetes/`, remove `DISABLE_AUTH` from the ConfigMap instead.
+
 ```bash
 # Upgrade with new values
-helm upgrade s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 -n s4 -f values.yaml
+helm upgrade s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.6.0 -n s4 -f values.yaml
 
 # Upgrade with reusing existing values
-helm upgrade s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 -n s4 --reset-then-reuse-values  # Helm 3.14+: required because image.tag defaults to the chart's appVersion
+helm upgrade s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.6.0 -n s4 --reset-then-reuse-values  # Helm 3.14+: required because image.tag defaults to the chart's appVersion
 
 # View release history
 helm history s4 -n s4
@@ -509,7 +514,7 @@ aws s3 ls --endpoint-url http://localhost:7480
 With Helm:
 
 ```bash
-helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 -n s4 --create-namespace \
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.6.0 -n s4 --create-namespace \
   --set auth.username=admin \
   --set auth.password=your-secure-password \
   --set service.nodePort.enabled=true
@@ -534,7 +539,7 @@ By default, Ingress exposes only the **Web UI** (port 5000). The **S3 API** (por
 With Helm:
 
 ```bash
-helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 -n s4 --create-namespace \
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.6.0 -n s4 --create-namespace \
   --set auth.username=admin \
   --set auth.password=your-secure-password \
   --set ingress.enabled=true \
@@ -582,7 +587,7 @@ To also expose the S3 API externally, enable a separate Ingress with its own hos
 With Helm:
 
 ```bash
-helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 -n s4 --create-namespace \
+helm install s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.6.0 -n s4 --create-namespace \
   --set auth.username=admin \
   --set auth.password=your-secure-password \
   --set ingress.enabled=true \
@@ -609,25 +614,99 @@ kubectl apply -f kubernetes/s4-ingress-s3.yaml
 
 ### Update Credentials
 
-```bash
-# Helm: Update and upgrade
-helm upgrade s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 -n s4 \
-  --set s3.accessKeyId=newkey \
-  --set s3.secretAccessKey=newsecret
+With the built-in engine, a new Secret does not change the S3 key of an existing data volume: the engine keeps the
+old one and the web UI gets `403` errors. The new key has to reach the pod first, and then be stored in the engine.
 
-# Raw manifests: Update secret and restart
-kubectl create secret generic s4-credentials \
-  --from-literal=AWS_ACCESS_KEY_ID=newadmin \
-  --from-literal=AWS_SECRET_ACCESS_KEY=newsecret \
-  --dry-run=client -o yaml | kubectl apply -f -
-kubectl rollout restart deployment/s4
-```
+The commands assume the namespace `s4` and, for Helm, a release named `s4`: the Deployment is `s4`, and the Secret
+that the chart or the raw manifests create is `s4-credentials`.
+
+1. Read the new secret key into a variable, which keeps it out of your shell history:
+
+   ```bash
+   printf 'New secret key: '; IFS= read -rs NEW_SECRET; echo
+   [ -n "$NEW_SECRET" ] || echo 'The key is empty: run this step again'
+   ```
+
+2. Update the Secret and roll out a new pod. Use the variant that matches your installation.
+
+   Helm, with the Secret managed by the chart. The pod is rolled by the upgrade itself, because the Deployment has a
+   checksum of the Secret. Keep `--reuse-values`: without it, `--set` options drop the values of earlier installs,
+   such as the UI login. Set `--version` to the chart version you have installed:
+
+   ```bash
+   helm upgrade s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.6.0 -n s4 \
+     --reuse-values --set-literal s3.secretAccessKey="$NEW_SECRET"
+   ```
+
+   `--set-literal` needs Helm 3.12 or later. With an older Helm, replace that option with
+   `--set-file s3.secretAccessKey=<(printf %s "$NEW_SECRET")`.
+
+   Raw manifests, or Helm with `s3.existingSecret` (use the name of your Secret). The patch leaves the other entries
+   of the Secret as they are. The chart does not roll the pod for a Secret that it does not manage, so restart it:
+
+   ```bash
+   kubectl patch secret s4-credentials -n s4 --type merge \
+     -p "{\"data\":{\"AWS_SECRET_ACCESS_KEY\":\"$(printf %s "$NEW_SECRET" | base64 | tr -d '\n')\"}}"
+   kubectl rollout restart deployment/s4 -n s4
+   ```
+
+3. Wait for the new pod:
+
+   ```bash
+   kubectl rollout status deployment/s4 -n s4
+   ```
+
+4. Store the key in the engine and, if that worked, restart once more. The command first compares the key of the pod
+   with the one you typed, without printing either: in a pod that still has the old key, it would store that again.
+
+   ```bash
+   printf '%s\n' "$NEW_SECRET" | kubectl exec -i -n s4 deploy/s4 -c s4 -- sh -c '
+     IFS= read -r new
+     [ -n "$new" ] && [ "$new" = "$AWS_SECRET_ACCESS_KEY" ] ||
+       { echo "no key typed, or this pod does not have it" >&2; exit 1; }
+     rgw-standalone-admin -c /etc/ceph/ceph.conf user modify --uid s4admin \
+       --access-key "$AWS_ACCESS_KEY_ID" --secret-key "$AWS_SECRET_ACCESS_KEY" >/dev/null 2>&1 && echo changed' &&
+     kubectl rollout restart deployment/s4 -n s4
+   ```
+
+   If `changed` is not printed, the key was not changed. The running engine accepts the old key until the restart.
+
+5. Only if you also changed the access key ID (in step 2, with `--set-literal s3.accessKeyId=...` or an
+   `AWS_ACCESS_KEY_ID` entry in the patch): step 4 added a second key. Check that the new one works, then remove the old
+   one, with its ID in place of `OLD_ACCESS_KEY_ID`:
+
+   ```bash
+   kubectl exec -n s4 deploy/s4 -c s4 -- sh -c 'rgw-standalone-admin -c /etc/ceph/ceph.conf key rm --uid s4admin \
+     --key-type s3 --access-key OLD_ACCESS_KEY_ID >/dev/null 2>&1 && echo removed' &&
+     kubectl rollout restart deployment/s4 -n s4
+   ```
+
+6. Check that the old key is refused. Wait for the pod, then type the old key (`s4secret` if you never set one). If
+   you changed the access key ID, put the old ID in place of `$AWS_ACCESS_KEY_ID`:
+
+   ```bash
+   kubectl rollout status deployment/s4 -n s4
+   printf 'Old secret key: '; IFS= read -rs OLD_SECRET; echo
+   printf '%s\n' "$OLD_SECRET" | kubectl exec -i -n s4 deploy/s4 -c s4 -- sh -c '
+     IFS= read -r old
+     [ -n "$old" ] || { echo "no key typed" >&2; exit 1; }
+     curl -s -o /dev/null -w "%{http_code}\n" --aws-sigv4 aws:amz:us-east-1:s3 \
+       --user "$AWS_ACCESS_KEY_ID:$old" http://localhost:7480/'
+   ```
+
+   `403` means the old key is refused. `200` means it still works. `000` means the engine is not up yet.
+
+7. Forget the variables:
+
+   ```bash
+   unset NEW_SECRET OLD_SECRET
+   ```
 
 ### Update Configuration
 
 ```bash
 # Helm: Upgrade with new values
-helm upgrade s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 -n s4 --set storage.maxFileSizeGB=50
+helm upgrade s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.6.0 -n s4 --set storage.maxFileSizeGB=50
 
 # Raw manifests: Edit ConfigMap and restart
 kubectl edit configmap s4-config
@@ -676,23 +755,111 @@ S4 includes readiness and liveness probes:
 
 ## Backup and Restore
 
-### Backup PVCs
+Bucket and object metadata is kept in `user.*` extended attributes of the files on the data volume. Back up and restore with GNU tar and `--xattrs --xattrs-include='user.*'`; a plain `tar` drops them. The S4 image has no `tar`, so `kubectl cp` does not work with the S4 pod. A helper pod mounts the data volume instead, with S4 scaled down: the databases are live files.
 
-```bash
-# Create backup job
-kubectl create job s4-backup-$(date +%Y%m%d) \
-  --image=alpine \
-  -- sh -c 'tar czf /backup/s4-data.tar.gz -C /data .'
+The examples use the namespace `s4`, the deployment `s4` and the PVC `s4-data`. On OpenShift, `oc` works in place of `kubectl`.
 
-# Copy backup from pod
-kubectl cp <pod-name>:/backup/s4-data.tar.gz ./s4-data-backup.tar.gz
+### Back Up the Data Volume
+
+Save the helper pod as `s4-backup-pod.yaml.in`. It must run with the same user ID as S4, because the files are readable by their owner only:
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: s4-backup
+spec:
+  restartPolicy: Never
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: S4_UID
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: backup
+      image: docker.io/redhat/ubi9
+      command: ['sleep', 'infinity']
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: [ALL]
+      volumeMounts:
+        - name: data
+          mountPath: /data
+  volumes:
+    - name: data
+      persistentVolumeClaim:
+        claimName: s4-data
 ```
 
-### Velero Backup
+If you set `podSecurityContext.fsGroup` or other pod security settings for S4, add them here too.
 
 ```bash
-# Install Velero
-# https://velero.io/docs/
+NS=s4
+BACKUP=s4-data-$(date +%Y%m%d-%H%M%S).tar.gz
+S4_UID=$(kubectl exec -n $NS deploy/s4 -- id -u)
+kubectl scale -n $NS deploy/s4 --replicas=0
+if kubectl wait -n $NS --for=delete pod -l app.kubernetes.io/name=s4 --timeout=120s; then
+  sed "s/S4_UID/$S4_UID/" s4-backup-pod.yaml.in | kubectl apply -n $NS -f -
+  kubectl wait -n $NS --for=condition=Ready pod/s4-backup --timeout=300s
+
+  if kubectl exec -n $NS s4-backup -- \
+    tar --xattrs --xattrs-include='user.*' --exclude=./lost+found -czf - -C /data . > "$BACKUP"
+  then echo "Backup written: $BACKUP"
+  else echo "BACKUP FAILED: do not use $BACKUP" >&2; mv "$BACKUP" "$BACKUP.failed"
+  fi
+
+  kubectl delete pod -n $NS s4-backup
+else
+  echo "NO BACKUP MADE: the S4 pod is still running" >&2
+fi
+
+kubectl scale -n $NS deploy/s4 --replicas=1
+```
+
+[Check the backup](docker.md#check-the-backup) before you rely on it.
+
+### Restore
+
+Restore into a new installation whose PVC S4 has never started on, with the **same S3 keys** as the old one (they are stored on the volume):
+
+- Helm: install with your old values and the release name `s4`, plus `--set replicaCount=0 --set initialBucket=''` (the bucket job cannot succeed without a running S4).
+- Raw manifests: apply them with the old keys in `s4-secret.yaml` and `replicas: 0` in `s4-deployment.yaml`.
+
+Use another namespace if you can. In the same one, you must `helm uninstall` first, **which deletes the PVC and its data**: check the backup before.
+
+```bash
+NS=s4
+# Set the archive to restore
+BACKUP=s4-data-20260101-120000.tar.gz
+# On OpenShift, use the first number of the openshift.io/sa.scc.uid-range annotation of the namespace
+S4_UID=1001
+sed "s/S4_UID/$S4_UID/" s4-backup-pod.yaml.in | kubectl apply -n $NS -f -
+kubectl wait -n $NS --for=condition=Ready pod/s4-backup --timeout=300s
+
+if kubectl exec -n $NS s4-backup -- sh -c '[ -z "$(ls -A /data | grep -vx lost+found)" ]' &&
+  kubectl exec -i -n $NS s4-backup -- \
+    tar --xattrs --xattrs-include='user.*' --no-overwrite-dir -xpzf - -C /data < "$BACKUP"
+then
+  kubectl delete pod -n $NS s4-backup
+  kubectl scale -n $NS deploy/s4 --replicas=1
+else
+  echo "RESTORE FAILED (or the volume is not empty): S4 stays at 0 replicas" >&2
+fi
+```
+
+With Helm, add `--set replicaCount=1` to your next `helm upgrade`, or it may scale S4 back to 0.
+
+`--no-overwrite-dir` stops `tar` from changing the volume's root directory, which the helper pod does not own. [Verify the restore](docker.md#verify-the-restore) through `kubectl port-forward -n s4 svc/s4 7480:7480`.
+
+Backups made with a plain or `alpine` `tar` have no metadata: see [Backups Made With the Old Command](docker.md#backups-made-with-the-old-command).
+
+### Volume Snapshots and Velero
+
+A CSI volume snapshot copies the volume at block level, extended attributes included. Scale S4 to 0 before you take it. Velero's file system backup copies files instead, and may not keep extended attributes. Neither is tested with S4, so restore into a test namespace and verify before you rely on it.
+
+```bash
+# Install Velero: https://velero.io/docs/
 
 # Backup S4 namespace
 velero backup create s4-backup --include-namespaces s4
@@ -709,7 +876,7 @@ velero restore create --from-backup s4-backup
 
 ```bash
 # Update image version
-helm upgrade s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.5.0 -n s4 --set image.tag=<version>  # or rely on the chart's default (appVersion)
+helm upgrade s4 oci://quay.io/rh-aiservices-bu/s4-chart/s4 --version 0.6.0 -n s4 --set image.tag=<version>  # or rely on the chart's default (appVersion)
 
 # Watch rollout
 kubectl rollout status deployment/s4 -n s4
@@ -722,7 +889,7 @@ helm rollback s4 1 -n s4
 
 ```bash
 # Update image version
-kubectl set image deployment/s4 s4=quay.io/rh-aiservices-bu/s4:v1.2.0
+kubectl set image deployment/s4 s4=quay.io/rh-aiservices-bu/s4:0.6.0
 
 # Watch rollout
 kubectl rollout status deployment/s4

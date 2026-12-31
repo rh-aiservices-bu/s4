@@ -7,7 +7,8 @@
   "network": {
     "title": "Network Error",
     "message": "Unable to connect to the server",
-    "checkConnection": "Please check your internet connection and try again"
+    "checkConnection": "Please check your internet connection and try again",
+    "noAnswer": "The server did not answer within {{seconds}} seconds."
   },
   "notFound": {
     "title": "404 Page not found",
@@ -24,6 +25,7 @@
     "message": "You don't have permission to access this resource"
   },
   "validation": {
+    "invalidObjectName": "\".\" and \"..\" are not valid names.",
     "title": "Validation Error",
     "invalidInput": "Please check your input and try again"
   },
@@ -52,5 +54,35 @@
     "title": "Rate Limit Exceeded",
     "message": "Too many requests. Please wait before trying again.",
     "retryAfter": "Retry after {{seconds}} seconds"
+  },
+  "server": {
+    "SignatureDoesNotMatch": {
+      "title": "Wrong S3 secret key",
+      "message": "The S3 server rejected the signature. Check the secret access key in Settings."
+    },
+    "InvalidAccessKeyId": {
+      "title": "Unknown S3 access key",
+      "message": "The S3 server does not know this access key. Check it in Settings."
+    },
+    "NoSuchKey": {
+      "title": "File not found",
+      "message": "The file no longer exists. It may have been deleted or renamed. Refresh the list."
+    },
+    "ConnectionTimeout": {
+      "title": "No answer",
+      "message": "The server did not answer within 15 seconds. Check the address and the network."
+    },
+    "ProxyAuthenticationFailed": {
+      "title": "Proxy sign-in failed",
+      "message": "The proxy refused the user name or password (407)."
+    },
+    "ProxyNotSet": {
+      "title": "Nothing to test",
+      "message": "No proxy is given for this kind of URL. Enter the HTTP or HTTPS proxy that matches the test URL."
+    },
+    "ReadOnlyLocation": {
+      "title": "Read-only location",
+      "message": "This storage location is read-only. Nothing can be added, changed or deleted here."
+    }
   }
 }

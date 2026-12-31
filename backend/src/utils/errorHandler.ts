@@ -1,7 +1,9 @@
 import { FastifyReply } from 'fastify';
 import { S3ServiceException } from '@aws-sdk/client-s3';
+import { SNSServiceException } from '@aws-sdk/client-sns';
 import { sanitizeErrorForLogging } from './errorLogging';
 import { HttpStatus } from './httpStatus';
+import { ownStatus } from './upstreamStatus';
 import { createLogger } from './logger';
 
 // Module-level logger for error handler fallback
@@ -14,7 +16,7 @@ export interface ErrorResponse {
 
 /**
  * Standardized error handler for S3 operations
- * Handles S3ServiceException with proper HTTP status codes
+ * Handles S3ServiceException and SNSServiceException with proper HTTP status codes
  *
  * @param error - Error object (preferably S3ServiceException or Error)
  * @param reply - Fastify reply object
@@ -33,11 +35,16 @@ export async function handleS3Error(
     fallbackLogger.error({ error: sanitized }, 'S3 operation error');
   }
 
-  if (error instanceof S3ServiceException) {
+  if (error instanceof S3ServiceException || error instanceof SNSServiceException) {
     const statusCode = error.$metadata?.httpStatusCode || HttpStatus.INTERNAL_SERVER_ERROR;
-    await reply.code(statusCode).send({
-      error: error.name || 'S3ServiceException',
-      message: error.message || 'An S3 service exception occurred.',
+    // An answer without an S3 body, as from a proxy, leaves the client "Unknown" and "UnknownError". "NotFound" is the
+    // answer to a HEAD request, which never has a body: the web UI knows that one
+    const isBare = error.message === 'UnknownError' && error.name !== 'NotFound';
+    await reply.code(ownStatus(statusCode)).send({
+      error: isBare && error.name === 'Unknown' ? 'S3ServiceException' : error.name || 'S3ServiceException',
+      message: isBare
+        ? `The storage server answered with status ${statusCode} and gave no reason`
+        : error.message || 'An S3 service exception occurred.',
     });
   } else {
     const err = error as Error;

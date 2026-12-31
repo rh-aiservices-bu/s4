@@ -24,6 +24,12 @@ When `UI_USERNAME` and `UI_PASSWORD` are **not** configured:
 # Don't set UI_USERNAME or UI_PASSWORD
 ```
 
+If only one of the two is set, the web UI runs without login too, and the log says so at start.
+
+`DISABLE_AUTH=false` demands a login whatever else is configured: without both credentials every API request is
+refused, the login page says that no login is configured, and the log names what is missing. The Helm chart sets it
+with `auth.enabled=true` (the default), and the manifests in `kubernetes/` set it too.
+
 ### Enabled Mode
 
 When **both** `UI_USERNAME` and `UI_PASSWORD` are configured:
@@ -237,6 +243,7 @@ openssl rand -base64 32
 | ------------------------ | ------- | ---------------------------------------------- |
 | `UI_USERNAME`            | (none)  | Admin username (enables auth when both set)    |
 | `UI_PASSWORD`            | (none)  | Admin password (enables auth when both set)    |
+| `DISABLE_AUTH`           | (none)  | `false`: never run without a login (see above) |
 | `JWT_SECRET`             | (auto)  | JWT signing secret (auto-generated if not set) |
 | `JWT_EXPIRATION_HOURS`   | `8`     | JWT token expiration in hours                  |
 | `SSE_TICKET_TTL_SECONDS` | `60`    | SSE ticket time-to-live in seconds             |

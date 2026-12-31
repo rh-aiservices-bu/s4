@@ -1,4 +1,32 @@
 {
+  "storageStatus": {
+    "notConfigured": {
+      "title": "Nessuna archiviazione configurata",
+      "message": "Configura la connessione S3 e/o LOCAL_STORAGE_PATHS per usare l'archiviazione"
+    },
+    "s3Failed": {
+      "title": "Connessione S3 non riuscita",
+      "message": "Configura le impostazioni S3 per usare l'archiviazione"
+    },
+    "noBuckets": {
+      "title": "Nessun bucket disponibile",
+      "message": "Crea prima un bucket S3"
+    },
+    "allUnavailable": {
+      "title": "Nessuna posizione di archiviazione disponibile",
+      "message": "Controlla le impostazioni S3 e i percorsi di archiviazione locale"
+    },
+    "loadFailed": {
+      "title": "Errore nel caricamento delle posizioni",
+      "message": "Impossibile caricare le posizioni di archiviazione"
+    },
+    "incomplete": {
+      "title": "Impossibile caricare le posizioni di archiviazione",
+      "s3": "Bucket S3: {{reason}}",
+      "local": "Archiviazione locale: {{reason}}",
+      "retry": "Riprova"
+    }
+  },
   "app_title": "S4",
   "app_header": {
     "powered_by": "Offerto da",
@@ -25,7 +53,7 @@
     "storageBrowser": "Esplora risorse",
     "storageManagement": "Gestione archiviazione",
     "storageTools": "Strumenti di archiviazione",
-    "transfers": "Transfers"
+    "transfers": "Trasferimenti"
   },
   "common": {
     "actions": {
@@ -117,7 +145,7 @@
   },
   "disclaimer": {
     "title": "Avviso legale",
-    "message": "Questa applicazione è fornita \"così com'è\" sotto licenza MIT, senza alcuna garanzia di alcun tipo.",
+    "message": "Questa applicazione è fornita \"così com'è\" sotto licenza Apache 2.0, senza alcuna garanzia di alcun tipo.",
     "licenseLink": "file di licenza",
     "moreDetails": "Per maggiori dettagli, consultare il {link}",
     "accept": "Accetta"
@@ -129,5 +157,26 @@
   "auth": {
     "logOut": "Esci",
     "logIn": "Accedi"
+  },
+  "appFrame": {
+    "read": "letta",
+    "mainNavigation": "Navigazione principale",
+    "loggedOut": "Disconnesso",
+    "loggedOutMessage": "Disconnessione eseguita.",
+    "noStorage": "Nessuna archiviazione disponibile",
+    "noStorageMessage": "Crea un bucket per iniziare",
+    "notifications": "Notifiche",
+    "unread": "non lette",
+    "closeNotifications": "Chiudi le notifiche",
+    "notificationActions": "Azioni per la notifica {{number}}",
+    "help": "Aiuto",
+    "masthead": "Intestazione della pagina",
+    "alertLabel": "Avviso ({{variant}}):",
+    "closeAlert": "Chiudi l'avviso: {{title}}"
+  },
+  "serverUnreachable": {
+    "title": "Impossibile raggiungere il server",
+    "message": "Non è stato possibile stabilire se è necessario accedere. Controlla la connessione; S4 potrebbe essere ancora in avvio.",
+    "retry": "Riprova"
   }
 }

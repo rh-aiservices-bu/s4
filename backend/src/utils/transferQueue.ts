@@ -2,6 +2,8 @@ import pLimit from 'p-limit';
 import { EventEmitter } from 'events';
 import { getMaxConcurrentTransfers } from './config';
 import { startPeriodicLogging, stopPeriodicLogging, logMemory } from './memoryProfiler';
+import { asConfigured } from './locationPaths';
+import { fileSystemRefusal } from './fileSystemRefusals';
 
 /**
  * Transfer job status
@@ -29,6 +31,21 @@ export interface TransferFileJob {
   status: TransferFileStatus;
   error?: string;
   isMarker?: boolean; // Flag for .s3keep marker files
+  skipped?: boolean; // Left as it was, because something had its name already
+  cancelled?: boolean; // Not copied because the job was cancelled, which is no failure
+  written?: WrittenFile; // Set once this job has written the destination, see transferWrites.ts
+}
+
+/**
+ * A file or object that a job wrote
+ */
+export interface WrittenFile {
+  path: string; // Final destination, "type:locationId/path"
+  replaced: boolean; // Something had this name before
+  etag?: string; // S3
+  size?: number; // Local
+  modified?: number;
+  inode?: number; // Local
 }
 
 /**
@@ -41,6 +58,8 @@ export interface TransferProgress {
   totalBytes: number;
   loadedBytes: number;
   percentage: number;
+  /** Completed files that were left as they were; only when there are some */
+  skippedFiles?: number;
 }
 
 /**
@@ -48,6 +67,10 @@ export interface TransferProgress {
  */
 export interface TransferJobMetadata {
   modelId?: string;
+  // Where a copy was taken from; an import has its modelId instead
+  sourceType?: 's3' | 'local';
+  source?: string;
+  sourcePath?: string;
   destinationType?: 's3' | 'local';
   destination?: string;
   path?: string;
@@ -94,6 +117,7 @@ export class TransferQueue extends EventEmitter {
   private jobs: Map<string, TransferJob>;
   private activeTransfers: Set<string>;
   private nextJobId: number;
+  private inFlight = new Map<string, Set<Promise<void>>>();
   private lastEmitTime: Map<string, number>; // Track last emit time per job for throttling
   private memoryMonitoringTimers: Map<string, NodeJS.Timeout | null>; // Track periodic memory logging timers (null if profiler disabled)
 
@@ -121,7 +145,7 @@ export class TransferQueue extends EventEmitter {
   private calculateProgress(files: TransferFileJob[]): TransferProgress {
     const totalFiles = files.length;
     const completedFiles = files.filter((f) => f.status === 'completed').length;
-    const failedFiles = files.filter((f) => f.status === 'error').length;
+    const failedFiles = files.filter((f) => f.status === 'error' && !f.cancelled).length;
     const totalBytes = files.reduce((sum, f) => sum + f.size, 0);
     const loadedBytes = files.reduce((sum, f) => sum + f.loaded, 0);
     const percentage = totalBytes > 0 ? Math.round((loadedBytes / totalBytes) * 100) : 0;
@@ -133,6 +157,7 @@ export class TransferQueue extends EventEmitter {
       totalBytes,
       loadedBytes,
       percentage,
+      ...(files.some((f) => f.skipped) && { skippedFiles: files.filter((f) => f.skipped).length }),
     };
   }
 
@@ -260,10 +285,18 @@ export class TransferQueue extends EventEmitter {
       return this.limiter(async () => {
         // Check if job was cancelled or aborted before starting
         if (job.status === 'cancelled' || job.abortController.signal.aborted) {
+          // A file that had failed before the cancel stays failed
+          file.cancelled ||= file.status !== 'error';
           file.status = 'error';
           file.error = 'Job cancelled';
           return;
         }
+
+        const running = this.inFlight.get(jobId) ?? new Set<Promise<void>>();
+        this.inFlight.set(jobId, running);
+        let finished!: () => void;
+        const transfer = new Promise<void>((resolve) => (finished = resolve));
+        running.add(transfer);
 
         try {
           file.status = 'transferring';
@@ -286,9 +319,13 @@ export class TransferQueue extends EventEmitter {
           // Check if error was due to abort
           if (error.name === 'AbortError' || job.abortController.signal.aborted) {
             file.error = 'Cancelled by user';
+            file.cancelled = true;
           } else {
-            file.error = error.message || 'Transfer failed';
+            file.error = fileSystemRefusal(error)?.message ?? asConfigured(error.message || 'Transfer failed');
           }
+        } finally {
+          running.delete(transfer);
+          finished();
         }
 
         this.updateJob(jobId);
@@ -307,6 +344,31 @@ export class TransferQueue extends EventEmitter {
   }
 
   /**
+   * Wait for the transfers of a job that are running now. A cancel only asks them to stop: until
+   * then they can still write.
+   *
+   * @param timeoutMs - Proxies and OpenShift routes give up on a request after 30 seconds
+   * @returns false if some are still running after the timeout
+   */
+  async waitForInFlight(jobId: string, timeoutMs = 10000): Promise<boolean> {
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<boolean>((resolve) => (timer = setTimeout(() => resolve(false), timeoutMs)));
+    const settled = Promise.all(this.inFlight.get(jobId) ?? []).then(() => true);
+    try {
+      return await Promise.race([settled, timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * Whether no transfer of the job is running
+   */
+  isStopped(jobId: string): boolean {
+    return !this.inFlight.get(jobId)?.size;
+  }
+
+  /**
    * Get job by ID
    */
   getJob(jobId: string): TransferJob | undefined {
@@ -316,10 +378,12 @@ export class TransferQueue extends EventEmitter {
   /**
    * Cancel an active job
    * Aborts all in-progress transfers and cleans up resources
+   *
+   * @returns false if there is no such job, or it has ended: an ended job stays as it is
    */
   cancelJob(jobId: string): boolean {
     const job = this.jobs.get(jobId);
-    if (!job) return false;
+    if (!job || (job.status !== 'queued' && job.status !== 'active')) return false;
 
     // Abort all in-progress transfers
     // This triggers AbortSignal listeners in transfer functions
@@ -332,9 +396,10 @@ export class TransferQueue extends EventEmitter {
 
     // Mark all non-completed files as cancelled
     job.files.forEach((file) => {
-      if (file.status !== 'completed') {
+      if (file.status !== 'completed' && file.status !== 'error') {
         file.status = 'error';
         file.error = 'Cancelled by user';
+        file.cancelled = true;
       }
     });
 
